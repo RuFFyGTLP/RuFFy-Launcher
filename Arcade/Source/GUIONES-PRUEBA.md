@@ -1,4 +1,4 @@
-﻿# Guiones de prueba de RuFFy Arcade
+# Guiones de prueba de RuFFy Arcade
 
 Ejecuta cada caso por separado. Para cada prueba registra fecha, versión, perfil, inicio, resultado, duración y referencia a la evidencia. Marca **correcto**, **fallo** o **pendiente**. Añade el punto en que hizo falta ayuda. La matriz distingue las comprobaciones sintéticas de las pruebas físicas. [Matriz de compatibilidad](GUIA-COMPATIBILIDAD.md)
 
@@ -12,6 +12,8 @@ Ejecuta cada caso por separado. Para cada prueba registra fecha, versión, perfi
 
 Desde la raíz, ejecuta `& .\Arcade\Source\Comprobar-Interfaz-Aislada.ps1`. Requiere el mismo SDK y las mismas referencias .NET que la compilación del launcher. Construye una copia con un punto de entrada de verificación y deja `Interfaz-aislada.txt` en la carpeta temporal que muestra al final. Las pruebas ejercitan colecciones, grupos, acciones rápidas, modo sofá, un monitor guardado ausente, accesos directos de Windows y el asistente de inicio. También comprueban la importación de un LNK real, la reparación de un borrador y la edición en lote ante cambios concurrentes o un fallo de escritura. No abre juegos ni muestra ventanas.
 
+Para comprobar accesibilidad, ejecuta `powershell.exe -NoProfile -File .\Arcade\Source\Comprobar-Arbol-Accesible.ps1`. Usa un escritorio alternativo de Windows y una biblioteca sintética. El informe `Arbol-accesible.txt` recoge el nombre, estado y acción de las fichas antes y después de reciclarlas. La activación de la acción por MSAA selecciona una ficha y actualiza sus detalles. El recorrido con Narrador se verifica en E1.
+
 ## E1 · Escritorio y teclado
 
 **Punto de partida.** Una demostración nueva, con los atajos de fábrica. Arranca la copia y elige **Terminar ahora** si aparece el primer inicio.
@@ -21,7 +23,7 @@ Desde la raíz, ejecuta `& .\Arcade\Source\Comprobar-Interfaz-Aislada.ps1`. Requ
 3. Activa **Jugar**. Cuando aparezca la ventana de escenario sintético, ciérrala. Abre **Gestionar plataformas → Historial de arranques**. Comprueba ficha, solicitud, proceso detectado, cierre y duración.
 4. Busca **Estación de Niebla**. En **Diagnóstico → Localizar archivos…** elige `Games\Escenario.exe` de la misma copia. Verifica que la ruta queda comprobada antes de jugar. Inicia el proceso y ciérralo como en el paso anterior.
 5. Desde **Recientes**, selecciona **Estación de Niebla**. Comprueba la edición y usa **Continuar** para abrir nuevamente ese escenario.
-6. Repite la búsqueda y selección con Narrador activo y únicamente teclado. Registra si anuncia título, plataforma, disponibilidad, selección y acción. Para completar este paso hace falta una sesión física con Narrador.
+6. Con Narrador activo, repite el recorrido con el teclado. Busca Órbita Violeta con Ctrl+F, selecciona su ficha con Tab y las flechas y activa Jugar desde su botón. Registra lo que se anuncia para título, plataforma, disponibilidad, selección y acción. Cierra el escenario con el teclado y confirma la edición en Recientes.
 
 **Evidencia.** Secuencia del historial, estado de reparación, edición que muestra Recientes y tiempo entre abrir búsqueda y seleccionar ficha. Para el paso 6, anota los anuncios en orden. La prueba aislada ya observó la sesión de **Estación de Niebla** y el catálogo original conservó su huella. Los pasos de interfaz requieren verificación visual.
 

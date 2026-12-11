@@ -118,3 +118,4 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 
 - **15.** Arcade detecta cambios en los accesos de Epic con la biblioteca abierta y exige el identificador completo cuando el nombre interno es ambiguo. Ensayo con manifiestos y accesos sintéticos verifica alta, sustitución y retirada.
 - **18.** Una entrada antigua del registro ya no puede ocultar un cliente válido de EA o Ubisoft desde otra vista. El ensayo aislado cubre el ID exacto, la apertura del cliente como alternativa y el diagnóstico si el cliente falta.
+- **57.** La biblioteca real expone búsqueda y fichas con nombre, estado y acción a UI Automation. La acción MSAA cambia la selección y se verifica el reciclado hasta la ficha 80 en un escritorio alternativo. Sigue pendiente Narrador con teclado.
