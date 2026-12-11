@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -119,6 +120,25 @@ internal sealed class ArcadeAccessibilityPreferences
 internal partial class Program
 {
     private static string ArcadeAccessibilityPath => Path.Combine(Home, "Accesibilidad.json");
+    private static void DrawArcadeFocus(Graphics graphics, Rectangle bounds, int dpi)
+    {
+        int inset = Px(4, dpi);
+        bounds.Inflate(-inset, -inset);
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+
+        GraphicsState drawingState = graphics.Save();
+        try
+        {
+            graphics.SmoothingMode = SmoothingMode.None;
+            graphics.PixelOffsetMode = PixelOffsetMode.None;
+            using var background = new Pen(GBack, Px(3, dpi));
+            using var foreground = new Pen(GInk, Px(1, dpi)) { DashStyle = DashStyle.Dash };
+            graphics.DrawRectangle(background, bounds);
+            graphics.DrawRectangle(foreground, bounds);
+        }
+        finally { graphics.Restore(drawingState); }
+    }
+
     private static bool ArcadeHighContrast { get; set; }
     private static bool ReduceArcadeMotion { get; set; }
     private static Color[] normalArcadePalette;

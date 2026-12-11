@@ -102,14 +102,6 @@ internal partial class Program
 
 		private string VisualState => (Chosen ? "Seleccionado · " : "") + availability;
 
-		private void PaintFocus(Graphics graphics, Rectangle surrounding, int padding)
-		{
-			if (!Focused) return;
-			surrounding.Inflate(-padding, -padding);
-			if (surrounding.Width <= 0 || surrounding.Height <= 0) return;
-			ControlPaint.DrawFocusRectangle(graphics, surrounding, GInk, GPanel);
-		}
-
 		public void ReleaseArtwork()
 		{
 			ArtworkVersion++;
@@ -187,7 +179,7 @@ internal partial class Program
 				TextRenderer.DrawText(graphics, Game.system + "  ·  " + VisualState, itemStatus,
 					new Rectangle(func(12), func(26), textWidth, func(17)), GFog,
 					TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-				PaintFocus(graphics, rectangle, func(4));
+				if (Focused) DrawArcadeFocus(graphics, rectangle, dpi);
 				return;
 			}
 			if (rectangle.Height <= func(60)) return;
@@ -292,7 +284,7 @@ internal partial class Program
 			graphics.Restore(gstate);
 			using Pen pen2 = new Pen((Chosen || Focused) ? GAccent : (Hovered ? GFog : GEdge), (!Chosen && !Focused) ? 1 : 2);
 			graphics.DrawPath(pen2, graphicsPath);
-			PaintFocus(graphics, rectangle, func(4));
+			if (Focused) DrawArcadeFocus(graphics, rectangle, dpi);
 		}
 	}
 

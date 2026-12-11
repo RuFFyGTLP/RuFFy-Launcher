@@ -132,3 +132,7 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 ## Verificador de la demo 1.4.10 · 11 de diciembre de 2026
 
 - **92.** El verificador prepara un catálogo vacío, exporta e importa un paquete de biblioteca real de Arcade, guarda la reparación con la lógica de la aplicación y comprueba el filtro y la sesión sintética. Se verificó el ZIP extraído en el PC de desarrollo. Sigue pendiente la ejecución en un segundo PC con un juego autorizado y el registro de ayuda.
+
+## Entrega 1.4.11 · 11 de diciembre de 2026
+
+- **58.** El menú lateral distingue entre selección y foco. En la galería y la lista, un trazo discontinuo con fondo opaco mantiene visible el foco independientemente del color de la portada. Pruebas WinForms fuera de pantalla comparan la ficha seleccionada con y sin foco sobre arte del color de la tinta y el menú lateral en ambas paletas. Falta la revisión interactiva con teclado en el monitor.

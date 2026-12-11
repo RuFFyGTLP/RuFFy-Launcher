@@ -332,6 +332,37 @@ internal partial class Program
             Require(changedPixels > 20, "El texto de estado de la ficha seleccionada cambia en escala de grises.");
         }
 
+        using (var card = new FocusRenderPoster(new Entry { id = "prueba-foco", title = "Juego de prueba", system = "PC" }))
+        {
+            card.Visible = false;
+            _ = card.Handle;
+            int dpiCard = Dpi(card);
+            card.Size = new Size(Px(150, dpiCard), Px(220, dpiCard));
+            card.Bind(card.Game, "Instalado", false);
+            card.SetPresentation(true, false);
+            card.Art = new Bitmap(card.Width, card.Height);
+            using (Graphics art = Graphics.FromImage(card.Art)) art.Clear(GInk);
+            using var withoutFocus = RenderHiddenControl(card);
+            card.RenderFocused = true;
+            using var withFocus = RenderHiddenControl(card);
+            int focusEdge = 0;
+            int highContrastBacking = 0;
+            for (int x = Px(16, dpiCard); x < card.Width - Px(16, dpiCard); x++)
+            {
+                for (int y = Px(3, dpiCard); y <= Px(7, dpiCard); y++)
+                {
+                    Color before = withoutFocus.GetPixel(x, y);
+                    Color after = withFocus.GetPixel(x, y);
+                    if (Math.Abs(before.GetBrightness() - after.GetBrightness()) > 0.1) focusEdge++;
+                    if (before.ToArgb() == GInk.ToArgb() && after.ToArgb() == GBack.ToArgb()) highContrastBacking++;
+                }
+            }
+            Require(focusEdge > card.Width / 4 && highContrastBacking > card.Width,
+                "El foco se distingue en gris y conserva un fondo opaco sobre portada del color del texto. " + focusEdge + "/" + highContrastBacking);
+        }
+
+        Require(RailFocusVisible(), "La sección seleccionada tiene una marca de foco interior en alto contraste.");
+
         const int dpi = 288;
         var viewport = new Size(1920, 1080);
         bool narrow = viewport.Width < Px(760, dpi);
@@ -347,9 +378,41 @@ internal partial class Program
         ApplyArcadeAccessibilityPreferences();
         if (!SystemInformation.HighContrast)
             Require(!ArcadeHighContrast && GBack == regularBackground, "Volver al tema normal restaura la paleta en la misma instancia.");
+        Require(RailFocusVisible(), "La sección seleccionada tiene una marca de foco interior con la paleta normal.");
         rows.Add("Dispositivos detectados por sondeo real, sin uso interactivo: XInput=" +
             new XInputGamepads().Read().Count + ", WinMM=" + new WinMmGamepads().Read().Count + ".");
         File.WriteAllLines(Path.Combine(Home, "Mando-y-contraste.txt"), rows);
+    }
+
+    private static bool RailFocusVisible()
+    {
+        using var rail = new FocusRenderRail { Visible = false, Chosen = true };
+        _ = rail.Handle;
+        int dpi = Dpi(rail);
+        rail.Size = new Size(Px(185, dpi), Px(36, dpi));
+        using var before = RenderHiddenControl(rail);
+        rail.RenderFocused = true;
+        using var after = RenderHiddenControl(rail);
+        int changes = 0;
+        for (int x = Px(28, dpi); x < rail.Width - Px(10, dpi); x++)
+            for (int y = Px(3, dpi); y <= Px(7, dpi); y++)
+                if (Math.Abs(before.GetPixel(x, y).GetBrightness() - after.GetPixel(x, y).GetBrightness()) > 0.1)
+                    changes++;
+        return changes > rail.Width / 4;
+    }
+
+    private sealed class FocusRenderRail : RailItem
+    {
+        internal FocusRenderRail() : base("Instalados", "↓", -1, GAccent) { }
+        internal bool RenderFocused { get; set; }
+        public override bool Focused => RenderFocused;
+    }
+
+    private sealed class FocusRenderPoster : Poster
+    {
+        internal FocusRenderPoster(Entry entry) : base(entry) { }
+        internal bool RenderFocused { get; set; }
+        public override bool Focused => RenderFocused;
     }
 
     private static Bitmap RenderHiddenControl(Control control)

@@ -23,6 +23,18 @@ internal partial class Program
 			DoubleBuffered = true;
 		}
 
+		protected override void OnGotFocus(EventArgs e)
+		{
+			base.OnGotFocus(e);
+			Invalidate();
+		}
+
+		protected override void OnLostFocus(EventArgs e)
+		{
+			base.OnLostFocus(e);
+			Invalidate();
+		}
+
 		protected override void OnPaint(PaintEventArgs e)
 		{
 			Graphics graphics = e.Graphics;
@@ -118,7 +130,7 @@ internal partial class Program
 				{
 					if (ArcadeHighContrast)
 					{
-						using var outline = new Pen(GInk, Focused ? func(2) : func(1))
+						using var outline = new Pen(GInk, func(1))
 						{
 							DashStyle = flag ? DashStyle.Solid : DashStyle.Dot
 						};
@@ -150,6 +162,7 @@ internal partial class Program
 			{
 				TextRenderer.DrawText(graphics, Text, labelFont, new Rectangle(func(34), 0, base.Width - func((Total < 0) ? 40 : 71), base.Height), flag ? GInk : GFog, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
 			}
+			if (Focused) DrawArcadeFocus(graphics, ClientRectangle, dpi);
 			if (Total < 0)
 			{
 				return;
