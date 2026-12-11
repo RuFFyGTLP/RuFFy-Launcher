@@ -23,6 +23,11 @@ internal static class VisualFixture
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--escenario-acciones")
+        {
+            System.Threading.Thread.Sleep(4300);
+            return 0;
+        }
         try
         {
             Program.VerifyIsolatedVisualFlow(args[0]);
@@ -336,6 +341,50 @@ internal partial class Program
                 "Deshacer no revierte cambios ajenos posteriores.");
         }
 
+        string syntheticPath = Path.Combine(Home, "Games", "Escenario-acciones.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(syntheticPath));
+        File.Copy(Assembly.GetExecutingAssembly().Location, syntheticPath);
+        File.WriteAllText(Path.Combine(Home, "Arcade-portatil.json"),
+            SteamJson().Serialize(new { Version = 1, PreviousRoot = Home }));
+        File.WriteAllText(GroupAliasesPath, SteamJson().Serialize(new Dictionary<string, string>
+        {
+            ["acciones-alternativa"] = "acciones-preferida"
+        }));
+        File.WriteAllText(EditionsPath, SteamJson().Serialize(new Dictionary<string, string>
+        {
+            ["acciones-preferida"] = "acciones-preferida"
+        }));
+        groupAliases = null;
+        preferredEditions = null;
+        List<Entry> actionGames = new[] { "alternativa", "preferida" }.Select(name => new Entry
+        {
+            id = "acciones-" + name, title = "Acciones " + name, system = "PC",
+            engine = "Escenario sintético", exe = syntheticPath, args = new[] { "--escenario-acciones" }
+        }).ToList();
+        using (Form form = Galaxy(actionGames, openingEntry: "acciones-alternativa"))
+        {
+            Input(form).Text = "acciones";
+            SearchMenu(form).Items.Cast<ToolStripItem>().Single(item => item.Text == "Jugar edición preferida").PerformClick();
+            string history = Path.Combine(Home, "Historial-arranques.tsv");
+            string[] records = Array.Empty<string>();
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            while (elapsed.Elapsed.TotalSeconds < 12)
+            {
+                Application.DoEvents();
+                if (File.Exists(history))
+                {
+                    try { records = File.ReadAllLines(history); }
+                    catch (IOException) { }
+                }
+                if (records.Any(line => line.Contains("\tDuration\t"))) break;
+                System.Threading.Thread.Sleep(75);
+            }
+            Require(records.Any(line => line.Contains("\tRequested\t") && line.Contains("\tacciones-preferida\t")) &&
+                records.Any(line => line.Contains("\tClosed\t") && line.Contains("\tacciones-preferida\t")) &&
+                !records.Any(line => line.Contains("\tacciones-alternativa\t")) &&
+                Input(form).Text == "acciones" && !form.Visible,
+                "La acción rápida abre la edición preferida, registra el cierre y conserva la consulta.");
+        }
         File.WriteAllLines(Path.Combine(Home, "Interfaz-aislada.txt"), reports);
     }
 }

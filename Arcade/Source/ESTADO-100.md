@@ -53,7 +53,7 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 45 | Colecciones inteligentes. | Evidencia técnica | Colección por plataforma, género, favoritos, estado y progreso. La vista vuelve a aplicar reglas tras la recarga. |
 | 46 | Perfiles de vista por colección. | Evidencia técnica | Dos colecciones independientes en fixture WinForms. Se guardan consulta, filtros, orden, densidad y agrupación por vista. |
 | 47 | Vista agrupada por plataforma, saga o estado. | Evidencia técnica | Fixture WinForms expande y pliega la saga, mantiene los demás grupos y cambia agrupación. |
-| 48 | Menú de acciones rápidas en búsqueda. | Parcial | Fixture verifica F3, seleccionar y favorito sin cambiar la consulta. Queda activar Juego desde el menú rápido. |
+| 48 | Menú de acciones rápidas en búsqueda. | Evidencia técnica | Fixture WinForms verifica F3, selección y favorito, y abre la edición preferida de un proceso sintético. Se conserva la consulta y se registra el cierre. |
 | 49 | Marcadores personales de progreso. | Evidencia técnica | Fecha UTC y estado personal. El fixture conserva la fecha en no-op y evita revivir estados previos. |
 | 50 | Exportar una colección. | Evidencia técnica | Fixture compara orden exacto y campos elegidos en CSV y JSON. |
 | 51 | Vista de sofá dedicada. | Parcial | Modo sofá con salida por botón o tecla. Queda ensayo visual con salida y mando a 1080p. |

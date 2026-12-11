@@ -11,6 +11,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
@@ -713,7 +714,7 @@ internal partial class Program
 		{
 			changeFavorite();
 		};
-		play.Click += async (_, __) =>
+		async Task PlaySelected()
 		{
 			Entry entry = effective();
 			if (test || entry == null || !launchesInProgress.Add(entry.id)) return;
@@ -724,14 +725,14 @@ internal partial class Program
 				await StartFromLibraryAsync(entry, status =>
 				{
 					reported = status;
-				if (!f.IsDisposed && effective()?.id == entry.id) dNote.Text = status;
-			}, () =>
-			{
-				if (!returnFocus || f.IsDisposed || f.Modal || !f.Enabled) return;
-				Entry played = shelf.Entries.FirstOrDefault(x => GameGroupId(x) == GameGroupId(entry));
-				if (played != null) select(played);
-				if (f.WindowState == FormWindowState.Minimized) f.WindowState = FormWindowState.Normal;
-				f.Activate();
+					if (!f.IsDisposed && effective()?.id == entry.id) dNote.Text = status;
+				}, () =>
+				{
+					if (!returnFocus || f.IsDisposed || f.Modal || !f.Enabled) return;
+					Entry played = shelf.Entries.FirstOrDefault(x => GameGroupId(x) == GameGroupId(entry));
+					if (played != null) select(played);
+					if (f.WindowState == FormWindowState.Minimized) f.WindowState = FormWindowState.Normal;
+					f.Activate();
 				});
 			}
 			catch (Exception ex)
@@ -759,7 +760,8 @@ internal partial class Program
 					play.AccessibleName = play.Text;
 				}
 			}
-		};
+		}
+		play.Click += async (_, __) => await PlaySelected();
 		Action<List<Entry>> replaceLibrary = updated =>
 		{
 			int scroll = shelf.ScrollOffset;
@@ -1000,12 +1002,12 @@ internal partial class Program
 			if (grouping == 0) shelf.Reveal(selected);
 			else grouped.FocusGame(selected);
 		};
-		quickActions.Items.Add("Jugar edición preferida").Click += (_, __) =>
+		quickActions.Items.Add("Jugar edición preferida").Click += async (_, __) =>
 		{
 			if (choices.Length == 0) return;
 			Entry preferred = PreferEdition(choices);
 			launchChoice.SelectedIndex = Array.IndexOf(choices, preferred);
-			play.PerformClick();
+			await PlaySelected();
 		};
 		quickActions.Items.Add("Alternar favorito").Click += (_, __) => changeFavorite();
 		quickActions.Items.Add("Sugerir un juego").Click += (_, __) =>

@@ -75,3 +75,7 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 - **95 y 100.** Tres mediciones comparables sobre el escenario sintético y una matriz que distingue la evidencia técnica, los puntos parciales y los que dependen de verificación externa.
 
 [Revisión de los 100 puntos](ESTADO-100.md) · [Mediciones y validación de producto](VALIDACION-PRODUCTO.md)
+
+## Entrega 1.4.2 · 11 de diciembre de 2026
+
+**48.** El botón Jugar y la acción rápida para la edición preferida usan el mismo recorrido. El ensayo WinForms abrió la edición preferida aunque la ficha mostraba la alternativa, verificó su cierre y conservó la consulta. La prueba completa pasó 33 comprobaciones aisladas. [Guiones reproducibles](GUIONES-PRUEBA.md)
