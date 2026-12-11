@@ -56,4 +56,6 @@ El ZIP generado incluye el ejecutable sintético y el script de comprobación. T
 .\Probar-Demo-Arcade.ps1 -DemoPath . -Informe .\Informe-demo.json
 ```
 
-La prueba usa una copia temporal y no necesita compilar otro ejecutable. El informe indica versión de Arcade, compilación de Windows, eventos de la sesión y tiempos de la prueba. Puedes revisarlo antes de entregar el resultado. Una vez comprobado este recorrido sintético, el guion de otro PC contempla además un juego que su propietario pueda autorizar.
+La prueba usa Windows PowerShell y el runtime .NET Framework 4.8.1 de Arcade. Parte de un catálogo vacío en una copia temporal, crea un paquete con la biblioteca sintética, importa tres fichas y una colección, prueba el filtro, repara una ficha y comprueba el arranque, el cierre y Recientes. No necesita compilar ningún ejecutable desde el ZIP.
+
+El informe registra la versión de Arcade y Windows, el resultado de importación y búsqueda, el ciclo de la sesión y los tiempos medidos. El campo de asistencia indica si se midió ayuda del operador. La prueba automatizada lo deja sin medir. Revisa el informe antes de compartirlo. El guion en otro PC contempla además un juego autorizado por su propietario y un registro de los pasos en que hizo falta ayuda.

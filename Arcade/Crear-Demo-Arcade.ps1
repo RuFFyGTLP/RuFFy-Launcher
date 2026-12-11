@@ -91,7 +91,7 @@ RuFFy Arcade · Demostración local
 
 Abre RuFFy Arcade.exe para explorar la biblioteca sintética.
 
-Para comprobar búsqueda, reparación y continuidad en otra instalación de Windows, abre PowerShell en esta carpeta y ejecuta:
+Para comprobar importación, búsqueda, reparación y continuidad en otra instalación de Windows, abre PowerShell en esta carpeta y ejecuta:
 
 .\Probar-Demo-Arcade.ps1 -DemoPath . -Informe .\Informe-demo.json
 
