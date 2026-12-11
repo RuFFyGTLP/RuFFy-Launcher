@@ -5,7 +5,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -15,7 +14,6 @@ internal partial class Program
     private const string AppsFolderPrefix = @"shell:AppsFolder\";
     private static HashSet<string> registeredApps;
     private static DateTime registeredAppsUntil;
-    private static readonly SemaphoreSlim launchGate = new SemaphoreSlim(1, 1);
 
     private static HashSet<string> RegisteredApps()
     {
@@ -132,12 +130,13 @@ internal partial class Program
         string issue = Reason(entry);
         if (issue.Length == 0)
             return "Jugar";
-        return IsSteamEntry(entry) ? "Ver en Steam" : IsAppsFolderEntry(entry) ? "Ver diagnóstico" : "Configurar ruta";
+        return IsSteamEntry(entry) ? "Ver en Steam" : PendingGameActionLabel(entry) ??
+            (IsAppsFolderEntry(entry) ? "Ver diagnóstico" : "Configurar ruta");
     }
 
-    private static async Task StartFromLibraryAsync(Entry entry, Action<string> status)
+    private static async Task StartFromLibraryAsync(Entry entry, Action<string> status, Action onSessionClosed = null)
     {
-        if (entry == null || !await launchGate.WaitAsync(0))
+        if (entry == null)
             return;
 
         try
@@ -157,6 +156,8 @@ internal partial class Program
                     })) { }
                     status("Ficha enviada a Steam. " + issue);
                 }
+                else if (TryOpenPendingGameClient(entry))
+                    status(DirectGameDiagnostic(entry) ?? issue);
                 else if (entry.ownedOnly || IsAppsFolderEntry(entry))
                     status(issue);
                 else if (ShowRouteRepair(Form.ActiveForm, entry))
@@ -165,6 +166,7 @@ internal partial class Program
             }
 
             ProcessStartInfo plan = Plan(entry);
+            entry = ResolvePortableRoute(entry);
             if (Running(entry))
             {
                 status("Hay un proceso activo en la ruta de este ejecutable o perfil.");
@@ -180,23 +182,39 @@ internal partial class Program
 
             using (lease)
             {
-                string observedDirectory = null;
-                if (IsSteamEntry(entry))
-                    SteamRequirement(entry, out observedDirectory);
+                bool storeDelegated = IsVerifiedStoreDelegated(entry);
+                string observedDirectory = storeDelegated ? VerifiedStoreObservationFolder(entry) : null;
+                bool steam = IsSteamEntry(entry);
+                if (steam && SteamRequirement(entry, out observedDirectory).Length != 0)
+                {
+                    status("El estado de Steam cambió durante la comprobación. Revisa la ficha y vuelve a intentarlo.");
+                    return;
+                }
                 var monitor = new LaunchMonitor(Path.Combine(Home, "Historial-arranques.tsv"));
-                LaunchResult result = await monitor.StartAsync(entry.title, plan,
-                    entry.shared || IsSteamEntry(entry) || IsAppsFolderEntry(entry),
-                    update => status(update.Message), observedDirectory);
-                status(result.Message);
+                bool observedUpdate = false;
+                var progress = new Progress<LaunchResult>(update =>
+                {
+                    observedUpdate = true;
+                    if (update.Outcome != LaunchOutcome.Duration)
+                        status(update.Message);
+                    if (update.Outcome == LaunchOutcome.Closed)
+                        onSessionClosed?.Invoke();
+                });
+                bool delegated = entry.shared || steam || storeDelegated || IsAppsFolderEntry(entry);
+                string source = Source(entry);
+
+                // Observation of a store's existing processes may take time. Direct launches
+                // hold a profile lease on this UI thread only until the process is submitted.
+                LaunchResult result = observedDirectory != null
+                    ? await Task.Run(() => monitor.Start(entry.id, entry.title, plan, delegated, progress, observedDirectory, source))
+                    : monitor.Start(entry.id, entry.title, plan, delegated, progress, source: source);
+                if (!observedUpdate || result.Outcome != LaunchOutcome.Requested)
+                    status(result.Message);
             }
         }
         catch (Exception error)
         {
             status("No se pudo abrir. " + error.Message);
-        }
-        finally
-        {
-            launchGate.Release();
         }
     }
 }

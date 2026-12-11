@@ -13,13 +13,41 @@ using System.Windows.Forms;
 
 internal partial class Program
 {
-    private static readonly SaveProfileStore SaveProfiles = new SaveProfileStore(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "RuFFy Arcade", "Partidas"));
+    private static readonly string SaveProfilesRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RuFFy Arcade", "Partidas");
+
+    private static string GameSavePreference(Entry game)
+    {
+        if (String.IsNullOrEmpty(game.id))
+            throw new InvalidOperationException("La ficha necesita un identificador de juego.");
+        return Path.Combine(SaveProfilesRoot, "Motor-" + Convert.ToBase64String(Encoding.UTF8.GetBytes(game.id)).TrimEnd('=').Replace('/', '_').Replace('+', '-') + ".preferencia");
+    }
+
+    private static SaveProfileStore GameSaveStore(Entry game)
+    {
+        return new SaveProfileStore(SaveProfilesRoot, slot:
+            File.Exists(GameSavePreference(game)) ? game.id : null);
+    }
 
     private static bool TryHoldSaveProfile(Entry game, out IDisposable lease)
     {
-        return SaveProfiles.TryHold(game.exe, out lease);
+        return GameSaveStore(game).TryHold(game.exe, out lease);
+    }
+
+    private static bool SupportsProfileAtLaunch(Entry game) =>
+        String.Equals(Path.GetFileName(game.exe), "Dolphin.exe", StringComparison.OrdinalIgnoreCase);
+
+    private static void ApplySaveProfileLaunch(Entry game, System.Diagnostics.ProcessStartInfo plan)
+    {
+        if (!SupportsProfileAtLaunch(game) || !File.Exists(GameSavePreference(game)))
+            return;
+        if ((game.args ?? Array.Empty<string>()).Any(argument => argument == "-u" ||
+            argument == "--user" || argument.StartsWith("--user=", StringComparison.Ordinal)))
+            throw new InvalidOperationException("Este acceso ya indica el directorio de usuario de Dolphin. Revisa los argumentos antes de usar un perfil propio.");
+        string folder = GameSaveStore(game).GetFolder(game.exe);
+        if (folder == null || !Directory.Exists(folder))
+            throw new InvalidOperationException("Elige en Partidas un directorio de usuario para este perfil de Dolphin.");
+        plan.Arguments += " --user " + Quote(folder);
     }
 
     private static void ShowSaveProfiles(Form parent, Entry game)
@@ -28,15 +56,16 @@ internal partial class Program
         {
             Text = "Partidas · " + game.title,
             StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(620, 380),
+            ClientSize = new Size(800, 430),
             MinimumSize = new Size(440, 350),
             AutoScaleMode = AutoScaleMode.Dpi
         })
         using (var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 5
+            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 6
         })
         {
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -45,14 +74,25 @@ internal partial class Program
             var hint = new Label
             {
                 AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(0, 0, 0, 8),
-                Text = "Elige la carpeta de guardado que usa el motor. Los juegos que abren el mismo ejecutable comparten este perfil."
+                Text = "Elige la carpeta de guardado que usa el motor. El perfil compartido y el perfil individual mantienen carpetas y copias separadas."
             };
+            SaveProfileStore store = GameSaveStore(game);
+            var separate = new CheckBox { AutoSize = true, Text = SupportsProfileAtLaunch(game)
+                    ? "Usar un directorio de usuario propio al iniciar Dolphin"
+                    : "Gestionar copias en un perfil propio para este juego",
+                Checked = File.Exists(GameSavePreference(game)) };
             var folder = new TextBox { Dock = DockStyle.Top, ReadOnly = true, AccessibleName = "Carpeta activa de guardado" };
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
             var choose = new Button { AutoSize = true, Text = "Elegir carpeta…" };
             var backup = new Button { AutoSize = true, Text = "Crear copia verificada" };
             var restore = new Button { AutoSize = true, Text = "Restaurar selección…" };
-            actions.Controls.AddRange(new Control[] { choose, backup, restore });
+            var compare = new Button { AutoSize = true, Text = "Comparar…" };
+            var catalog = new Button { AutoSize = true, Text = "Motores…" };
+            var retention = new Button { AutoSize = true, Text = "Conservación…" };
+            var export = new Button { AutoSize = true, Text = "Exportar…" };
+            var import = new Button { AutoSize = true, Text = "Importar…" };
+            var compatibility = new Button { AutoSize = true, Text = "Compatibilidad…" };
+            actions.Controls.AddRange(new Control[] { choose, backup, compare, restore, retention, catalog, export, import, compatibility });
             var copies = new ListBox { Dock = DockStyle.Fill, AccessibleName = "Copias verificables" };
             var feedback = new Label
             {
@@ -62,22 +102,28 @@ internal partial class Program
             layout.Controls.Add(hint, 0, 0);
             layout.Controls.Add(folder, 0, 1);
             layout.Controls.Add(actions, 0, 2);
-            layout.Controls.Add(copies, 0, 3);
-            layout.Controls.Add(feedback, 0, 4);
+            layout.Controls.Add(separate, 0, 3);
+            layout.Controls.Add(copies, 0, 4);
+            layout.Controls.Add(feedback, 0, 5);
             dialog.Controls.Add(layout);
 
             bool busy = false;
             Action updateActions = () =>
             {
                 choose.Enabled = !busy;
+                separate.Enabled = !busy;
+                retention.Enabled = !busy && copies.Items.Count > 0;
+                compare.Enabled = !busy && folder.Text.Length > 0 && copies.SelectedItem != null;
+                export.Enabled = !busy && copies.SelectedItem != null;
+                import.Enabled = compatibility.Enabled = !busy;
                 backup.Enabled = !busy && folder.Text.Length > 0;
                 restore.Enabled = !busy && folder.Text.Length > 0 && copies.SelectedItem != null;
             };
             Action reload = () =>
             {
-                folder.Text = SaveProfiles.GetFolder(game.exe) ?? "";
+                folder.Text = store.GetFolder(game.exe) ?? "";
                 copies.Items.Clear();
-                copies.Items.AddRange(SaveProfiles.ListBackups(game.exe).ToArray());
+                copies.Items.AddRange(store.ListBackups(game.exe).ToArray());
                 if (copies.Items.Count > 0)
                     copies.SelectedIndex = 0;
                 updateActions();
@@ -103,14 +149,90 @@ internal partial class Program
                 }
             };
 
+            separate.CheckedChanged += (_, _) =>
+            {
+                try
+                {
+                    if (LaunchMonitor.IsExecutableRunning(game.exe))
+                        throw new InvalidOperationException("Cierra el motor antes de cambiar de perfil.");
+                    string preference = GameSavePreference(game);
+                    if (separate.Checked)
+                    {
+                        Directory.CreateDirectory(SaveProfilesRoot);
+                        using (File.Open(preference, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None)) { }
+                    }
+                    else
+                        File.Delete(preference);
+                    store = GameSaveStore(game);
+                    reload();
+                    feedback.Text = "Perfil activo actualizado.";
+                }
+                catch (Exception error)
+                {
+                    feedback.Text = error.Message;
+                }
+            };
+            compare.Click += async (_, _) =>
+            {
+                string snapshot = copies.SelectedItem as string;
+                if (snapshot == null) return;
+                await run(asyncComparison);
+                string asyncComparison()
+                {
+                    SaveComparison comparison = store.Compare(game.exe, snapshot);
+                    dialog.Invoke(new Action(() => ShowSaveComparison(dialog, comparison)));
+                    return "Comparación de la copia completada.";
+                }
+            };
+            retention.Click += (_, _) =>
+            {
+                try { ShowSaveRetention(dialog, store, game.exe, reload); }
+                catch (Exception error) { feedback.Text = error.Message; }
+            };
+            catalog.Click += (_, _) =>
+            {
+                try { ShowSaveMotorCatalog(dialog, game.exe); }
+                catch (Exception error) { feedback.Text = error.Message; }
+            };
+            export.Click += async (_, _) =>
+            {
+                string snapshot = copies.SelectedItem as string;
+                if (snapshot == null) return;
+                using (var picker = new SaveFileDialog { Filter = "Copia de partidas (*.ruffysave)|*.ruffysave",
+                    AddExtension = true, DefaultExt = "ruffysave", OverwritePrompt = true, FileName = snapshot })
+                {
+                    if (picker.ShowDialog(dialog) != DialogResult.OK) return;
+                    string destination = picker.FileName;
+                    await run(() =>
+                    {
+                        store.ExportSnapshot(game.exe, snapshot, destination);
+                        return "Copia portátil exportada y verificada. " + destination;
+                    });
+                }
+            };
+            import.Click += async (_, _) =>
+            {
+                using (var picker = new OpenFileDialog { Filter = "Copia de partidas (*.ruffysave)|*.ruffysave",
+                    CheckFileExists = true, Multiselect = false })
+                {
+                    if (picker.ShowDialog(dialog) != DialogResult.OK) return;
+                    string source = picker.FileName;
+                    await run(() => "Nueva copia portátil verificada. " + store.ImportSnapshot(game.exe, source));
+                }
+            };
+            compatibility.Click += (_, _) => ShowCompatibility(dialog, game, store);
+
             copies.SelectedIndexChanged += (_, _) => updateActions();
             dialog.FormClosing += (_, e) => { e.Cancel = busy; };
             choose.Click += async (_, _) =>
             {
                 using (var picker = new FolderBrowserDialog
                 {
-                    Description = "Selecciona la carpeta que contiene las partidas de este perfil.",
-                    SelectedPath = folder.Text, ShowNewFolderButton = false
+                    Description = SupportsProfileAtLaunch(game) && separate.Checked
+                        ? "Selecciona el directorio de usuario de Dolphin, que contiene las subcarpetas de guardado y configuración."
+                        : "Selecciona la carpeta que contiene las partidas de este perfil.",
+                    SelectedPath = folder.Text.Length > 0 ? folder.Text : store.SuggestFolder(game.exe, separate.Checked) ?? "",
+                    ShowNewFolderButton = false
                 })
                 {
                     if (picker.ShowDialog(dialog) != DialogResult.OK)
@@ -118,14 +240,14 @@ internal partial class Program
                     string selected = picker.SelectedPath;
                     await run(() =>
                     {
-                        SaveProfiles.SetFolder(game.exe, selected);
+                        store.SetFolder(game.exe, selected);
                         return "Carpeta activa registrada para este perfil.";
                     });
                 }
             };
             backup.Click += async (_, _) => await run(() =>
             {
-                string snapshot = SaveProfiles.Backup(game.exe);
+                string snapshot = store.Backup(game.exe);
                 return "Copia verificada. " + snapshot;
             });
             restore.Click += async (_, _) =>
@@ -136,7 +258,7 @@ internal partial class Program
                     "Restaurar partidas", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
                     MessageBoxDefaultButton.Button2) != DialogResult.OK)
                     return;
-                await run(() => "Restauración verificada. Carpeta anterior: " + SaveProfiles.Restore(game.exe, snapshot));
+                await run(() => "Restauración verificada. Carpeta anterior: " + store.Restore(game.exe, snapshot));
             };
 
             try
@@ -153,19 +275,132 @@ internal partial class Program
             dialog.ShowDialog(parent);
         }
     }
+    private static void ShowSaveComparison(Form parent, SaveComparison comparison)
+    {
+        using (var dialog = new Form { Text = "Cambios que aplicaría la restauración", ClientSize = new Size(620, 420),
+            StartPosition = FormStartPosition.CenterParent })
+        {
+            dialog.Controls.Add(new TextBox
+            {
+                Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false,
+                Lines = comparison.Added.Select(name => "+ Añadir " + name)
+                    .Concat(comparison.Changed.Select(name => "~ Modificar " + name))
+                    .Concat(comparison.Removed.Select(name => "− Retirar " + name))
+                    .DefaultIfEmpty("Los archivos son idénticos.").ToArray()
+            });
+            dialog.ShowDialog(parent);
+        }
+    }
+
+    private static void ShowSaveRetention(Form parent, SaveProfileStore store, string executable, Action reload)
+    {
+        using (var dialog = new Form { Text = "Conservación de copias", ClientSize = new Size(700, 450),
+            StartPosition = FormStartPosition.CenterParent })
+        {
+            var list = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true };
+            var count = new NumericUpDown { Minimum = 1, Maximum = 500, Value = store.RetentionCount(executable) };
+            var save = new Button { AutoSize = true, Text = "Guardar y calcular" };
+            var clean = new Button { AutoSize = true, Text = "Liberar espacio…", Enabled = false };
+            var hint = new Label { Dock = DockStyle.Bottom, AutoSize = true, Text = "Marca las copias que quieres conservar." };
+            var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
+            actions.Controls.AddRange(new Control[] { new Label { Text = "Copias recientes", AutoSize = true }, count, save, clean });
+            dialog.Controls.Add(list);
+            dialog.Controls.Add(hint);
+            dialog.Controls.Add(actions);
+            string[] pinned = store.PinnedBackups(executable);
+            foreach (string snapshot in store.ListBackups(executable))
+                list.Items.Add(snapshot, pinned.Contains(snapshot));
+            list.ItemCheck += (_, _) => clean.Enabled = false;
+            count.ValueChanged += (_, _) => clean.Enabled = false;
+            SaveCleanup pending = null;
+            bool busy = false;
+            async Task<bool> Run(Func<string> action)
+            {
+                busy = true;
+                actions.Enabled = list.Enabled = false;
+                try { hint.Text = await Task.Run(action); return true; }
+                catch (Exception error) { hint.Text = error.Message; return false; }
+                finally { busy = false; actions.Enabled = list.Enabled = true; }
+            }
+            dialog.FormClosing += (_, e) => e.Cancel = busy;
+            save.Click += async (_, _) =>
+            {
+                string[] wanted = list.CheckedItems.Cast<string>().ToArray();
+                int keep = (int)count.Value;
+                clean.Enabled = await Run(() =>
+                {
+                    store.SaveRetention(executable, keep, wanted);
+                    pending = store.PreviewCleanup(executable);
+                    return "Ocupados " + pending.TotalBytes.ToString("N0", CultureInfo.CurrentCulture) +
+                        " bytes · Recuperables " + pending.Bytes.ToString("N0", CultureInfo.CurrentCulture) +
+                        " bytes en " + pending.Snapshots.Length + " copias.";
+                }) && pending.Snapshots.Length > 0;
+            };
+            clean.Click += async (_, _) =>
+            {
+                SaveCleanup preview = pending;
+                if (preview == null || MessageBox.Show(dialog,
+                    "¿Eliminar estas copias y su contenido sin referencias?\n\n" + String.Join("\n", preview.Snapshots),
+                    "Liberar espacio", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
+                    return;
+                if (await Run(() =>
+                {
+                    store.ApplyCleanup(executable, preview);
+                    return "Se aplicó la limpieza seleccionada.";
+                }))
+                {
+                    reload();
+                    dialog.Close();
+                }
+            };
+            dialog.ShowDialog(parent);
+        }
+    }
+
+    private static void ShowSaveMotorCatalog(Form parent, string selected)
+    {
+        var entries = new JavaScriptSerializer().Deserialize<List<Entry>>(
+            File.ReadAllText(Path.Combine(Home, "Catalogo.json")));
+        ApplyManualRoutes(entries);
+        var motors = entries.Where(entry => Emulator(entry) && !String.IsNullOrWhiteSpace(entry.exe))
+            .GroupBy(entry => entry.exe, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => String.Equals(group.Key, selected, StringComparison.OrdinalIgnoreCase));
+        var lines = new List<string>();
+        foreach (var group in motors)
+        {
+            string version = File.Exists(group.Key) ? System.Diagnostics.FileVersionInfo.GetVersionInfo(group.Key).FileVersion : null;
+            lines.Add(group.Key + " · " + (String.IsNullOrWhiteSpace(version) ? "Versión sin detectar" : version));
+            foreach (Entry entry in group)
+                lines.Add("    " + entry.title + " · " + (GameSaveStore(entry).GetFolder(entry.exe) ?? "sin carpeta vinculada"));
+            lines.Add("");
+        }
+        using (var dialog = new Form { Text = "Motores y perfiles configurados", ClientSize = new Size(760, 470),
+            StartPosition = FormStartPosition.CenterParent })
+        {
+            dialog.Controls.Add(new TextBox
+            {
+                Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both,
+                WordWrap = false, Lines = lines.ToArray()
+            });
+            dialog.ShowDialog(parent);
+        }
+    }
 }
 
-internal sealed class SaveProfileStore
+internal sealed partial class SaveProfileStore
 {
     private const StringComparison PathComparison = StringComparison.OrdinalIgnoreCase;
     private readonly string root;
     private readonly Func<string, bool> isRunning;
     private readonly string profiles;
+    private readonly string slot;
     private readonly string backups;
+    private const int SnapshotVersion = 2;
 
-    public SaveProfileStore(string root, Func<string, bool> isRunning = null)
+    public SaveProfileStore(string root, Func<string, bool> isRunning = null, string slot = null)
     {
         this.root = FullPath(root);
+        this.slot = slot;
         profiles = Path.Combine(this.root, "Perfiles");
         backups = Path.Combine(this.root, "Copias");
         this.isRunning = isRunning ?? LaunchMonitor.IsExecutableRunning;
@@ -243,10 +478,9 @@ internal sealed class SaveProfileStore
                 if (manifest.Files.Count == 0)
                     throw new InvalidOperationException("La carpeta no contiene archivos de partida para copiar.");
                 manifest.Profile = key;
+                manifest.Version = SnapshotVersion;
                 manifest.SourceDirectory = source;
-                string payload = Path.Combine(staged, "Archivos");
-                CopyTree(source, payload, manifest);
-                VerifyTree(payload, manifest);
+                SaveObjects(source, key, manifest);
                 VerifyTree(source, manifest);
                 RequireStopped(executable);
                 File.WriteAllText(Path.Combine(staged, "Manifiesto.json"),
@@ -263,23 +497,12 @@ internal sealed class SaveProfileStore
 
     public string Restore(string executable, string snapshot)
     {
-        if (String.IsNullOrEmpty(snapshot) || !snapshot.StartsWith("Copia-", StringComparison.Ordinal) ||
-            snapshot != Path.GetFileName(snapshot) || snapshot.EndsWith(".pendiente", StringComparison.Ordinal))
-            throw new ArgumentException("La copia seleccionada no es válida.");
         string key = ProfileKey(executable);
         using (HoldProfile(executable, key))
         {
             RequireStopped(executable);
             string current = ActiveFolder(executable, key);
-            string selected = Path.Combine(backups, key, snapshot);
-            string manifestPath = Path.Combine(selected, "Manifiesto.json");
-            string payload = Path.Combine(selected, "Archivos");
-            CheckOrdinaryPath(manifestPath);
-            var manifest = SaveJson().Deserialize<SaveManifest>(File.ReadAllText(manifestPath));
-            if (manifest == null || manifest.Version != 1 || manifest.Profile != key ||
-                manifest.Files == null || manifest.Files.Count == 0 || manifest.Directories == null)
-                throw new InvalidOperationException("El manifiesto no corresponde a una copia válida de este perfil.");
-            VerifyTree(payload, manifest);
+            SaveManifest manifest = ReadSnapshot(key, snapshot);
 
             string suffix = UniqueSuffix();
             string staged = current + ".RuFFy-preparado-" + suffix;
@@ -287,7 +510,7 @@ internal sealed class SaveProfileStore
             string journal = JournalPath(key);
             try
             {
-                CopyTree(payload, staged, manifest);
+                MaterializeSnapshot(key, snapshot, staged, manifest);
                 VerifyTree(staged, manifest);
                 ReadTree(current, hashFiles: false);
                 RequireStopped(executable);
@@ -317,6 +540,247 @@ internal sealed class SaveProfileStore
                 RemoveStage(staged);
                 if (Directory.Exists(current))
                     DeleteJournal(journal);
+            }
+        }
+    }
+
+    public SaveComparison Compare(string executable, string snapshot)
+    {
+        string key = ProfileKey(executable);
+        using (HoldProfile(executable, key))
+        {
+            RequireStopped(executable);
+            SaveManifest snapshotManifest = ReadSnapshot(key, snapshot);
+            SaveManifest present = ReadTree(ActiveFolder(executable, key));
+            return new SaveComparison
+            {
+                Added = snapshotManifest.Files.Keys.Except(present.Files.Keys, StringComparer.Ordinal).OrderBy(name => name).ToArray(),
+                Changed = snapshotManifest.Files
+                    .Where(file => present.Files.TryGetValue(file.Key, out string hash) && hash != file.Value)
+                    .Select(file => file.Key).OrderBy(name => name).ToArray(),
+                Removed = present.Files.Keys.Except(snapshotManifest.Files.Keys, StringComparer.Ordinal).OrderBy(name => name).ToArray()
+            };
+        }
+    }
+
+    private SaveManifest ReadSnapshot(string key, string snapshot)
+    {
+        if (String.IsNullOrEmpty(snapshot) || !snapshot.StartsWith("Copia-", StringComparison.Ordinal) ||
+            snapshot != Path.GetFileName(snapshot) || snapshot.EndsWith(".pendiente", StringComparison.Ordinal))
+            throw new ArgumentException("La copia seleccionada no es válida.");
+        string selected = Path.Combine(backups, key, snapshot);
+        string manifestPath = Path.Combine(selected, "Manifiesto.json");
+        CheckOrdinaryPath(manifestPath);
+        var manifest = SaveJson().Deserialize<SaveManifest>(File.ReadAllText(manifestPath));
+        if (manifest == null || (manifest.Version != 1 && manifest.Version != SnapshotVersion) ||
+            manifest.Profile != key || manifest.Files == null || manifest.Files.Count == 0 || manifest.Directories == null ||
+            manifest.Files.Keys.Concat(manifest.Directories).Any(path => !ValidRelative(path)) ||
+            manifest.Files.Values.Any(hash => hash == null || !Regex.IsMatch(hash, @"\A[0-9A-F]{64}\z")))
+            throw new InvalidOperationException("El manifiesto no corresponde a una copia válida de este perfil.");
+
+        if (manifest.Version == 1)
+            VerifyTree(Path.Combine(selected, "Archivos"), manifest);
+        else
+            foreach (string hash in manifest.Files.Values.Distinct())
+                VerifyObject(ObjectPath(key, hash), hash);
+        return manifest;
+    }
+
+    private static bool ValidRelative(string name)
+    {
+        return !String.IsNullOrWhiteSpace(name) && !Path.IsPathRooted(name) &&
+            name.IndexOf('/') < 0 && name.Split('\\').All(part =>
+                part.Length != 0 && part != "." && part != ".." &&
+                part.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !part.EndsWith(".") && !part.EndsWith(" "));
+    }
+
+    private string ObjectPath(string key, string hash)
+    {
+        return Path.Combine(backups, key, "Contenido", hash);
+    }
+
+    private void SaveObjects(string source, string key, SaveManifest manifest)
+    {
+        CreateOrdinaryDirectory(Path.Combine(backups, key, "Contenido"));
+        foreach (var file in manifest.Files.GroupBy(pair => pair.Value).Select(group => group.First()))
+        {
+            string target = ObjectPath(key, file.Value);
+            if (File.Exists(target))
+            {
+                VerifyObject(target, file.Value);
+                continue;
+            }
+
+            string staged = Path.Combine(Path.GetDirectoryName(target), "Pendiente");
+            string from = Path.Combine(source, file.Key);
+            CheckOrdinaryPath(from);
+            try
+            {
+                if (File.Exists(staged))
+                {
+                    CheckOrdinaryPath(staged);
+                    File.SetAttributes(staged, FileAttributes.Normal);
+                    File.Delete(staged);
+                }
+                File.Copy(from, staged, overwrite: false);
+                VerifyObject(staged, file.Value);
+                File.Move(staged, target);
+            }
+            finally
+            {
+                if (File.Exists(staged))
+                {
+                    File.SetAttributes(staged, FileAttributes.Normal);
+                    File.Delete(staged);
+                }
+            }
+        }
+    }
+
+    private static void VerifyObject(string path, string expected)
+    {
+        CheckOrdinaryPath(path);
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (var hash = SHA256.Create())
+        {
+            if (BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "") != expected)
+                throw new IOException("La copia contiene un archivo dañado. Se conserva la carpeta activa.");
+        }
+    }
+
+    private void MaterializeSnapshot(string key, string snapshot, string staged, SaveManifest manifest)
+    {
+        if (manifest.Version == 1)
+        {
+            CopyTree(Path.Combine(backups, key, snapshot, "Archivos"), staged, manifest);
+            return;
+        }
+
+        CheckOrdinaryPath(Path.GetDirectoryName(staged));
+        Directory.CreateDirectory(staged);
+        foreach (string directory in manifest.Directories)
+            Directory.CreateDirectory(Path.Combine(staged, directory));
+        foreach (var file in manifest.Files)
+        {
+            string source = ObjectPath(key, file.Value);
+            CheckOrdinaryPath(source);
+            File.Copy(source, Path.Combine(staged, file.Key), overwrite: false);
+        }
+    }
+    public string SuggestFolder(string executable, bool wholeProfile = false)
+    {
+        string basePath = Path.GetDirectoryName(FullPath(executable));
+        string executableName = Path.GetFileName(executable).ToLowerInvariant();
+        string[] candidates = executableName.Contains("dolphin")
+            ? new[] { Path.Combine(basePath, "User"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Dolphin Emulator") }
+                .Select(path => wholeProfile ? path : Path.Combine(path, "GC")).ToArray()
+            : executableName.Contains("yuzu") || executableName.Contains("lichii") || executableName.Contains("fritchii")
+                ? new[] { Path.Combine(basePath, "user", "nand", "user", "save") } : Array.Empty<string>();
+        string[] existing = candidates.Where(path => Directory.Exists(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return existing.Length == 1 ? existing[0] : null;
+    }
+
+    public int RetentionCount(string executable) => ReadRetention(ProfileKey(executable)).Keep;
+    public string[] PinnedBackups(string executable) => ReadRetention(ProfileKey(executable)).Pinned;
+
+    private sealed class Retention
+    {
+        public int Keep { get; set; } = 5;
+        public string[] Pinned { get; set; } = Array.Empty<string>();
+    }
+
+    private string RetentionPath(string key) => Path.Combine(profiles, key + ".retencion.json");
+
+    private Retention ReadRetention(string key)
+    {
+        string path = RetentionPath(key);
+        if (!File.Exists(path)) return new Retention();
+        CheckOrdinaryPath(path);
+        Retention value = SaveJson().Deserialize<Retention>(File.ReadAllText(path));
+        if (value == null || value.Keep < 1 || value.Keep > 500 || value.Pinned == null)
+            throw new IOException("La política de conservación no es válida.");
+        return value;
+    }
+
+    public void SaveRetention(string executable, int count, string[] pinned)
+    {
+        if (count < 1 || count > 500) throw new ArgumentOutOfRangeException(nameof(count));
+        string key = ProfileKey(executable);
+        using (HoldProfile(executable, key))
+        {
+            if (pinned.Except(ListBackups(executable), StringComparer.Ordinal).Any())
+                throw new IOException("La lista de copias ha cambiado. Vuelve a abrir la conservación.");
+            CreateOrdinaryDirectory(profiles);
+            WriteProfile(RetentionPath(key), SaveJson().Serialize(new Retention { Keep = count, Pinned = pinned }));
+        }
+    }
+
+    public SaveCleanup PreviewCleanup(string executable)
+    {
+        string key = ProfileKey(executable);
+        using (HoldProfile(executable, key))
+            return InspectCleanup(executable, key);
+    }
+
+    private SaveCleanup InspectCleanup(string executable, string key)
+    {
+        var policy = ReadRetention(key);
+        string directory = Path.Combine(backups, key);
+        string[] names = ListBackups(executable).ToArray();
+        var remove = new HashSet<string>(names.Skip(policy.Keep).Except(policy.Pinned, StringComparer.Ordinal), StringComparer.Ordinal);
+        var retained = new HashSet<string>(StringComparer.Ordinal);
+        var selectedObjects = new HashSet<string>(StringComparer.Ordinal);
+        long bytes = 0;
+        long total = 0;
+        foreach (string name in names)
+        {
+            var manifest = ReadSnapshot(key, name);
+            long snapshotBytes = new FileInfo(Path.Combine(directory, name, "Manifiesto.json")).Length;
+            if (manifest.Version == 1)
+                snapshotBytes += manifest.Files.Keys.Sum(file => new FileInfo(Path.Combine(directory, name, "Archivos", file)).Length);
+            total += snapshotBytes;
+            if (remove.Contains(name))
+            {
+                bytes += snapshotBytes;
+                if (manifest.Version == SnapshotVersion)
+                    selectedObjects.UnionWith(manifest.Files.Values);
+            }
+            else if (manifest.Version == SnapshotVersion)
+                retained.UnionWith(manifest.Files.Values);
+        }
+        total += selectedObjects.Union(retained).Sum(hash => new FileInfo(ObjectPath(key, hash)).Length);
+        selectedObjects.ExceptWith(retained);
+        bytes += selectedObjects.Sum(hash => new FileInfo(ObjectPath(key, hash)).Length);
+        return new SaveCleanup
+        {
+            Snapshots = names.Where(remove.Contains).ToArray(), Objects = selectedObjects.OrderBy(x => x).ToArray(),
+            Bytes = bytes, TotalBytes = total
+        };
+    }
+
+    public void ApplyCleanup(string executable, SaveCleanup expected)
+    {
+        string key = ProfileKey(executable);
+        using (HoldProfile(executable, key))
+        {
+            RequireStopped(executable);
+            var current = InspectCleanup(executable, key);
+            if (!current.Snapshots.SequenceEqual(expected.Snapshots) ||
+                !current.Objects.SequenceEqual(expected.Objects) || current.Bytes != expected.Bytes)
+                throw new IOException("Las copias han cambiado desde la previsualización.");
+            foreach (string name in current.Snapshots)
+            {
+                string path = Path.Combine(backups, key, name);
+                string removal = path + ".limpieza.pendiente";
+                Directory.Move(path, removal);
+                RemoveStage(removal);
+            }
+            foreach (string hash in current.Objects)
+            {
+                string path = ObjectPath(key, hash);
+                CheckOrdinaryPath(path);
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
             }
         }
     }
@@ -516,13 +980,16 @@ internal sealed class SaveProfileStore
             Guid.NewGuid().ToString("N").Substring(0, 8);
     }
 
-    private static string ProfileKey(string executable)
+    private string ProfileKey(string executable)
     {
         if (String.IsNullOrWhiteSpace(executable) || !Path.IsPathRooted(executable))
             throw new ArgumentException("Este perfil necesita una ruta de ejecutable.");
         using (var sha = SHA256.Create())
         {
-            byte[] digest = sha.ComputeHash(Encoding.UTF8.GetBytes(FullPath(executable).ToUpperInvariant()));
+            string identity = FullPath(executable).ToUpperInvariant();
+            if (slot != null)
+                identity += "\0" + slot.ToUpperInvariant();
+            byte[] digest = sha.ComputeHash(Encoding.UTF8.GetBytes(identity));
             return BitConverter.ToString(digest).Replace("-", "");
         }
     }
@@ -594,4 +1061,19 @@ internal sealed class SaveManifest
     public string SourceDirectory { get; set; }
     public List<string> Directories { get; set; } = new List<string>();
     public Dictionary<string, string> Files { get; set; } = new Dictionary<string, string>(StringComparer.Ordinal);
+}
+
+internal sealed class SaveComparison
+{
+    public string[] Added { get; set; }
+    public string[] Changed { get; set; }
+    public string[] Removed { get; set; }
+}
+
+internal sealed class SaveCleanup
+{
+    public string[] Snapshots { get; set; }
+    public string[] Objects { get; set; }
+    public long Bytes { get; set; }
+    public long TotalBytes { get; set; }
 }

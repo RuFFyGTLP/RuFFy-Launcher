@@ -25,8 +25,9 @@ internal partial class Program
 		Dictionary<string, Entry[]> editions = games.GroupBy(GameGroupId)
 			.ToDictionary(group => group.Key, group => group.ToArray());
 		Dictionary<string, string> states = games.ToDictionary(x => x.id, EffectiveState);
-		Dictionary<string, string> searchable = games.ToDictionary(x => x.id, x =>
-			Searchable(x.title + " " + x.system + " " + x.engine + " " + Source(x)));
+		ArcadeSearch Index(IEnumerable<Entry> entries) => new ArcadeSearch(entries, Searchable,
+			x => x.system + " " + x.engine + " " + Source(x) + " " + x.genre);
+		ArcadeSearch searchIndex = Index(games);
 		HashSet<string> covers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		foreach (string folder in new[] { "Portadas", "Portadas-Verticales" })
 		{
@@ -37,8 +38,9 @@ internal partial class Program
 		}
 		string path = Path.Combine(Home, "Favoritos.txt");
 		string prefPath = Path.Combine(Home, "Preferencias.txt");
-		bool installedHome = false;
+		string initialHome = "todos";
 		bool compactHome = false;
+		bool returnFocus = false;
 		HashSet<string> favorites = LibraryUserState.Favorites("", canonical);
 		string userStateError = null;
 		string[] array;
@@ -47,8 +49,9 @@ internal partial class Program
 			try
 			{
 				string preferences = LibraryUserState.Read(prefPath).Trim();
-				installedHome = preferences == "instalados" || preferences.Contains("inicio=instalados");
+				initialHome = LibraryHomePreference(preferences);
 				compactHome = preferences.Contains("vista=lista");
+				returnFocus = preferences.Contains("volverAlCerrar=si");
 				favorites = LibraryUserState.Favorites(LibraryUserState.Read(path), canonical);
 			}
 			catch (IOException ex) { userStateError = ex.Message; }
@@ -123,7 +126,7 @@ internal partial class Program
 		rail.Controls.Add(nav);
 		Panel panel2 = new Panel();
 		panel2.Dock = DockStyle.Bottom;
-		panel2.Height = 78;
+		panel2.Height = 115;
 		panel2.BackColor = GSide;
 		Panel panel3 = panel2;
 		rail.Controls.Add(panel3);
@@ -138,10 +141,15 @@ internal partial class Program
 		button2.Height = 37;
 		button2.FlatAppearance.BorderSize = 0;
 		panel3.Controls.Add(button2);
+		var moreFilters = GButton("Filtros");
+		moreFilters.Dock = DockStyle.Fill;
+		moreFilters.FlatAppearance.BorderSize = 0;
+		panel3.Controls.Add(moreFilters);
+		moreFilters.BringToFront();
 		rail.SizeChanged += delegate
 		{
 			int dpi = Dpi(rail);
-			nav.Height = Math.Max(Px(40, dpi), rail.ClientSize.Height - Px(162, dpi));
+			nav.Height = Math.Max(Px(40, dpi), rail.ClientSize.Height - Px(199, dpi));
 			nav.Width = Math.Max(0, rail.ClientSize.Width - Px(20, dpi));
 			int width = Math.Max(0, nav.Width - Math.Max(SystemInformation.VerticalScrollBarWidth, Px(17, dpi)) - Px(4, dpi));
 			foreach (Control child in nav.Controls) child.Width = width;
@@ -272,13 +280,17 @@ internal partial class Program
 			Visible = false
 		};
 		tableLayoutPanel8.Controls.Add(launchChoice, 1, 2);
-		Button profiles = GButton("Perfiles y partidas");
-		profiles.Dock = DockStyle.Fill;
-		profiles.Visible = false;
-		tableLayoutPanel8.Controls.Add(profiles, 2, 2);
+		Button diagnosis = GButton("Diagnóstico");
+		diagnosis.Dock = DockStyle.Fill;
+		tableLayoutPanel8.Controls.Add(diagnosis, 2, 2);
 		Entry selected = null;
 		bool choosingEdition = false;
-		bool launchInProgress = false;
+		var advancedFilters = new LibraryFilters();
+		GameCollection personalCollection = null;
+		const int recentMode = 8;
+		var recentOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+		var launchesInProgress = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		bool reloading = false;
 		Entry[] choices = Array.Empty<Entry>();
 		int mode = 0;
 		bool narrowLayout = false;
@@ -289,6 +301,8 @@ internal partial class Program
 		Dictionary<Button, Action> navigationActions = new Dictionary<Button, Action>();
 		Func<Entry> effective = () => launchChoice.SelectedIndex >= 0
 			&& launchChoice.SelectedIndex < choices.Length ? choices[launchChoice.SelectedIndex] : selected;
+		string ActionLabel(Entry entry) => mode == recentMode && entry != null && Reason(entry).Length == 0
+			? "Continuar" : LaunchButtonLabel(entry);
 		Action updateDetails = delegate
 		{
 			Entry entry = effective();
@@ -301,11 +315,11 @@ internal partial class Program
 			dNote.Text = !string.IsNullOrEmpty(reason) ? reason : entry?.note ?? userStateError ?? "";
 			star.Enabled = selected != null;
 			star.Text = selected != null && favorites.Contains(GameGroupId(selected)) ? "★ Favorito" : "☆ Favorito";
+			bool launchInProgress = entry != null && launchesInProgress.Contains(entry.id);
 			play.Enabled = entry != null && !launchInProgress;
-			play.Text = launchInProgress ? "Abriendo…" : LaunchButtonLabel(entry);
+			play.Text = launchInProgress ? "Abriendo…" : ActionLabel(entry);
 			play.AccessibleName = play.Text;
-			profiles.Visible = entry != null && Emulator(entry);
-			tableLayoutPanel8.SetColumnSpan(launchChoice, profiles.Visible ? 1 : 2);
+			diagnosis.Enabled = entry != null;
 		};
 		Action<Entry> select = entry =>
 		{
@@ -347,9 +361,15 @@ internal partial class Program
 				catch (InvalidOperationException ex) { dNote.Text = "No se pudo guardar la edición: " + ex.Message; }
 			}
 		};
-		profiles.Click += (_, __) =>
+		diagnosis.Click += (_, __) =>
 		{
-			if (!test && effective() != null) ShowSaveProfiles(f, effective());
+			Entry entry = effective();
+			if (test || entry == null) return;
+			bool retry = ShowLaunchDiagnosis(f, entry);
+			local[entry.id] = Reason(entry);
+			states[entry.id] = EffectiveState(entry);
+			updateDetails();
+			if (retry) play.PerformClick();
 		};
 		Func<Entry, bool> view = x => (mode != 1 || local[x.id] == "" || x.id == "fortnite" || x.id == "absolum")
 			&& (mode != 2 || favorites.Contains(GameGroupId(x))) && (mode != 3 || Emulator(x))
@@ -358,7 +378,10 @@ internal partial class Program
 			&& (mode != 6 || x.ownedOnly)
 			&& (filter.SelectedIndex == 0 || x.system == (string)filter.SelectedItem)
 			&& (sourceFilter == null || Source(x) == sourceFilter)
-			&& query.All(token => searchable[x.id].IndexOf(token, StringComparison.Ordinal) >= 0);
+			&& advancedFilters.Includes(x, states[x.id], favorites.Contains(GameGroupId(x)))
+			&& (personalCollection == null || personalCollection.Includes(GameGroupId(x), Source(x), x.genre,
+				states[x.id], favorites.Contains(GameGroupId(x))))
+			&& (mode != recentMode || recentOrder.ContainsKey(x.id));
 		Func<Entry, string> demoBase = (Entry x) => Regex.Replace(x.title.Trim(), "(?:\\s*[-–—:]\\s*|\\s+)Demo$", "", RegexOptions.IgnoreCase).Trim();
 		Func<Entry, bool> demo = (Entry x) => Source(x) == "Steam" && !string.Equals(demoBase(x), x.title.Trim(), StringComparison.OrdinalIgnoreCase);
 		HashSet<string> fullSteam = new HashSet<string>(from x in games
@@ -367,18 +390,31 @@ internal partial class Program
 		Func<Entry, bool> pairedDemo = (Entry x) => demo(x) && fullSteam.Contains(demoBase(x));
 		Action render = delegate
 		{
-			query = Searchable(input.Text).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-			IEnumerable<Entry> source = games.Where(entry => mode == 7 ? demo(entry) : mode == 2 || !pairedDemo(entry))
-				.Where(view).GroupBy(GameGroupId).Select(PreferEdition);
-			IEnumerable<Entry> ordered = order.SelectedIndex == 1 ? source.OrderBy(SortTitle)
-				: order.SelectedIndex == 2 ? source.OrderByDescending(SortTitle)
-				: source.OrderBy(x => query.Length > 0 && !Searchable(x.title).StartsWith(string.Join(" ", query), StringComparison.Ordinal))
-					.ThenBy(x => !covers.Contains(x.id)).ThenBy(x => x.ownedOnly)
+			if (mode == recentMode && !test)
+				recentOrder = RecentSessionEditions(games).Select((session, index) => new { session.Edition.id, index })
+					.ToDictionary(row => row.id, row => row.index, StringComparer.OrdinalIgnoreCase);
+			string text = Searchable(input.Text);
+			query = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+			Entry[] scope = games.Where(entry => mode == 7 ? demo(entry) : mode == 2 || !pairedDemo(entry))
+				.Where(view).ToArray();
+			var ranks = scope.ToDictionary(x => x.id, x => searchIndex.Rank(x, text, query));
+			bool suggestions = query.Length > 0 && ranks.Values.All(rank => rank == Int32.MaxValue);
+			if (suggestions)
+				ranks = scope.ToDictionary(x => x.id, x => searchIndex.SuggestionRank(x, query));
+			IEnumerable<Entry> source = scope.Where(entry => ranks[entry.id] != Int32.MaxValue).GroupBy(GameGroupId)
+				.Select(group => PreferEdition(group.Where(entry => ranks[entry.id] == group.Min(x => ranks[x.id]))));
+			IEnumerable<Entry> ordered = order.SelectedIndex == 1 && !suggestions ? source.OrderBy(SortTitle)
+				: order.SelectedIndex == 2 && !suggestions ? source.OrderByDescending(SortTitle)
+				: source.OrderBy(x => ranks[x.id]).ThenBy(x => !covers.Contains(x.id)).ThenBy(x => x.ownedOnly)
 					.ThenBy(x => x.id != "oot").ThenBy(SortTitle);
+			if (mode == recentMode) ordered = source.OrderBy(x => recentOrder[x.id]);
+			else if (personalCollection?.Smart == false && query.Length == 0 && order.SelectedIndex == 0)
+				ordered = source.OrderBy(x => personalCollection.Members.IndexOf(GameGroupId(x)));
+			if (suggestions) ordered = ordered.Take(12);
 			List<Entry> list = ordered.ToList();
 			shelf.ShowEntries(list, mode == 2 ? "Aún no tienes favoritos. Marca uno con la estrella."
 				: "No hay juegos con estos filtros.", x => states[x.id], x => favorites.Contains(GameGroupId(x)), test);
-			count.Text = list.Count + " juegos";
+			count.Text = list.Count + (suggestions && list.Count > 0 ? " sugerencias" : " juegos");
 			Entry next = selected == null ? null : list.FirstOrDefault(x => GameGroupId(x) == GameGroupId(selected));
 			select(next ?? list.FirstOrDefault());
 		};
@@ -396,7 +432,7 @@ internal partial class Program
 			catch (IOException ex) { dNote.Text = ex.Message; }
 			catch (UnauthorizedAccessException ex) { dNote.Text = ex.Message; }
 		};
-		string[] names = new string[8] { "Todos los juegos", "Instalados", "Favoritos", "Emulación", "PC y ports", "Por revisar", "No instalados", "Demos" };
+		string[] names = { "Todos los juegos", "Instalados", "Favoritos", "Emulación", "PC y ports", "Por revisar", "No instalados", "Demos", "Recientes" };
 		string[] sourceNames = new string[9] { "Steam", "GOG", "Xbox / Microsoft", "Epic Games", "EA app", "Ubisoft Connect", "PlayStation", "Emuladores", "Local y ports" };
 		for (int num2 = 0; num2 < names.Length; num2++)
 		{
@@ -409,11 +445,12 @@ internal partial class Program
 				nav.Controls.Add(label3);
 			}
 			int n = num2;
-			RailItem b = new RailItem(names[num2], (new string[8] { "▦", "↓", "☆", "◇", "▤", "!", "○", "▷" })[num2], -1, GAccent);
+			RailItem b = new RailItem(names[num2], (new[] { "▦", "↓", "☆", "◇", "▤", "!", "○", "▷", "↺" })[num2], -1, GAccent);
 			b.BackColor = ((num2 == 0) ? GPanel : GSide);
 			Action navigate = delegate
 			{
 				mode = n;
+				personalCollection = null;
 				sourceFilter = null;
 				title.Text = names[n];
 				foreach (Button item4 in buttons)
@@ -428,6 +465,20 @@ internal partial class Program
 			buttons.Add(b);
 			nav.Controls.Add(b);
 		}
+		var personal = new RailItem("Mis colecciones", "＋", -1, GAccent);
+		Action openCollections = () =>
+		{
+			personalCollection = ShowCollections(f, games, effective(), personalCollection,
+				entry => favorites.Contains(GameGroupId(entry)), EffectiveState);
+			mode = 0;
+			sourceFilter = null;
+			title.Text = personalCollection?.Name ?? names[0];
+			render();
+		};
+		personal.Click += (_, __) => openCollections();
+		navigationActions.Add(personal, openCollections);
+		buttons.Add(personal);
+		nav.Controls.Add(personal);
 		Label label4 = GLabel("PLATAFORMAS", 7f, GFog, bold: true);
 		label4.Width = 185;
 		label4.Height = 27;
@@ -457,6 +508,7 @@ internal partial class Program
 			Action navigate = delegate
 			{
 				mode = 0;
+				personalCollection = null;
 				sourceFilter = platform;
 				title.Text = platform;
 				foreach (Button item5 in buttons)
@@ -470,10 +522,25 @@ internal partial class Program
 			b2.Click += (_, __) => navigate();
 			navigationActions.Add(b2, navigate);
 		}
-		if (installedHome)
+		if (initialHome == "instalados")
 		{
 			mode = 1;
 			title.Text = names[1];
+		}
+		else if (initialHome == "recientes")
+		{
+			mode = recentMode;
+			title.Text = names[recentMode];
+		}
+		else if (initialHome.StartsWith("coleccion-", StringComparison.Ordinal))
+		{
+			try
+			{
+				personalCollection = ReadCollections(LibraryUserState.Read(CollectionsPath))
+					.FirstOrDefault(x => initialHome == "coleccion-" + x.Id);
+				if (personalCollection != null) title.Text = personalCollection.Name;
+			}
+			catch (Exception error) { userStateError = error.Message; }
 		}
 		buttons[mode].BackColor = GPanel;
 		buttons[mode].ForeColor = GAccent;
@@ -492,7 +559,7 @@ internal partial class Program
 				}
 				catch (IOException ex) { dNote.Text = "No se pudo guardar: " + ex.Message; return; }
 				catch (UnauthorizedAccessException ex) { dNote.Text = "No se pudo guardar: " + ex.Message; return; }
-				if (mode == 2)
+				if (mode == 2 || personalCollection?.Favorites == true || advancedFilters.FavoritesOnly)
 				{
 					render();
 				}
@@ -509,8 +576,7 @@ internal partial class Program
 		play.Click += async (_, __) =>
 		{
 			Entry entry = effective();
-			if (test || entry == null || launchInProgress) return;
-			launchInProgress = true;
+			if (test || entry == null || !launchesInProgress.Add(entry.id)) return;
 			updateDetails();
 			string reported = null;
 			try
@@ -518,7 +584,14 @@ internal partial class Program
 				await StartFromLibraryAsync(entry, status =>
 				{
 					reported = status;
-					if (!f.IsDisposed && effective() == entry) dNote.Text = status;
+				if (!f.IsDisposed && effective()?.id == entry.id) dNote.Text = status;
+			}, () =>
+			{
+				if (!returnFocus || f.IsDisposed || f.Modal || !f.Enabled) return;
+				Entry played = shelf.Entries.FirstOrDefault(x => GameGroupId(x) == GameGroupId(entry));
+				if (played != null) select(played);
+				if (f.WindowState == FormWindowState.Minimized) f.WindowState = FormWindowState.Normal;
+				f.Activate();
 				});
 			}
 			catch (Exception ex)
@@ -527,34 +600,90 @@ internal partial class Program
 			}
 			finally
 			{
-				launchInProgress = false;
+				launchesInProgress.Remove(entry.id);
 				if (!f.IsDisposed)
 				{
 					string state = EffectiveState(entry);
 					string reason = Reason(entry);
-					if (states[entry.id] != state || local[entry.id] != reason)
+					if (states.TryGetValue(entry.id, out string knownState) &&
+						(knownState != state || local[entry.id] != reason))
 					{
 						states[entry.id] = state;
 						local[entry.id] = reason;
 						render();
 						if (reported != null && effective() == entry) dNote.Text = reported;
 					}
-					play.Enabled = effective() != null;
-					play.Text = LaunchButtonLabel(effective());
+					bool stillSubmitting = effective() != null && launchesInProgress.Contains(effective().id);
+					play.Enabled = effective() != null && !stillSubmitting;
+					play.Text = stillSubmitting ? "Abriendo…" : ActionLabel(effective());
 					play.AccessibleName = play.Text;
 				}
 			}
 		};
+		Action<List<Entry>> replaceLibrary = updated =>
+		{
+			int scroll = shelf.ScrollOffset;
+			string previousFilter = filter.SelectedItem as string;
+			string previousEdition = effective()?.id;
+			var newLocal = updated.ToDictionary(x => x.id, Reason);
+			var newStates = updated.ToDictionary(x => x.id, EffectiveState);
+			ArcadeSearch newSearch = Index(updated);
+			canonicalIds = updated.ToDictionary(x => x.id, GameGroupId, StringComparer.OrdinalIgnoreCase);
+			editions = updated.GroupBy(GameGroupId).ToDictionary(group => group.Key, group => group.ToArray());
+			local = newLocal;
+			states = newStates;
+			searchIndex = newSearch;
+			games = updated;
+			fullSteam = new HashSet<string>(games.Where(x => Source(x) == "Steam" && !demo(x)).Select(x => x.title.Trim()),
+				StringComparer.OrdinalIgnoreCase);
+			favorites = new HashSet<string>(favorites.Select(canonical), StringComparer.OrdinalIgnoreCase);
+			foreach (RailItem station in buttons.OfType<RailItem>().Where(item => item.Total >= 0))
+			{
+				station.Total = games.Count(x => x.id != "tp-jarf" && Source(x) == station.Text);
+				station.Invalidate();
+			}
+			reloading = true;
+			try
+			{
+				filter.Items.Clear();
+				filter.Items.Add("Todas las plataformas");
+				filter.Items.AddRange(games.Select(x => x.system).Where(x => !String.IsNullOrWhiteSpace(x))
+					.Distinct().OrderBy(x => x).ToArray());
+				filter.SelectedIndex = Math.Max(0, filter.Items.IndexOf(previousFilter ?? ""));
+				choices = Array.Empty<Entry>();
+				render();
+				int variant = Array.FindIndex(choices, entry => entry.id == previousEdition);
+				if (variant >= 0)
+				{
+					choosingEdition = true;
+					try { launchChoice.SelectedIndex = variant; }
+					finally { choosingEdition = false; }
+					updateDetails();
+				}
+				shelf.RestoreScrollOffset(scroll);
+			}
+			finally { reloading = false; }
+		};
+		Action reloadLibrary = () =>
+		{
+			try { replaceLibrary(ReadLibrary()); }
+			catch (Exception error) { dNote.Text = "No se pudo recargar la biblioteca. " + error.Message; }
+		};
+		var portableMonitor = test ? null : PortableLibraryMonitor(reloadLibrary);
 		Action openPlatforms = () =>
 		{
 			if (test) return;
 			ShowLibraryMaintenance(f, games);
-			canonicalIds = games.ToDictionary(x => x.id, GameGroupId, StringComparer.OrdinalIgnoreCase);
-			editions = games.GroupBy(GameGroupId).ToDictionary(group => group.Key, group => group.ToArray());
-			favorites = new HashSet<string>(favorites.Select(canonical), StringComparer.OrdinalIgnoreCase);
-			choices = Array.Empty<Entry>();
+			reloadLibrary();
+		};
+		Action openFilters = () =>
+		{
+			advancedFilters = PickLibraryFilters(f, games, advancedFilters);
+			moreFilters.Text = advancedFilters.Count > 0 ? "Filtros (" + advancedFilters.Count + ")" : "Filtros";
 			render();
 		};
+		moreFilters.Click += (_, __) => openFilters();
+		navigationActions.Add(moreFilters, openFilters);
 		button2.Click += (_, __) => openPlatforms();
 		navigationActions.Add(button2, openPlatforms);
 		Action openSettings = delegate
@@ -562,7 +691,7 @@ internal partial class Program
 			Form dialog = new Form
 			{
 				Text = "Configuración",
-				ClientSize = new Size(424, 202),
+				ClientSize = new Size(424, 235),
 				FormBorderStyle = FormBorderStyle.FixedDialog,
 				MaximizeBox = false,
 				MinimizeBox = false,
@@ -578,23 +707,37 @@ internal partial class Program
 				Label info = GLabel("Filtra por plataforma o cambia el orden. No se modifica la configuración de los juegos.", 10f, GFog);
 				info.SetBounds(18, 54, 383, 44);
 				dialog.Controls.Add(info);
-				CheckBox startup = new CheckBox
+				var homes = new List<KeyValuePair<string, string>>
 				{
-					Text = "Abrir directamente en Instalados",
-					Checked = installedHome,
-					ForeColor = GInk,
-					BackColor = GSide
+					new KeyValuePair<string, string>("todos", "Todos los juegos"),
+					new KeyValuePair<string, string>("instalados", "Instalados"),
+					new KeyValuePair<string, string>("recientes", "Recientes")
 				};
+				homes.AddRange(ReadCollections(LibraryUserState.Read(CollectionsPath))
+					.Select(x => new KeyValuePair<string, string>("coleccion-" + x.Id, x.Name)));
+				var startup = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Vista de inicio" };
+				startup.Items.AddRange(homes.Select(x => "Abrir en " + x.Value).ToArray());
+				startup.SelectedIndex = Math.Max(0, homes.FindIndex(x => x.Key == initialHome));
 				startup.SetBounds(18, 100, 380, 30);
 				dialog.Controls.Add(startup);
+				var returnAfterPlay = new CheckBox
+				{
+					Text = "Volver a Arcade al cerrar un juego detectado",
+					Checked = returnFocus, ForeColor = GInk, BackColor = GSide
+				};
+				returnAfterPlay.SetBounds(18, 131, 380, 30);
+				dialog.Controls.Add(returnAfterPlay);
 				Button button3 = GButton("Restablecer filtros");
-				button3.SetBounds(18, 147, 184, 36);
+				button3.SetBounds(18, 179, 184, 36);
 				button3.Click += delegate
 				{
 					filter.SelectedIndex = 0;
 					order.SelectedIndex = 0;
 					input.Clear();
+					advancedFilters = new LibraryFilters();
+					moreFilters.Text = "Filtros";
 					mode = 0;
+					personalCollection = null;
 					sourceFilter = null;
 					title.Text = names[0];
 					foreach (Button item6 in buttons)
@@ -606,13 +749,14 @@ internal partial class Program
 					dialog.Close();
 				};
 				Button button4 = GButton("Guardar", primary: true);
-				button4.SetBounds(268, 147, 131, 36);
+				button4.SetBounds(268, 179, 131, 36);
 				button4.Click += delegate
 				{
 					try
 					{
-						SaveLibraryPreferences(prefPath, startup.Checked, null);
-						installedHome = startup.Checked;
+						SaveLibraryPreferences(prefPath, homes[startup.SelectedIndex].Key, null, returnAfterPlay.Checked);
+						initialHome = homes[startup.SelectedIndex].Key;
+						returnFocus = returnAfterPlay.Checked;
 						dialog.Close();
 					}
 					catch (Exception ex5)
@@ -644,14 +788,14 @@ internal partial class Program
 		};
 		filter.SelectedIndexChanged += delegate
 		{
-			render();
+			if (!reloading) render();
 		};
 		order.SelectedIndexChanged += delegate
 		{
 			render();
 		};
 		ContextMenuStrip navigationMenu = new ContextMenuStrip();
-		foreach (Button navigation in buttons.Concat(new[] { button2, button }))
+		foreach (Button navigation in buttons.Concat(new[] { moreFilters, button2, button }))
 		{
 			ToolStripItem shortcut = navigationMenu.Items.Add(navigation.Text);
 			shortcut.Click += (_, __) => navigationActions[navigation]();
@@ -761,6 +905,11 @@ internal partial class Program
 				input.Focus();
 				e.SuppressKeyPress = true;
 			}
+			else if (e.KeyCode == Keys.F2)
+			{
+				openFilters();
+				e.SuppressKeyPress = true;
+			}
 		};
 		ToolTip hint = new ToolTip();
 		hint.SetToolTip(input, "Buscar por nombre, plataforma o lanzador (Ctrl+F)");
@@ -771,6 +920,7 @@ internal partial class Program
 			hint.Dispose();
 			searchDelay.Dispose();
 			gamepad?.Dispose();
+			portableMonitor?.Dispose();
 			navigationMenu.Dispose();
 			narrowTitleFont.Dispose();
 		};
@@ -784,6 +934,7 @@ internal partial class Program
 		if (Environment.GetCommandLineArgs().Contains("--check"))
 		{
 			VerifySteamImport();
+			ArcadeSearch.Verify();
 			if (shelf.Entries.Count != games.Where(x => !pairedDemo(x)).Select(GameGroupId).Distinct().Count())
 			{
 				throw new Exception("Biblioteca o portadas de prueba incompletas.");
@@ -847,6 +998,24 @@ internal partial class Program
 			order.SelectedIndex = 0;
 			render();
 			select(shelf.Entries.First());
+			string retainedId = selected.id;
+			string retainedSystem = selected.system;
+			string retainedWord = Searchable(selected.title).Split(' ')[0];
+			filter.SelectedItem = retainedSystem;
+			input.Text = retainedWord;
+			string fixtureId = Guid.NewGuid().ToString("N");
+			var added = new Entry
+			{
+				id = fixtureId, title = retainedWord + " recarga verificada",
+				system = retainedSystem, engine = "Prueba", ownedOnly = true
+			};
+			replaceLibrary(games.Concat(new[] { added }).ToList());
+			if (selected?.id != retainedId || input.Text != retainedWord ||
+				(string)filter.SelectedItem != retainedSystem || !shelf.Entries.Any(x => x.id == fixtureId))
+				throw new InvalidOperationException("La recarga perdió la ficha, los filtros o los datos nuevos.");
+			replaceLibrary(games.Where(x => x.id != fixtureId).ToList());
+			input.Clear();
+			filter.SelectedIndex = 0;
 			string text3 = "Fichas indexadas=" + shelf.Entries.Count + "; tarjetas activas=" + shelf.Cards.Count()
 				+ "; " + LibraryShelf.VerifyVirtualLayout();
 			File.WriteAllText(Path.Combine(Home, "COMPROBACION-INTERFAZ.txt"), text3 + "; filtros, búsqueda, favoritos, orden y lanzamientos desactivados durante la prueba.", Encoding.UTF8);
@@ -908,14 +1077,24 @@ internal partial class Program
 	}
 
 
-	private static void SaveLibraryPreferences(string path, bool? installedHome, bool? compact)
+	private static string LibraryHomePreference(string text)
+	{
+		if (text.Trim() == "instalados") return "instalados";
+		string line = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+			.FirstOrDefault(x => x.StartsWith("inicio=", StringComparison.Ordinal));
+		return line?.Substring("inicio=".Length) ?? "todos";
+	}
+
+	private static void SaveLibraryPreferences(string path, string initialHome, bool? compact, bool? returnFocus = null)
 	{
 		LibraryUserState.Update(path, current =>
 		{
-			bool installed = installedHome ?? (current.Trim() == "instalados" || current.Contains("inicio=instalados"));
+			string home = initialHome ?? LibraryHomePreference(current);
 			bool list = compact ?? current.Contains("vista=lista");
-			return "inicio=" + (installed ? "instalados" : "todos") + Environment.NewLine
-				+ "vista=" + (list ? "lista" : "portadas") + Environment.NewLine;
+			bool returnAfterPlay = returnFocus ?? current.Contains("volverAlCerrar=si");
+			return "inicio=" + home + Environment.NewLine
+				+ "vista=" + (list ? "lista" : "portadas") + Environment.NewLine
+				+ "volverAlCerrar=" + (returnAfterPlay ? "si" : "no") + Environment.NewLine;
 		});
 	}
 

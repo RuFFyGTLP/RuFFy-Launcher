@@ -45,7 +45,7 @@ internal partial class Program
             String.Equals(entry.id, "galaxy-uplay_29e9dd0e-1921-4e7f-b614-a3b686499d87", StringComparison.OrdinalIgnoreCase))
             return "steam-242550";
 
-        return entry.id;
+        return VerifiedStoreGroupIdentity(entry) ?? entry.id;
     }
 
     private static Dictionary<string, string> groupAliases;

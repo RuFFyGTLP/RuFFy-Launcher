@@ -227,9 +227,16 @@ internal partial class Program
 		{
 			return "No se detectó una instalación local";
 		}
+		string portableIssue = PortableRouteIssue(e);
+		if (!String.IsNullOrEmpty(portableIssue))
+			return portableIssue;
+		string storeIssue = VerifiedStoreIssue(e);
+		if (storeIssue != null)
+			return storeIssue;
+		e = ResolvePortableRoute(e);
 		if (string.IsNullOrWhiteSpace(e.exe))
 		{
-			return "Ruta pendiente";
+			return DirectGameDiagnostic(e) ?? e.note ?? "Ruta pendiente. Configura el ejecutable de esta edición.";
 		}
 		string f;
 		try
@@ -243,7 +250,8 @@ internal partial class Program
 		string[] source = new string[3] { "D:\\Games", "C:\\Program Files (x86)\\Steam", "C:\\Program Files (x86)\\GOG Galaxy" };
 		bool flag = string.Equals(f, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), StringComparison.OrdinalIgnoreCase);
 		if (!source.Any((string x) => Inside(f, x)) && !flag && !IsApprovedClient(f) &&
-			!IsExplicitRoute(e, f) &&
+			!IsExplicitRoute(e, f) && !IsPortableRoot(f) && !IsManualGameRoute(e, f) &&
+			!IsVerifiedStoreExecutable(e, f) &&
 			!string.Equals(f, "C:\\XboxGames\\Grand Theft Auto VI\\AmericasLauncher.exe", StringComparison.OrdinalIgnoreCase))
 		{
 			return "Ejecutable fuera de las rutas validadas";
@@ -252,10 +260,15 @@ internal partial class Program
 		{
 			return "No se encuentra el ejecutable";
 		}
-		if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0)
+		try
 		{
-			return "Ejecutable redirigido";
+			if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0)
+				return "Ejecutable redirigido";
 		}
+		catch (IOException) { return "El ejecutable ya no está disponible. Comprueba la instalación o vuelve a conectar la unidad."; }
+		catch (UnauthorizedAccessException) { return "Windows no permite acceder al ejecutable."; }
+		if (!String.IsNullOrWhiteSpace(e.workingDirectory) && !Directory.Exists(e.workingDirectory))
+			return "No se encuentra la carpeta de trabajo de esta ficha.";
 		if ((e.args ?? new string[0]).Any((string x) => x == null || x.Contains("\"") || x.Contains("\r") || x.Contains("\n")))
 		{
 			return "Argumentos inválidos";
@@ -287,7 +300,7 @@ internal partial class Program
 		{
 			if (!File.Exists(path))
 			{
-				return "Falta el archivo del juego o su registro";
+				return "Falta un requisito de arranque: " + Path.GetFileName(path);
 			}
 		}
 		return "";
@@ -305,10 +318,14 @@ internal partial class Program
 		{
 			throw new InvalidOperationException(text);
 		}
+		if (TryVerifiedStorePlan(e, out ProcessStartInfo storePlan))
+			return storePlan;
+		e = ResolvePortableRoute(e);
 		ProcessStartInfo processStartInfo = new ProcessStartInfo(e.exe, string.Join(" ", (e.args ?? new string[0]).Select(Quote)));
-		processStartInfo.WorkingDirectory = Path.GetDirectoryName(e.exe);
+		processStartInfo.WorkingDirectory = e.workingDirectory ?? Path.GetDirectoryName(e.exe);
 		processStartInfo.UseShellExecute = false;
 		processStartInfo.WindowStyle = ProcessWindowStyle.Normal;
+		ApplySaveProfileLaunch(e, processStartInfo);
 		return processStartInfo;
 	}
 
@@ -525,31 +542,32 @@ internal partial class Program
 		bool flag = argv.Contains("--check");
 		try
 		{
-			List<Entry> list = new JavaScriptSerializer().Deserialize<List<Entry>>(File.ReadAllText(Path.Combine(Home, "Catalogo.json"), Encoding.UTF8));
-			if (list == null || list.Count == 0 || list.Any((Entry e) => string.IsNullOrWhiteSpace(e.id)) || list.Select((Entry x) => x.id).Distinct().Count() != list.Count)
-			{
-				throw new InvalidDataException("Catálogo defectuoso.");
-			}
-			ApplyManualRoutes(list);
+			List<Entry> list = ReadCatalog();
 			Application.EnableVisualStyles();
 			if (flag)
 			{
-				List<Entry> list2 = list.Where((Entry e) => Reason(e).Length == 0).ToList();
+				Entry[] localCatalog = list.ToArray();
+				LoadSteamCache(list);
+				LoadGalaxyLibrary(list);
+				MergeVerifiedStoreInstalls(list);
+				ApplyManualMetadata(list);
+				List<Entry> list2 = localCatalog.Where(e => Reason(e).Length == 0).ToList();
 				var report = new List<string>
 				{
-					"Total=" + list.Count,
+					"Total=" + localCatalog.Length,
 					"RutasListas=" + list2.Count,
-					"Pendientes=" + (list.Count - list2.Count)
+					"Pendientes=" + (localCatalog.Length - list2.Count)
 				};
 				foreach (Entry item in list2)
 				{
 					ProcessStartInfo processStartInfo = Plan(item);
-					if (processStartInfo.UseShellExecute || !Directory.Exists(processStartInfo.WorkingDirectory))
+					if ((processStartInfo.UseShellExecute && !IsVerifiedStoreDelegated(item)) ||
+						!Directory.Exists(processStartInfo.WorkingDirectory))
 					{
 						throw new Exception("Plan inválido: " + item.id);
 					}
 				}
-				foreach (Entry item2 in list)
+				foreach (Entry item2 in localCatalog)
 				{
 					string issue = Reason(item2);
 					report.Add(item2.id + ":" + (issue.Length == 0 ? "OK" : issue));
@@ -568,8 +586,6 @@ internal partial class Program
 				if (Reason(missingApp) == "")
 					throw new Exception("La validación aceptó una aplicación que no figura en Windows.");
 
-				LoadSteamCache(list);
-				LoadGalaxyLibrary(list);
 				report.Add("FichasBiblioteca=" + list.Count);
 				report.Add("GruposBiblioteca=" + list.Select(GameGroupId).Distinct().Count());
 				using (Form form = Galaxy(list))
@@ -585,6 +601,8 @@ internal partial class Program
 			}
 			LoadSteamCache(list);
 			LoadGalaxyLibrary(list);
+			MergeVerifiedStoreInstalls(list);
+			ApplyManualMetadata(list);
 			if (argv.Contains("--render-real-preview"))
 			{
 				using (Galaxy(list))
@@ -607,6 +625,28 @@ internal partial class Program
 			}
 			return 1;
 		}
+	}
+
+	private static List<Entry> ReadCatalog()
+	{
+		var entries = SteamJson().Deserialize<List<Entry>>(File.ReadAllText(Path.Combine(Home, "Catalogo.json"), Encoding.UTF8));
+		if (entries == null || entries.Count == 0 ||
+			entries.Any(e => e == null || String.IsNullOrWhiteSpace(e.id) || String.IsNullOrWhiteSpace(e.title)) ||
+			entries.Select(e => e.id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entries.Count)
+			throw new InvalidDataException("Catálogo defectuoso.");
+		MergeManualGames(entries);
+		ApplyManualRoutes(entries);
+		return entries;
+	}
+
+	private static List<Entry> ReadLibrary()
+	{
+		List<Entry> entries = ReadCatalog();
+		LoadSteamCache(entries);
+		LoadGalaxyLibrary(entries);
+		MergeVerifiedStoreInstalls(entries);
+		ApplyManualMetadata(entries);
+		return entries;
 	}
 
 	private static string EffectiveState(Entry x)
@@ -632,6 +672,9 @@ internal partial class Program
 
 	private static string Source(Entry e)
 	{
+		string verified = VerifiedStoreSource(e);
+		if (verified != null)
+			return verified;
 		if (Emulator(e))
 		{
 			return "Emuladores";
@@ -640,15 +683,15 @@ internal partial class Program
 		{
 			return e.id.StartsWith("galaxy-", StringComparison.Ordinal) ? e.engine : "Steam";
 		}
-		if (e.exe.EndsWith("steam.exe", StringComparison.OrdinalIgnoreCase))
+		if (e.exe?.EndsWith("steam.exe", StringComparison.OrdinalIgnoreCase) == true)
 		{
 			return "Steam";
 		}
-		if (e.exe.EndsWith("GalaxyClient.exe", StringComparison.OrdinalIgnoreCase))
+		if (e.exe?.EndsWith("GalaxyClient.exe", StringComparison.OrdinalIgnoreCase) == true)
 		{
 			return "GOG";
 		}
-		if (e.exe.EndsWith("explorer.exe", StringComparison.OrdinalIgnoreCase) || e.id == "absolum")
+		if (e.exe?.EndsWith("explorer.exe", StringComparison.OrdinalIgnoreCase) == true || e.id == "absolum")
 		{
 			return "Xbox / Microsoft";
 		}

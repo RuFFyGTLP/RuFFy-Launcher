@@ -218,6 +218,10 @@ internal partial class Program
             var steam = AddButton("Cuenta Steam");
             var history = AddButton("Historial de arranques");
             var editions = AddButton("Vincular ediciones");
+            var portable = AddButton("Bibliotecas locales");
+            var manual = AddButton("Añadir o editar juego");
+            var metadata = AddButton("Editar metadatos");
+            var transfer = AddButton("Transferir configuración");
             ScanReport preview = null;
             bool busy = false;
 
@@ -268,7 +272,7 @@ internal partial class Program
                     ScanReport result = await ScanLibraryAsync("-Apply", preview.plan, ids);
                     preview = null;
                     changes.Items.Clear();
-                    status.Text = result.message + " Vuelve a abrir Arcade para cargar el catálogo.";
+                    status.Text = result.message + " Los cambios se cargarán al cerrar este panel.";
                 });
             };
             restore.Click += async (_, _) =>
@@ -281,7 +285,7 @@ internal partial class Program
                     ScanReport result = await ScanLibraryAsync("-RestoreLast");
                     preview = null;
                     changes.Items.Clear();
-                    status.Text = result.message + " Vuelve a abrir Arcade para cargar el catálogo.";
+                    status.Text = result.message + " Los cambios se cargarán al cerrar este panel.";
                 });
             };
             folder.Click += async (_, _) => await Run("Configurando bibliotecas…", () =>
@@ -304,22 +308,17 @@ internal partial class Program
                     code = await RunLibraryToolAsync("python.exe", "-I " + Quote(Path.Combine(Home, "Importar-Bibliotecas-Galaxy.py")));
                 }
                 finally { ShowSync(); }
-                status.Text = code == 0 ? "Galaxy actualizado. Vuelve a abrir Arcade para cargar las fichas." :
+                status.Text = code == 0 ? "Galaxy actualizado. Las fichas se cargarán al cerrar este panel." :
                     code == 2 ? "Sincronización parcial. Consulta el estado de cada plataforma." :
                     "Galaxy no pudo actualizar las fichas. Se conserva la última copia.";
             });
             steam.Click += (_, _) => SteamDialog(dialog);
             editions.Click += (_, _) => ShowEditionLinks(dialog, games);
-            history.Click += (_, _) =>
-            {
-                string path = Path.Combine(Home, "Historial-arranques.tsv");
-                try
-                {
-                    details.Lines = File.Exists(path) ? File.ReadLines(path).Reverse().Take(100).ToArray() :
-                        new[] { "Todavía no hay arranques registrados." };
-                }
-                catch (IOException error) { status.Text = error.Message; }
-            };
+            portable.Click += (_, _) => ShowPortableLibraries(dialog, games);
+            manual.Click += (_, _) => ShowManualGameEditor(dialog);
+            metadata.Click += (_, _) => ShowManualMetadataEditor(dialog, games);
+            transfer.Click += (_, _) => ShowSettingsTransfer(dialog);
+            history.Click += (_, _) => ShowSessionHistory(dialog, games);
 
             try { ShowSync(); }
             catch (Exception error) { status.Text = error.Message; }

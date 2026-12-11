@@ -6,11 +6,19 @@ internal class Entry
 
 	public string title { get; set; }
 
+	public string originalTitle { get; set; }
+
+	public string[] aliases { get; set; }
+
+	public string genre { get; set; }
+
 	public string system { get; set; }
 
 	public string engine { get; set; }
 
 	public string exe { get; set; }
+
+	public string workingDirectory { get; set; }
 
 	public string[] args { get; set; }
 

@@ -37,6 +37,8 @@ internal partial class Program
         public IReadOnlyList<Entry> Entries => entries;
         public IEnumerable<Poster> Cards => visible.OrderBy(pair => pair.Key).Select(pair => pair.Value);
         public bool Compact { get; set; }
+        public int ScrollOffset => scroll.Value;
+        public void RestoreScrollOffset(int offset) => SetScroll(offset);
         private int layoutDpi;
 
         public LibraryShelf()
