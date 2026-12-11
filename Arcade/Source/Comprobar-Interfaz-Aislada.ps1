@@ -1,0 +1,353 @@
+﻿[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+$root = Join-Path ([IO.Path]::GetTempPath()) ('RuFFy-Interfaz-' + [Guid]::NewGuid().ToString('N'))
+$source = Join-Path $root 'Source'
+$fixture = Join-Path $root 'Biblioteca'
+$null = New-Item -ItemType Directory -Path $source,$fixture
+Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object Extension -in '.cs','.csproj','.ico','.manifest','.resx' |
+ ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $source }
+
+@"
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Windows.Forms;
+
+internal static class VisualFixture
+{
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        try
+        {
+            Program.VerifyIsolatedVisualFlow(args[0]);
+            return 0;
+        }
+        catch (Exception error)
+        {
+            File.WriteAllText(Path.Combine(args[0], "Error-interfaz.txt"), error.ToString());
+            return 1;
+        }
+    }
+}
+
+internal partial class Program
+{
+    internal static void VerifyIsolatedVisualFlow(string fixture)
+    {
+        Home = fixture;
+        File.WriteAllText(Path.Combine(Home, "Demo-Arcade.json"), "{}");
+        Application.EnableVisualStyles();
+        var library = new List<Entry>
+        {
+            new Entry { id = "prueba-zeta", title = "Órbita Zeta", system = "PC", series = "Órbita", engine = "", exe = "" },
+            new Entry { id = "prueba-alfa", title = "Órbita Alfa", system = "PC", series = "Órbita", engine = "", exe = "" },
+            new Entry { id = "prueba-niebla", title = "Niebla", system = "Portátil", series = "Bruma", engine = "", exe = "" }
+        };
+        var first = new GameCollection { Id = "alfa", Name = "Viajes", Members = library.Select(entry => entry.id).ToList() };
+        var second = new GameCollection { Id = "beta", Name = "Explorar", Members = library.Select(entry => entry.id).ToList() };
+        File.WriteAllText(CollectionsPath, SteamJson().Serialize(new[] { first, second }));
+        SaveCollectionView(first.Id, new CollectionViewPreference { Search = "órbita", System = "PC", Order = 2, Group = 2, Compact = true });
+        SaveCollectionView(second.Id, new CollectionViewPreference { Search = "niebla", System = "Portátil", Order = 1, Group = 0, Compact = false });
+        var reports = new List<string>();
+        void Require(bool expected, string message)
+        {
+            if (!expected) throw new InvalidOperationException(message);
+            reports.Add(message);
+        }
+        IEnumerable<Control> ControlsUnder(Control control)
+        {
+            yield return control;
+            foreach (Control child in control.Controls)
+                foreach (Control inside in ControlsUnder(child))
+                    yield return inside;
+        }
+        var nonPublic = BindingFlags.Instance | BindingFlags.NonPublic;
+        void Click(Button button) => typeof(Button).GetMethod("OnClick", nonPublic).Invoke(button, new object[] { EventArgs.Empty });
+        TextBox Input(Form form) => ControlsUnder(form).OfType<TextBox>().Single(x => x.AccessibleName == "Buscar juego");
+        ComboBox Filter(Form form) => ControlsUnder(form).OfType<ComboBox>().Single(x => x.AccessibleName == "Filtrar por plataforma");
+        ComboBox Order(Form form) => ControlsUnder(form).OfType<ComboBox>().Single(x => x.AccessibleName == "Orden de juegos");
+        ContextMenuStrip SearchMenu(Form form)
+        {
+            var events = (EventHandlerList)typeof(Component).GetProperty("Events", nonPublic).GetValue(form);
+            object key = typeof(Control).GetField("EventKeyDown", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+            var bindings = events[key].GetInvocationList().Select(handler => handler.Target)
+                .Where(target => target != null).SelectMany(target => target.GetType().GetFields(nonPublic | BindingFlags.Public)
+                    .Select(field => field.GetValue(target))).OfType<IReadOnlyDictionary<ArcadeKeyAction, Action>>().Single();
+            object targetMenu = bindings[ArcadeKeyAction.Actions].Target;
+            return targetMenu.GetType().GetFields(nonPublic | BindingFlags.Public).Select(field => field.GetValue(targetMenu))
+                .OfType<ContextMenuStrip>().Single(menu => menu.Items.Cast<ToolStripItem>().Any(item => item.Text == "Seleccionar ficha"));
+        }
+
+        using (Form form = Galaxy(library, openingCollection: first.Id))
+        {
+            if (form.Visible) throw new InvalidOperationException("La prueba no puede mostrar una ventana.");
+            LibraryShelf shelf = ControlsUnder(form).OfType<LibraryShelf>().Single();
+            Require(Input(form).Text == "órbita" && Filter(form).SelectedItem?.ToString() == "PC" &&
+                Order(form).SelectedIndex == 2 && shelf.Compact,
+                "La primera colección recupera consulta, plataforma, orden y densidad.");
+            GroupedLibraryView tree = ControlsUnder(form).OfType<GroupedLibraryView>().Single();
+            _ = tree.Handle;
+            Require(tree.Nodes.Count == 1 && tree.Nodes[0].Name == "Órbita", "La vista agrupa los resultados por saga.");
+            tree.Nodes[0].Expand();
+            Require(tree.Nodes[0].Nodes.Cast<TreeNode>().Select(n => n.Name)
+                .SequenceEqual(new[] { "prueba-zeta", "prueba-alfa" }), "El grupo se abre con sus fichas en el orden de la colección.");
+            tree.Nodes[0].Collapse();
+            Require(!tree.Nodes[0].IsExpanded, "El grupo se puede plegar sin alterar las fichas.");
+            ContextMenuStrip actions = SearchMenu(form);
+            bool opened = false;
+            actions.Opening += (_, eventArgs) => { opened = true; eventArgs.Cancel = true; };
+            var key = new KeyEventArgs(Keys.F3);
+            typeof(Control).GetMethod("OnKeyDown", nonPublic).Invoke(form, new object[] { key });
+            Require(opened && key.Handled && !form.Visible && !actions.Visible,
+                "F3 invoca el menú de búsqueda y la prueba cancela su apertura antes de mostrarlo.");
+            actions.Items.Cast<ToolStripItem>().Single(item => item.Text == "Seleccionar ficha").PerformClick();
+            actions.Items.Cast<ToolStripItem>().Single(item => item.Text == "Alternar favorito").PerformClick();
+            Require(Input(form).Text == "órbita" && File.ReadAllText(Path.Combine(Home, "Favoritos.txt")).Contains("prueba-zeta"),
+                "Las acciones rápidas seleccionan y marcan favorito conservando la consulta.");
+            var grouping = ControlsUnder(form).OfType<Button>().Single(x => x.Text == "Filtros").ContextMenuStrip;
+            grouping.Items.Cast<ToolStripItem>().Single(x => x.Text == "Agrupar por plataforma").PerformClick();
+            Require(tree.Nodes.Count == 1 && tree.Nodes[0].Name == "Local y ports",
+                "La vista cambia a agrupación por plataforma.");
+            grouping.Items.Cast<ToolStripItem>().Single(x => x.Text == "Agrupar por estado").PerformClick();
+            Require(tree.Nodes.Count == 1 && tree.Nodes[0].Name == "Arranque pendiente",
+                "La vista cambia a agrupación por estado.");
+        }
+
+        using (Form form = Galaxy(library, openingCollection: second.Id))
+        {
+            LibraryShelf shelf = ControlsUnder(form).OfType<LibraryShelf>().Single();
+            Require(Input(form).Text == "niebla" && Filter(form).SelectedItem?.ToString() == "Portátil" &&
+                Order(form).SelectedIndex == 1 && !shelf.Compact && shelf.Entries.Single().id == "prueba-niebla",
+                "La segunda colección recupera su propia vista y filtra la ficha correcta.");
+        }
+
+        using (Form form = Galaxy(library, openingEntry: "prueba-niebla"))
+        {
+            var play = ControlsUnder(form).OfType<Button>().Single(x => x.Text == "Configurar ruta");
+            Button sofa = ControlsUnder(form).OfType<Button>().Single(x => x.Text == "Modo sofá");
+            Rectangle before = form.Bounds;
+            FormBorderStyle border = form.FormBorderStyle;
+            float regularPlayFont = play.Font.Size;
+            Click(sofa);
+            Require(!form.Visible && form.FormBorderStyle == FormBorderStyle.None &&
+                form.Bounds == Screen.FromControl(form).Bounds && play.Font.Size > regularPlayFont &&
+                sofa.Text == "Salir del modo sofá", "El modo sofá entra en pantalla completa y ofrece una salida.");
+            Click(sofa);
+            Require(form.FormBorderStyle == border && form.Bounds == before && sofa.Text == "Modo sofá",
+                "Salir del modo sofá restaura el marco y la geometría.");
+        }
+
+        File.WriteAllText(WindowPlacementPath, SteamJson().Serialize(new
+        {
+            X = 23000, Y = 24000, Width = 1100, Height = 720, Monitor = "DISPLAY-RETIRADA", Maximized = false
+        }));
+        using (var window = new Form())
+        {
+            Require(RestoreWindowPlacement(window) && Screen.PrimaryScreen.WorkingArea.Contains(window.Bounds),
+                "Una ventana cuyo monitor ya no existe reaparece dentro del monitor principal.");
+        }
+        File.Delete(WindowPlacementPath);
+
+        var link = Path.Combine(Home, "Enlace.lnk");
+        WriteArcadeShortcut(link, Application.ExecutablePath, "Niebla", "prueba-niebla", false);
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+        dynamic shortcut = shell.CreateShortcut(link);
+        Require(File.Exists(link) && shortcut.TargetPath == Application.ExecutablePath &&
+            shortcut.Arguments == "--entry \"" + "prueba-niebla" + "\"" && shortcut.WorkingDirectory == Home,
+            "El acceso de Windows guarda el destino y el identificador estable.");
+        library[2].title = "Niebla Renombrada";
+        string titleId = RequestedOption(ManualArguments((string)shortcut.Arguments), "--entry");
+        using (Form fromLink = Galaxy(library, openingEntry: titleId))
+        {
+            Require(ControlsUnder(fromLink).OfType<Label>().Any(label => label.Text == "Niebla Renombrada"),
+                "Abrir el identificador del enlace selecciona la ficha renombrada.");
+        }
+        var collectionLink = Path.Combine(Home, "Coleccion.lnk");
+        WriteArcadeShortcut(collectionLink, Application.ExecutablePath, second.Name, second.Id, true);
+        dynamic collectionShortcut = shell.CreateShortcut(collectionLink);
+        string collectionId = RequestedOption(ManualArguments((string)collectionShortcut.Arguments), "--collection");
+        using (Form fromCollection = Galaxy(library, openingCollection: collectionId))
+        {
+            Require(collectionId == second.Id && Input(fromCollection).Text == "niebla" &&
+                ControlsUnder(fromCollection).OfType<LibraryShelf>().Single().Entries.Single().id == "prueba-niebla",
+                "El acceso de colección recupera su ID, vista guardada y ficha filtrada.");
+        }
+
+        Action chosen = () => { };
+        using (Form welcome = BuildArcadeWelcome(Array.Empty<Entry>(), () => { }, _ => { }, action => chosen = action))
+        {
+            var buttons = ControlsUnder(welcome).OfType<Button>().ToArray();
+            Require(buttons.Any(x => x.Text == "Elegir bibliotecas y comprobar rutas" && x.Enabled) &&
+                buttons.Any(x => x.Text == "Abrir la primera ficha" && !x.Enabled),
+                "El asistente de biblioteca vacía mantiene bibliotecas disponible y bloquea la ficha inicial.");
+            Click(buttons.Single(x => x.Text == "Terminar ahora"));
+            Require(chosen == null, "El asistente permite terminar sin elegir bibliotecas ni abrir juegos.");
+        }
+        Entry selected = null;
+        using (Form welcome = BuildArcadeWelcome(library, () => { }, entry => selected = entry, action => chosen = action))
+        {
+            Click(ControlsUnder(welcome).OfType<Button>().Single(x => x.Text == "Abrir la primera ficha"));
+            chosen();
+            Require(selected?.id == "prueba-zeta", "Repetir el asistente permite abrir la primera ficha disponible.");
+        }
+
+        string working = Directory.CreateDirectory(Path.Combine(Home, "Directorio de trabajo")).FullName;
+        string[] command = { "--nivel", "ruta con espacios", @"C:\Datos de prueba\" };
+        string CreateGameLink(string name, string target)
+        {
+            string path = Path.Combine(Home, name + ".lnk");
+            dynamic localLink = shell.CreateShortcut(path);
+            localLink.TargetPath = target;
+            localLink.Arguments = String.Join(" ", command.Select(Quote));
+            localLink.WorkingDirectory = working;
+            localLink.Save();
+            return path;
+        }
+        Button ActionButton(Form form, string name) =>
+            ControlsUnder(form).OfType<Button>().Single(button => button.Text == name);
+        TextBox Field(Form form, string name) =>
+            ControlsUnder(form).OfType<TextBox>().Single(box => box.AccessibleName == name);
+
+        string goodLink = CreateGameLink("Escenario de prueba", Application.ExecutablePath);
+        using (Form editor = BuildManualGameEditor(_ => goodLink))
+        {
+            Click(ActionButton(editor, "Elegir archivo…"));
+            Require(Field(editor, "Ejecutable").Text == Application.ExecutablePath &&
+                Field(editor, "Carpeta de trabajo").Text == working &&
+                ManualArguments(Field(editor, "Argumentos").Text).SequenceEqual(command),
+                "Un LNK real carga destino, carpeta de trabajo y argumentos con espacios.");
+            Click(ActionButton(editor, "Guardar ficha"));
+            Require(editor.DialogResult == DialogResult.OK, "El editor guarda una ficha instalable desde el LNK.");
+        }
+        var merged = new List<Entry>();
+        MergeManualGames(merged);
+        var ready = merged.Single();
+        var launch = Plan(ready);
+        Require(ready.title == "Escenario de prueba" && ready.id.StartsWith("manual-") &&
+            launch.FileName == Application.ExecutablePath && launch.WorkingDirectory == working &&
+            ManualArguments(launch.Arguments).SequenceEqual(command),
+            "La ficha persistida genera el plan con la misma carpeta y argumentos sin ejecutar el juego.");
+
+        string missingPath = Path.Combine(Home, "No existe.exe");
+        string missingLink = CreateGameLink("Escenario pendiente", missingPath);
+        using (Form editor = BuildManualGameEditor(_ => missingLink))
+        {
+            Click(ActionButton(editor, "Elegir archivo…"));
+            Click(ActionButton(editor, "Guardar ficha"));
+            Require(editor.DialogResult != DialogResult.OK && ReadManualGames(LibraryUserState.Read(ManualGamesPath)).Count == 1,
+                "Un LNK cuyo destino no existe no se guarda como ficha lista.");
+            Click(ActionButton(editor, "Guardar borrador"));
+            Require(editor.DialogResult == DialogResult.OK, "El mismo LNK se puede conservar como borrador.");
+        }
+        merged.Clear();
+        MergeManualGames(merged);
+        Entry draft = merged.Single(game => game.title == "Escenario pendiente");
+        Require(String.IsNullOrEmpty(draft.exe) && Reason(draft).Contains("Borrador") &&
+            draft.workingDirectory == working && draft.args.SequenceEqual(command),
+            "El borrador conserva argumentos y carpeta, y no produce un plan de arranque.");
+        using (Form editor = BuildManualGameEditor(_ => goodLink))
+        {
+            var selection = ControlsUnder(editor).OfType<ComboBox>().Single();
+            selection.SelectedItem = draft.title;
+            Click(ActionButton(editor, "Elegir archivo…"));
+            Click(ActionButton(editor, "Guardar ficha"));
+        }
+        merged.Clear();
+        MergeManualGames(merged);
+        Require(merged.Count == 2 && String.IsNullOrEmpty(Reason(merged.Single(game => game.id == draft.id))),
+            "Completar el borrador activa su ficha sin cambiar el identificador ni duplicarla.");
+
+        var batchGames = new[]
+        {
+            new Entry { id = "lote-alfa", title = "Alfa", system = "PC", exe = "", tags = new[] { "Histórico" } },
+            new Entry { id = "lote-beta", title = "Beta", system = "PC", exe = "" },
+            new Entry { id = "lote-gamma", title = "Gamma", system = "PC", exe = "" }
+        };
+        string initialMetadata = SteamJson().Serialize(new Dictionary<string, ManualMetadata>
+        {
+            { "lote-alfa", new ManualMetadata { Title = "Alfa manual", Tags = new[] { "Histórico" } } },
+            { "lote-gamma", new ManualMetadata { Platform = "Portátil" } }
+        });
+        File.WriteAllText(ManualMetadataPath, initialMetadata);
+        void ReadyBatch(Form batch, string target, string tags = "", bool hide = false)
+        {
+            var list = ControlsUnder(batch).OfType<CheckedListBox>().Single();
+            list.SetItemChecked(0, true);
+            list.SetItemChecked(1, true);
+            Field(batch, "Plataforma nueva").Text = target;
+            Field(batch, "Etiquetas separadas por coma").Text = tags;
+            if (hide) ControlsUnder(batch).OfType<ComboBox>().Single().SelectedIndex = 2;
+        }
+        void UndoBatch()
+        {
+            using (Form undo = BuildMetadataBatch(batchGames))
+                Click(ActionButton(undo, "Deshacer último lote"));
+        }
+        string firstBatch;
+        using (Form batch = BuildMetadataBatch(batchGames))
+        {
+            ReadyBatch(batch, "Consola", "nuevo, histórico", true);
+            Field(batch, "Buscar fichas para editar").Text = "alfa";
+            Field(batch, "Buscar fichas para editar").Text = "";
+            Click(ActionButton(batch, "Previsualizar"));
+            string preview = Field(batch, "Vista previa del lote").Text;
+            Require(File.ReadAllText(ManualMetadataPath) == initialMetadata &&
+                preview.Contains("2 fichas") && preview.Contains("Alfa") && preview.Contains("Beta") && !preview.Contains("Gamma"),
+                "La previsualización no escribe y conserva la selección al filtrar.");
+            Click(ActionButton(batch, "Aplicar lote"));
+            Require(batch.DialogResult == DialogResult.OK, "El lote se aplica desde la acción revisada.");
+            firstBatch = File.ReadAllText(ManualMetadataPath);
+            var saved = ReadManualMetadata(firstBatch);
+            Require(saved["lote-alfa"].Title == "Alfa manual" &&
+                saved["lote-alfa"].Tags.SequenceEqual(new[] { "Histórico", "nuevo" }) &&
+                saved["lote-beta"].Hidden == true && saved["lote-alfa"].Platform == "Consola" &&
+                saved["lote-gamma"].Platform == "Portátil" && saved["lote-gamma"].Tags == null,
+                "El lote aplica plataforma, etiquetas y visibilidad sin tocar campos ajenos.");
+        }
+        using (Form next = BuildMetadataBatch(batchGames))
+        {
+            ReadyBatch(next, "Arcade");
+            Click(ActionButton(next, "Previsualizar"));
+            using (File.Open(ManualMetadataPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Click(ActionButton(next, "Aplicar lote"));
+            Require(next.DialogResult != DialogResult.OK && File.ReadAllText(ManualMetadataPath) == firstBatch,
+                "Si falla el reemplazo del archivo, los metadatos aplicados se mantienen.");
+        }
+        UndoBatch();
+        Require(File.ReadAllText(ManualMetadataPath) == initialMetadata,
+            "Deshacer conserva el lote anterior y recupera su estado previo exacto incluso tras un reemplazo fallido.");
+        using (Form stale = BuildMetadataBatch(batchGames))
+        {
+            ReadyBatch(stale, "Ejemplo");
+            Click(ActionButton(stale, "Previsualizar"));
+            string edited = initialMetadata + Environment.NewLine;
+            File.WriteAllText(ManualMetadataPath, edited);
+            Click(ActionButton(stale, "Aplicar lote"));
+            Require(stale.DialogResult != DialogResult.OK && File.ReadAllText(ManualMetadataPath) == edited,
+                "Si otra operación modifica el archivo después de previsualizar, Aplicar rechaza el plan.");
+            UndoBatch();
+            Require(File.ReadAllText(ManualMetadataPath) == edited,
+                "Deshacer no revierte cambios ajenos posteriores.");
+        }
+
+        File.WriteAllLines(Path.Combine(Home, "Interfaz-aislada.txt"), reports);
+    }
+}
+"@ | Set-Content -LiteralPath (Join-Path $source 'VisualFixture.cs') -Encoding UTF8
+$path = Join-Path $source 'RuFFy Arcade.csproj'
+dotnet build $path -c Release -v:q -p:StartupObject=VisualFixture
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+$executable = Join-Path $source 'bin\Release\net481\RuFFy Arcade.exe'
+$process = Start-Process -FilePath $executable -ArgumentList ('"' + $fixture + '"') -WindowStyle Hidden -Wait -PassThru
+if ($process.ExitCode) {
+ Get-Content -LiteralPath (Join-Path $fixture 'Error-interfaz.txt') -Encoding UTF8
+ throw "La interfaz aislada falló en $root."
+}
+Get-Content -LiteralPath (Join-Path $fixture 'Interfaz-aislada.txt') -Encoding UTF8
+"Prueba aislada: $root"

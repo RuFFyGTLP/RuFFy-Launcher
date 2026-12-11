@@ -73,7 +73,7 @@ $stage=Join-Path $parent ('.ruFFy-portatil-'+[guid]::NewGuid().ToString('N'))
 try{
  $files=@($binaryName,'Catalogo.json','Catalogo-base.json','Detectar-Juegos.ps1','Importar-Bibliotecas-Galaxy.py',
   'Compilar-Arcade.ps1','Preparar-ArcadePortatil.ps1','Instalar-ArcadeLocal.ps1',
-  'Juegos-manuales.json','Metadatos-manuales.json','Ediciones-equivalentes.json','Favoritos.txt',
+  'Juegos-manuales.json','Metadatos-manuales.json','Metadatos-externos-locales.json','Ediciones-equivalentes.json','Favoritos.txt',
   'Colecciones.json','Preferencias.txt','Ediciones.json','Rutas-manuales.json',
   'Relaciones-juegos.json','Progreso-juegos.json','Cola-proximos.json','Vistas-colecciones.json',
   'Mandos.json','Ventana.json','Miniaturas-limite.json','Accesibilidad.json','Sugerencias-excluidas.json',

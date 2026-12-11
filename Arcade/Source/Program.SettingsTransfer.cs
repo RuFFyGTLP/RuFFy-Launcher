@@ -165,6 +165,7 @@ internal sealed class SettingsTransferStore
         {
             ["Juegos-manuales.json"] = "catalogo",
             ["Metadatos-manuales.json"] = "catalogo",
+            ["Metadatos-externos-locales.json"] = "catalogo",
             ["Ediciones-equivalentes.json"] = "catalogo",
             ["Relaciones-juegos.json"] = "catalogo",
             ["Favoritos.txt"] = "favoritos",

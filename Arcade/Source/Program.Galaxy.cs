@@ -326,27 +326,33 @@ internal partial class Program
 		int grouping = 0;
 		bool reloading = false;
 		bool compactByWindow = false;
+		int mode = 0;
+		string sourceFilter = null;
+		bool defaultCompact = compactHome;
+		string ViewKey() => personalCollection?.Id ?? ("vista-" + mode + "-" + (sourceFilter ?? "todas"));
 		void SavePersonalView()
 		{
-			if (test || personalCollection == null) return;
+			if (test) return;
 			try
 			{
-				SaveCollectionView(personalCollection.Id, new CollectionViewPreference
+				SaveCollectionView(ViewKey(), new CollectionViewPreference
 				{
 					Search = input.Text, System = filter.SelectedItem as string, Order = order.SelectedIndex,
-					Compact = compactHome, Group = grouping
+					Compact = compactHome, Group = grouping, Genre = advancedFilters.Genre,
+					Availability = advancedFilters.Availability, FavoritesOnly = advancedFilters.FavoritesOnly,
+					ShowHidden = advancedFilters.ShowHidden
 				});
 			}
 			catch (Exception error) { dNote.Text = error.Message; }
 		}
 		void RestorePersonalView()
 		{
-			if (test || personalCollection == null) return;
+			if (test) return;
 			try
 			{
 				var views = ReadCollectionViews(LibraryUserState.Read(CollectionViewsPath));
-				if (!views.TryGetValue(personalCollection.Id, out CollectionViewPreference view))
-					view = new CollectionViewPreference();
+				if (!views.TryGetValue(ViewKey(), out CollectionViewPreference view))
+					view = new CollectionViewPreference { Compact = defaultCompact };
 				reloading = true;
 				input.Text = view.Search ?? "";
 				filter.SelectedIndex = Math.Max(0, filter.Items.IndexOf(view.System ?? ""));
@@ -355,6 +361,12 @@ internal partial class Program
 				shelf.Compact = compactHome || compactByWindow;
 				density.Text = shelf.Compact ? "Portadas" : "Lista";
 				grouping = Math.Max(0, Math.Min(3, view.Group));
+				advancedFilters = new LibraryFilters
+				{
+					Genre = view.Genre, Availability = Math.Max(0, Math.Min(3, view.Availability)),
+					FavoritesOnly = view.FavoritesOnly, ShowHidden = view.ShowHidden
+				};
+				moreFilters.Text = advancedFilters.Count > 0 ? "Filtros (" + advancedFilters.Count + ")" : "Filtros";
 			}
 			catch (Exception error) { dNote.Text = error.Message; }
 			finally { reloading = false; }
@@ -363,9 +375,7 @@ internal partial class Program
 		var recentOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 		var launchesInProgress = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		Entry[] choices = Array.Empty<Entry>();
-		int mode = 0;
 		bool narrowLayout = false;
-		string sourceFilter = null;
 		string[] query = Array.Empty<string>();
 		List<Button> buttons = new List<Button>();
 		Dictionary<Button, Action> navigationActions = new Dictionary<Button, Action>();
@@ -515,7 +525,11 @@ internal partial class Program
 			bool compact = !shelf.Compact;
 			try
 			{
-				if (!test && personalCollection == null) SaveLibraryPreferences(prefPath, null, compact);
+				if (!test && personalCollection == null)
+				{
+					SaveLibraryPreferences(prefPath, null, compact);
+					defaultCompact = compact;
+				}
 				shelf.Compact = compact;
 				compactHome = compact;
 				SavePersonalView();
@@ -552,6 +566,7 @@ internal partial class Program
 					item4.BackColor = ((item4 == b) ? GPanel : GSide);
 					item4.ForeColor = ((item4 == b) ? GAccent : GInk);
 				}
+				RestorePersonalView();
 				render();
 			};
 			b.Click += (_, __) => navigate();
@@ -633,6 +648,7 @@ internal partial class Program
 					item5.ForeColor = ((item5 == b2) ? GAccent : GInk);
 				}
 				filter.SelectedIndex = 0;
+				RestorePersonalView();
 				render();
 			};
 			b2.Click += (_, __) => navigate();
@@ -661,11 +677,11 @@ internal partial class Program
 				if (personalCollection != null)
 				{
 					title.Text = personalCollection.Name;
-					RestorePersonalView();
 				}
 			}
 			catch (Exception error) { userStateError = error.Message; }
 		}
+		if (String.IsNullOrWhiteSpace(openingEntry)) RestorePersonalView();
 		buttons[mode].BackColor = GPanel;
 		buttons[mode].ForeColor = GAccent;
 		Action changeFavorite = delegate
@@ -1057,6 +1073,11 @@ internal partial class Program
 		navigationShortcut.Visible = false;
 		navigationShortcut.Click += (_, __) => navigationMenu.Show(navigationShortcut, new Point(navigationShortcut.Width, 0));
 		rail.Controls.Add(navigationShortcut);
+		var narrowSofaExit = GButton("↩");
+		narrowSofaExit.AccessibleName = "Salir del modo sofá";
+		narrowSofaExit.Visible = false;
+		narrowSofaExit.Click += (_, _) => toggleSofa();
+		rail.Controls.Add(narrowSofaExit);
 		Font normalTitleFont = title.Font;
 		Font narrowTitleFont = Typeface(15f, FontStyle.Bold);
 		fitWindow = delegate
@@ -1082,6 +1103,8 @@ internal partial class Program
 					control.Visible = !narrow;
 				navigationShortcut.Visible = narrow;
 				navigationShortcut.SetBounds(px(3), px(5), px(41), px(34));
+				narrowSofaExit.Visible = narrow && sofaMode;
+				narrowSofaExit.SetBounds(px(3), px(43), px(41), px(34));
 				tableLayoutPanel8.ColumnStyles[1].Width = px(narrow ? 74 : 109);
 				tableLayoutPanel8.ColumnStyles[2].Width = px(narrow ? 102 : 145);
 				tableLayoutPanel8.RowStyles[0].Height = px(narrow ? 23 : sofaMode ? 36 : 28);
@@ -1247,6 +1270,7 @@ internal partial class Program
 			VerifyWindowPlacement();
 			VerifyArcadeAccessibility();
 			VerifyLibraryChanges();
+			VerifyMotorReplacement(Path.GetTempPath());
 			LibraryUserState.VerifyRecovery(Path.GetTempPath());
 			ArcadePrivateText.Verify();
 			Entry[] playableGames = games.Where(x => !IsAuxiliaryContent(x) && !x.hidden).ToArray();

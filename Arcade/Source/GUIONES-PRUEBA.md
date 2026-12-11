@@ -8,6 +8,10 @@ Ejecuta cada caso por separado. Para cada prueba registra fecha, versión, perfi
 - Conserva la ruta de la copia en tus notas locales. Al compartir evidencia, sustituye rutas personales, nombres de usuario, correos y nombres de cuentas. Revisa las capturas antes de compartirlas.
 - Mide con el mismo cronómetro. Empieza al mostrar la acción acordada y termina en el primer resultado verificable. En una comparación de recorridos usa los mismos títulos, dispositivo y estado inicial. Haz tres repeticiones cuando sea posible y anota la mediana, incidencias y variación. Las mediciones reales con participantes siguen abiertas.
 
+## Comprobación automatizada de la interfaz
+
+Desde la raíz, ejecuta `& .\Arcade\Source\Comprobar-Interfaz-Aislada.ps1`. Requiere el mismo SDK y las mismas referencias .NET que la compilación del launcher. Construye una copia con un punto de entrada de verificación y deja `Interfaz-aislada.txt` en la carpeta temporal que muestra al final. Las pruebas ejercitan colecciones, grupos, acciones rápidas, modo sofá, un monitor guardado ausente, accesos directos de Windows y el asistente de inicio. También comprueban la importación de un LNK real, la reparación de un borrador y la edición en lote ante cambios concurrentes o un fallo de escritura. No abre juegos ni muestra ventanas.
+
 ## E1 · Escritorio y teclado
 
 **Punto de partida.** Una demostración nueva, con los atajos de fábrica. Arranca la copia y elige **Terminar ahora** si aparece el primer inicio.

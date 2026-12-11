@@ -65,3 +65,13 @@ Siguiente bloque · **56–58, 60, 66, 69–70, 76, 79–80 y 88–100**. Tambi�
 | 100 | Cada entrega instalada actualiza este registro con comprobaciones y pendientes. | Mantenerlo al cerrar los casos físicos y los puntos parciales. |
 
 Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador, y seguimiento de los tres manifiestos Steam, Absolum y Fortnite desde sus clientes. Siguen abiertos los alcances parciales de emulación y metadatos de la 1.1.0 y de validación técnica de las entregas 1.2.0 y 1.3.0. El registro no sustituye los cien criterios originales.
+
+## Entrega 1.4.1 · 11 de diciembre de 2026
+
+- **19–21, 22 y 29.** Prueba real de archivos .lnk, incluidos argumentos y carpeta de trabajo. Cambio de ejecutable con vista previa y conservación de los perfiles. Cemu añade mlc01 por perfil. La prueba física de controles, vídeo y guardados en dos perfiles reales sigue abierta. [Cemu LaunchSettings](https://github.com/cemu-project/Cemu/blob/main/src/config/LaunchSettings.cpp)
+- **34 y 40.** Origen visible por campo y paquete local validado por ID. Pruebas de prioridad manual, metadatos externos, vista previa y reversión del lote. Un fallo de reemplazo conserva la posibilidad de deshacer el lote anterior.
+- **46–48, 51, 59–60 y 67.** Prueba WinForms fuera de pantalla de preferencias independientes, agrupaciones, selección y favorito en F3, modo sofá, colocación, asistente y accesos tras renombrar. Quedan la activación del juego desde F3, el mando, Narrador y la retirada física de un monitor.
+- **77 y 85.** Recuperación de preferencias aunque el JSON tenga un tipo incorrecto o falte el respaldo. Inspección CMS positiva con un certificado efímero, sin instalar confianza. Las pruebas rechazan una lista ajena, el recibo alterado y el binario modificado.
+- **95 y 100.** Tres mediciones comparables sobre el escenario sintético y una matriz que distingue la evidencia técnica, los puntos parciales y los que dependen de verificación externa.
+
+[Revisión de los 100 puntos](ESTADO-100.md) · [Mediciones y validación de producto](VALIDACION-PRODUCTO.md)

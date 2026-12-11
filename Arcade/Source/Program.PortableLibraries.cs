@@ -171,7 +171,7 @@ internal sealed class PortableLibraryMap
             genre = game.genre, series = game.series, seriesOrder = game.seriesOrder, releaseYear = game.releaseYear,
             tags = game.tags, hidden = game.hidden, contentKind = game.contentKind,
             system = game.system, engine = game.engine,
-            ownedOnly = game.ownedOnly, exe = executable, workingDirectory = workingDirectory,
+            ownedOnly = game.ownedOnly, exe = executable, saveProfileIdentity = game.saveProfileIdentity, workingDirectory = workingDirectory,
             args = arguments, required = required,
             shared = game.shared, process = game.process, note = game.note
         };

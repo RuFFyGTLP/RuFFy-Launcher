@@ -40,43 +40,50 @@ internal partial class Program
 
     private static void ShowArcadeWelcome(Form parent, IEnumerable<Entry> games, Action openLibraries, Action<Entry> select)
     {
+        Action next = null;
+        using (Form dialog = BuildArcadeWelcome(games, openLibraries, select, action => next = action))
+        {
+            dialog.ShowDialog(parent);
+            WriteAtomic(WelcomePath, "{\"version\":1}");
+        }
+        next?.Invoke();
+    }
+
+    private static Form BuildArcadeWelcome(IEnumerable<Entry> games, Action openLibraries,
+        Action<Entry> select, Action<Action> choose)
+    {
         Entry[] entries = games.ToArray();
-        using (var dialog = new Form
+        var dialog = new Form
         {
             Text = "Primer inicio de RuFFy Arcade", StartPosition = FormStartPosition.CenterParent,
             ClientSize = new Size(620, 280), MinimumSize = new Size(510, 250),
             BackColor = GSide, ForeColor = GInk, Font = Typeface(10f, FontStyle.Regular)
-        })
+        };
+        var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(18), WrapContents = false };
+        dialog.Controls.Add(body);
+        var heading = GLabel("Empieza con tu biblioteca", 16f, GInk, true);
+        heading.AutoSize = true;
+        body.Controls.Add(heading);
+        var details = GLabel(entries.Length == 0
+            ? "Puedes empezar con una biblioteca vacía. Añade una carpeta local o importa una plataforma cuando quieras."
+            : entries.Length + " fichas disponibles. Desde Gestionar plataformas puedes revisar las rutas y añadir bibliotecas.", 10f, GFog);
+        details.MaximumSize = new Size(530, 0);
+        details.AutoSize = true;
+        body.Controls.Add(details);
+        void Add(string title, Action run, bool enabled = true)
         {
-            var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(18), WrapContents = false };
-            dialog.Controls.Add(body);
-            var heading = GLabel("Empieza con tu biblioteca", 16f, GInk, true);
-            heading.AutoSize = true;
-            body.Controls.Add(heading);
-            var details = GLabel(entries.Length == 0
-                ? "Puedes empezar con una biblioteca vacía. Añade una carpeta local o importa una plataforma cuando quieras."
-                : entries.Length + " fichas disponibles. Desde Gestionar plataformas puedes revisar las rutas y añadir bibliotecas.", 10f, GFog);
-            details.MaximumSize = new Size(530, 0);
-            details.AutoSize = true;
-            body.Controls.Add(details);
-            Action next = null;
-            void Add(string title, Action run, bool enabled = true)
-            {
-                Button button = GButton(title);
-                button.AutoSize = true;
-                button.MinimumSize = new Size(245, 35);
-                button.Enabled = enabled;
-                button.Click += (_, _) => { next = run; dialog.Close(); };
-                body.Controls.Add(button);
-            }
-            Add("Elegir bibliotecas y comprobar rutas", openLibraries);
-            Entry first = entries.FirstOrDefault(e => !IsAuxiliaryContent(e) && !e.hidden);
-            Add("Abrir la primera ficha", () => select(first), first != null);
-            Add("Terminar ahora", null);
-            dialog.ShowDialog(parent);
-            WriteAtomic(WelcomePath, "{\"version\":1}");
-            next?.Invoke();
+            Button button = GButton(title);
+            button.AutoSize = true;
+            button.MinimumSize = new Size(245, 35);
+            button.Enabled = enabled;
+            button.Click += (_, _) => { choose(run); dialog.Close(); };
+            body.Controls.Add(button);
         }
+        Add("Elegir bibliotecas y comprobar rutas", openLibraries);
+        Entry first = entries.FirstOrDefault(e => !IsAuxiliaryContent(e) && !e.hidden);
+        Add("Abrir la primera ficha", () => select(first), first != null);
+        Add("Terminar ahora", null);
+        return dialog;
     }
 
     private static void ShowArcadeStatus(Form parent, IReadOnlyList<Entry> entries, IEnumerable<KeyValuePair<string, Action>> links)
@@ -101,7 +108,7 @@ internal partial class Program
             };
             if (catalogRecoveryMessage != null) lines.Add(catalogRecoveryMessage);
             foreach (string file in LibraryUserState.RecoveredFiles())
-                lines.Add("Ajuste recuperado de copia · " + file);
+                lines.Add("Recuperación de ajustes · " + file);
             try { lines.AddRange(SyncLines()); }
             catch (Exception error) { lines.Add("Sincronización · " + ArcadePrivateText.Clean(error.Message)); }
             var detail = new TextBox

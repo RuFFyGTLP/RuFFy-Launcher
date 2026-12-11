@@ -10,10 +10,11 @@ using System.Web.Script.Serialization;
 
 internal static class LibraryUserState
 {
-    private static readonly ConcurrentDictionary<string, byte> recoveredFiles =
-        new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, string> recoveredFiles =
+        new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-    public static IEnumerable<string> RecoveredFiles() => recoveredFiles.Keys.OrderBy(x => x);
+    public static IEnumerable<string> RecoveredFiles() => recoveredFiles.OrderBy(x => x.Key)
+        .Select(x => x.Key + " · " + x.Value);
 
     public static string Read(string path) => Read(path, out _);
 
@@ -25,10 +26,26 @@ internal static class LibraryUserState
         {
             if (File.Exists(path + ".bak"))
             {
-                string contents = ReadValidated(path + ".bak", path);
+                try
+                {
+                    string contents = ReadValidated(path + ".bak", path);
+                    recovered = true;
+                    recoveredFiles[Path.GetFileName(path)] = "Se está usando una copia anterior.";
+                    return contents;
+                }
+                catch (InvalidDataException) when (error is InvalidDataException ||
+                    error is FileNotFoundException || error is DirectoryNotFoundException)
+                {
+                    recovered = true;
+                    recoveredFiles[Path.GetFileName(path)] = "Las copias necesitan revisión. Se usan valores iniciales.";
+                    return "";
+                }
+            }
+            if (error is InvalidDataException)
+            {
                 recovered = true;
-                recoveredFiles.TryAdd(Path.GetFileName(path), 0);
-                return contents;
+                recoveredFiles[Path.GetFileName(path)] = "El archivo necesita revisión. Se usan valores iniciales.";
+                return "";
             }
             if (error is FileNotFoundException || error is DirectoryNotFoundException) return "";
             throw;
@@ -40,13 +57,41 @@ internal static class LibraryUserState
         string text = File.ReadAllText(file, Encoding.UTF8);
         if (logicalPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && !String.IsNullOrWhiteSpace(text))
         {
-            try { new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 }.DeserializeObject(text); }
+            try
+            {
+                object parsed = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 }.DeserializeObject(text);
+                VerifyShape(Path.GetFileName(logicalPath), parsed);
+            }
             catch (Exception error) when (error is ArgumentException || error is InvalidOperationException)
             {
                 throw new InvalidDataException("JSON inválido: " + Path.GetFileName(logicalPath), error);
             }
         }
         return text;
+    }
+
+    private static void VerifyShape(string name, object parsed)
+    {
+        bool valid;
+        switch (name.ToLowerInvariant())
+        {
+            case "colecciones.json": case "cola-proximos.json": case "juegos-manuales.json":
+            case "bibliotecas-locales.json": case "bibliotecas-steam.json": case "sugerencias-excluidas.json":
+                valid = parsed is object[];
+                break;
+            case "miniaturas-limite.json":
+                valid = parsed is int count && count >= 0;
+                break;
+            case "rutas-manuales.json": case "metadatos-manuales.json": case "ediciones.json":
+            case "ediciones-equivalentes.json": case "relaciones-juegos.json": case "progreso-juegos.json":
+            case "vistas-colecciones.json": case "accesibilidad.json": case "mandos.json": case "ventana.json":
+                valid = parsed is Dictionary<string, object>;
+                break;
+            default:
+                return;
+        }
+        if (!valid)
+            throw new InvalidDataException("Estructura JSON inválida: " + name);
     }
 
     public static HashSet<string> Favorites(string text, Func<string, string> canonical)
@@ -114,6 +159,16 @@ internal static class LibraryUserState
             if (Read(path) != "{\"estado\":2}" || File.ReadAllText(path + ".bak") != "{\"estado\":1}" ||
                 !Directory.EnumerateFiles(root, Path.GetFileName(path) + ".anterior-*").Any())
                 throw new InvalidOperationException("No se conservaron los datos del ajuste dañado.");
+            string missingBackup = path + "-sin-copia.json";
+            File.WriteAllText(missingBackup, "{defecto");
+            if (Read(missingBackup) != "" || File.ReadAllText(missingBackup) != "{defecto")
+                throw new InvalidOperationException("El ajuste ilegible sin copia no conservó la evidencia.");
+            try
+            {
+                VerifyShape("Colecciones.json", new Dictionary<string, object>());
+                throw new InvalidOperationException("Se aceptó un objeto donde debía haber una lista.");
+            }
+            catch (InvalidDataException) { }
         }
         finally
         {

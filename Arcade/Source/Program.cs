@@ -687,6 +687,7 @@ internal partial class Program
 				throw new InvalidDataException("Catalogo.json no se pudo abrir y no hay una copia legible.", original);
 		}
 		MergeManualGames(entries);
+		CaptureCatalogMetadata(entries);
 		routeOverrides = null;
 		ApplyManualRoutes(entries);
 		ApplyPortableArcadePaths(entries);
@@ -703,12 +704,8 @@ internal partial class Program
 	private static void EnrichLibrary(List<Entry> entries)
 	{
 		if (!IsArcadeDemo)
-		{
-			LoadSteamCache(entries);
-			MergeLiveSteamInstalls(entries);
-			LoadGalaxyLibrary(entries);
-			MergeVerifiedStoreInstalls(entries);
-		}
+			MergeProvidersWithMetadata(entries);
+		ApplyOfflineMetadata(entries);
 		ApplyManualMetadata(entries);
 		ReloadRelationshipGroups(entries);
 	}

@@ -30,6 +30,8 @@ internal class Entry
 
 	public string exe { get; set; }
 
+	public string saveProfileIdentity { get; set; }
+
 	public string workingDirectory { get; set; }
 
 	public string[] args { get; set; }

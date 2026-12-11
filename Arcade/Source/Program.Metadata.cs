@@ -35,11 +35,13 @@ internal partial class Program
         {
             if (!overrides.TryGetValue(entry.id, out ManualMetadata metadata) || metadata == null)
                 continue;
+            string[] priorAliases = entry.aliases ?? Array.Empty<string>();
             entry.originalTitle = entry.title;
-            if (!String.IsNullOrWhiteSpace(metadata.Title))
+            bool changesTitle = !String.IsNullOrWhiteSpace(metadata.Title);
+            if (changesTitle)
                 entry.title = metadata.Title;
             entry.aliases = (metadata.Aliases ?? Array.Empty<string>()).Concat(
-                (entry.aliases ?? Array.Empty<string>())).Concat(new[] { entry.originalTitle })
+                priorAliases).Concat(changesTitle ? new[] { entry.originalTitle } : Array.Empty<string>())
                 .Where(alias => !String.IsNullOrWhiteSpace(alias)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if (!String.IsNullOrWhiteSpace(metadata.Genre))
                 entry.genre = metadata.Genre;
@@ -55,6 +57,7 @@ internal partial class Program
                 entry.tags = metadata.Tags;
             if (metadata.Hidden.HasValue)
                 entry.hidden = metadata.Hidden.Value;
+            MarkManualMetadata(entry, metadata, priorAliases);
         }
     }
 
@@ -98,14 +101,16 @@ internal partial class Program
             TextBox series = Field("Saga", 6);
             TextBox sequence = Field("Orden en la saga", 7);
             TextBox year = Field("Año de publicación", 8);
-            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
             layout.Controls.Add(buttons, 0, 9);
             var status = GLabel("", 9f, GFog);
             status.AutoSize = true;
             layout.Controls.Add(status, 0, 10);
             var save = GButton("Guardar cambios", true);
             var reset = GButton("Restaurar datos de origen");
-            foreach (Button button in new[] { save, reset })
+            var origins = GButton("Origen por campo");
+            var offline = GButton("Importar datos locales…");
+            foreach (Button button in new[] { save, reset, origins, offline })
             {
                 button.AutoSize = true;
                 button.MinimumSize = new Size(140, 32);
@@ -116,7 +121,7 @@ internal partial class Program
             void DisplaySelection()
             {
                 Entry entry = list.SelectedItem as Entry;
-                save.Enabled = reset.Enabled = entry != null;
+                save.Enabled = reset.Enabled = origins.Enabled = entry != null;
                 if (entry == null)
                 {
                     source.Text = title.Text = aliases.Text = genre.Text = series.Text = sequence.Text = year.Text = "";
@@ -183,8 +188,18 @@ internal partial class Program
             }
             save.Click += (_, _) => Save(false);
             reset.Click += (_, _) => Save(true);
+            origins.Click += (_, _) =>
+            {
+                if (list.SelectedItem is Entry entry) ShowMetadataOrigins(dialog, entry);
+            };
+            offline.Click += (_, _) =>
+            {
+                if (ShowOfflineMetadataImport(dialog, ordered))
+                    status.Text = "Paquete guardado. Se aplicará al volver a la biblioteca.";
+            };
             Filter();
             DisplaySelection();
+            if (offlineMetadataIssue != null) status.Text = offlineMetadataIssue;
             dialog.ShowDialog(parent);
         }
     }

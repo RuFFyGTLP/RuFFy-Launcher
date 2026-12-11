@@ -24,8 +24,8 @@ internal partial class Program
 
     private static SaveProfileStore GameSaveStore(Entry game)
     {
-        return new SaveProfileStore(SaveProfilesRoot, slot:
-            File.Exists(GameSavePreference(game)) ? game.id : null);
+        return new SaveProfileStore(SaveProfilesRoot, isRunning: null, slot:
+            File.Exists(GameSavePreference(game)) ? game.id : null, identity: game.saveProfileIdentity);
     }
 
     private static bool TryHoldSaveProfile(Entry game, out IDisposable lease)
@@ -33,20 +33,27 @@ internal partial class Program
         return GameSaveStore(game).TryHold(game.exe, out lease);
     }
 
-    private static bool SupportsProfileAtLaunch(Entry game) =>
-        String.Equals(Path.GetFileName(game.exe), "Dolphin.exe", StringComparison.OrdinalIgnoreCase);
+    private static string ProfileArgument(Entry game)
+    {
+        string name = Path.GetFileName(game.exe);
+        if (String.Equals(name, "Dolphin.exe", StringComparison.OrdinalIgnoreCase)) return "--user";
+        if (String.Equals(name, "Cemu.exe", StringComparison.OrdinalIgnoreCase)) return "--mlc";
+        return null;
+    }
+
+    private static bool SupportsProfileAtLaunch(Entry game) => ProfileArgument(game) != null;
 
     private static void ApplySaveProfileLaunch(Entry game, System.Diagnostics.ProcessStartInfo plan)
     {
-        if (!SupportsProfileAtLaunch(game) || !File.Exists(GameSavePreference(game)))
+        string option = ProfileArgument(game);
+        if (option == null || !File.Exists(GameSavePreference(game)))
             return;
-        if ((game.args ?? Array.Empty<string>()).Any(argument => argument == "-u" ||
-            argument == "--user" || argument.StartsWith("--user=", StringComparison.Ordinal)))
-            throw new InvalidOperationException("Este acceso ya indica el directorio de usuario de Dolphin. Revisa los argumentos antes de usar un perfil propio.");
-        string folder = GameSaveStore(game).GetFolder(game.exe);
-        if (folder == null || !Directory.Exists(folder))
-            throw new InvalidOperationException("Elige en Partidas un directorio de usuario para este perfil de Dolphin.");
-        plan.Arguments += " --user " + Quote(folder);
+        string[] aliases = option == "--mlc" ? new[] { "-m", "-mlc", "--mlc" } : new[] { "-u", "--user" };
+        if ((game.args ?? Array.Empty<string>()).Any(argument => aliases.Any(alias =>
+            argument.Equals(alias, StringComparison.OrdinalIgnoreCase) || argument.StartsWith(alias + "=", StringComparison.OrdinalIgnoreCase))))
+            throw new InvalidOperationException("Este acceso ya indica un perfil del motor. Revisa los argumentos antes de elegir otro.");
+        string folder = GameSaveStore(game).RequireLaunchFolder(game.exe);
+        plan.Arguments += " " + option + " " + Quote(folder);
     }
 
     private static void ShowSaveProfiles(Form parent, Entry game)
@@ -76,8 +83,9 @@ internal partial class Program
                 Text = "Elige la carpeta de guardado que usa el motor. El perfil compartido y el perfil individual mantienen carpetas y copias separadas."
             };
             SaveProfileStore store = GameSaveStore(game);
-            var separate = new CheckBox { AutoSize = true, Text = SupportsProfileAtLaunch(game)
-                    ? "Usar un directorio de usuario propio al iniciar Dolphin"
+            var separate = new CheckBox { AutoSize = true, Text = ProfileArgument(game) == "--mlc"
+                    ? "Usar una carpeta mlc01 propia al iniciar Cemu"
+                    : ProfileArgument(game) != null ? "Usar un directorio de usuario propio al iniciar Dolphin"
                     : "Gestionar copias en un perfil propio para este juego",
                 Checked = File.Exists(GameSavePreference(game)) };
             var folder = new TextBox { Dock = DockStyle.Top, ReadOnly = true, AccessibleName = "Carpeta activa de guardado" };
@@ -117,6 +125,7 @@ internal partial class Program
                 export.Enabled = !busy && copies.SelectedItem != null;
                 import.Enabled = compatibility.Enabled = !busy;
                 activity.Enabled = !busy;
+                catalog.Enabled = !busy;
                 backup.Enabled = !busy && folder.Text.Length > 0;
                 restore.Enabled = !busy && folder.Text.Length > 0 && copies.SelectedItem != null;
             };
@@ -154,7 +163,8 @@ internal partial class Program
             {
                 try
                 {
-                    if (LaunchMonitor.IsExecutableRunning(game.exe))
+                    if (LaunchMonitor.IsExecutableRunning(game.exe) ||
+                        (game.saveProfileIdentity != null && LaunchMonitor.IsExecutableRunning(game.saveProfileIdentity)))
                         throw new InvalidOperationException("Cierra el motor antes de cambiar de perfil.");
                     string preference = GameSavePreference(game);
                     if (separate.Checked)
@@ -192,7 +202,12 @@ internal partial class Program
             };
             catalog.Click += (_, _) =>
             {
-                try { ShowSaveMotorCatalog(dialog, game.exe); }
+                try
+                {
+                    ShowSaveMotorCatalog(dialog, game);
+                    store = GameSaveStore(game);
+                    reload();
+                }
                 catch (Exception error) { feedback.Text = error.Message; }
             };
             export.Click += async (_, _) =>
@@ -230,7 +245,9 @@ internal partial class Program
             {
                 using (var picker = new FolderBrowserDialog
                 {
-                    Description = SupportsProfileAtLaunch(game) && separate.Checked
+                    Description = separate.Checked && ProfileArgument(game) == "--mlc"
+                        ? "Selecciona el directorio mlc01 de Cemu. Contiene los datos de la consola y las partidas."
+                        : separate.Checked && ProfileArgument(game) == "--user"
                         ? "Selecciona el directorio de usuario de Dolphin, que contiene las subcarpetas de guardado y configuración."
                         : "Selecciona la carpeta que contiene las partidas de este perfil.",
                     SelectedPath = folder.Text.Length > 0 ? folder.Text : store.SuggestFolder(game.exe, separate.Checked) ?? "",
@@ -359,33 +376,171 @@ internal partial class Program
         }
     }
 
-    private static void ShowSaveMotorCatalog(Form parent, string selected)
+    private static void ShowSaveMotorCatalog(Form parent, Entry selected)
     {
-        var entries = new JavaScriptSerializer().Deserialize<List<Entry>>(
-            File.ReadAllText(Path.Combine(Home, "Catalogo.json")));
-        ApplyManualRoutes(entries);
-        var motors = entries.Where(entry => Emulator(entry) && !String.IsNullOrWhiteSpace(entry.exe))
+        string expected = LibraryUserState.Read(RoutesPath);
+        var motors = ReadCatalog().Where(entry => Emulator(entry) && !String.IsNullOrWhiteSpace(entry.exe))
             .GroupBy(entry => entry.exe, StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(group => String.Equals(group.Key, selected, StringComparison.OrdinalIgnoreCase));
-        var lines = new List<string>();
-        foreach (var group in motors)
+            .OrderByDescending(group => String.Equals(group.Key, selected.exe, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        using (var dialog = new Form
         {
-            string version = File.Exists(group.Key) ? System.Diagnostics.FileVersionInfo.GetVersionInfo(group.Key).FileVersion : null;
-            lines.Add(group.Key + " · " + (String.IsNullOrWhiteSpace(version) ? "Versión sin detectar" : version));
-            foreach (Entry entry in group)
-                lines.Add("    " + entry.title + " · " + (GameSaveStore(entry).GetFolder(entry.exe) ?? "sin carpeta vinculada"));
-            lines.Add("");
-        }
-        using (var dialog = new Form { Text = "Motores y perfiles configurados", ClientSize = new Size(760, 470),
-            StartPosition = FormStartPosition.CenterParent })
+            Text = "Motores y perfiles configurados", ClientSize = new Size(850, 470),
+            MinimumSize = new Size(520, 350), StartPosition = FormStartPosition.CenterParent
+        })
         {
-            dialog.Controls.Add(new TextBox
+            var motor = new ComboBox
+            {
+                Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Motor configurado"
+            };
+            var details = new TextBox
             {
                 Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both,
-                WordWrap = false, Lines = lines.ToArray()
-            });
+                WordWrap = false, AccessibleName = "Juegos, perfiles y versión"
+            };
+            var change = new Button { Dock = DockStyle.Bottom, Height = 38, Text = "Previsualizar cambio de ejecutable…" };
+            dialog.Controls.Add(details);
+            dialog.Controls.Add(motor);
+            dialog.Controls.Add(change);
+            motor.Items.AddRange(motors.Select(group => group.Key).ToArray());
+            void Display()
+            {
+                if (motor.SelectedIndex < 0) return;
+                var group = motors[motor.SelectedIndex];
+                details.Lines = new[] { MotorVersion(group.Key), "" }.Concat(group.Select(entry =>
+                    entry.title + " · " + (GameSaveStore(entry).GetFolder(entry.exe) ?? "sin carpeta vinculada"))).ToArray();
+            }
+            motor.SelectedIndexChanged += (_, _) => Display();
+            change.Enabled = motors.Length != 0;
+            if (motors.Length > 0) motor.SelectedIndex = 0;
+            change.Click += (_, _) =>
+            {
+                if (motor.SelectedIndex < 0) return;
+                var group = motors[motor.SelectedIndex];
+                if (!SelectFile(dialog, "Seleccionar el nuevo ejecutable del mismo motor",
+                    "Aplicaciones (*.exe)|*.exe", out string target)) return;
+                try
+                {
+                    Dictionary<Entry, RouteOverride> edits = MotorReplacement(group, target);
+                    var lines = new List<string>
+                    {
+                        "Ejecutable anterior: " + group.Key, "Versión anterior: " + MotorVersion(group.Key),
+                        "Ejecutable nuevo: " + target, "Versión nueva: " + MotorVersion(target), "",
+                        "Fichas afectadas:"
+                    };
+                    lines.AddRange(group.Select(entry => entry.title + " · perfil: " +
+                        (GameSaveStore(entry).GetFolder(entry.exe) ?? "sin carpeta vinculada")));
+                    lines.Add("");
+                    lines.Add("Las ubicaciones de guardado y las copias registradas se conservan. Se reemplaza la ruta para iniciar estos juegos.");
+                    if (!ConfirmMotorReplacement(dialog, lines)) return;
+                    if (LaunchMonitor.IsExecutableRunning(group.Key) || LaunchMonitor.IsExecutableRunning(target))
+                        throw new InvalidOperationException("Cierra el motor antes de aplicar el cambio.");
+                    WriteRouteOverrides(edits, expected);
+                    RouteOverride route = edits.Where(pair => pair.Key.id == selected.id).Select(pair => pair.Value).FirstOrDefault();
+                    if (route != null) ApplyRoute(selected, route);
+                    dialog.Close();
+                }
+                catch (Exception error) { MessageBox.Show(dialog, error.Message, "Cambio de motor"); }
+            };
             dialog.ShowDialog(parent);
         }
+    }
+
+    private static string MotorVersion(string executable)
+    {
+        string version = File.Exists(executable) ? System.Diagnostics.FileVersionInfo.GetVersionInfo(executable).FileVersion : null;
+        return String.IsNullOrWhiteSpace(version) ? "Versión sin detectar" : version;
+    }
+
+    private static Dictionary<Entry, RouteOverride> MotorReplacement(IGrouping<string, Entry> group, string target)
+    {
+        target = Path.GetFullPath(target);
+        if (!File.Exists(target) || (File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0 ||
+            !String.Equals(Path.GetFileName(target), Path.GetFileName(group.Key), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Elige otro ejecutable existente con el mismo nombre de motor.");
+        if (String.Equals(group.Key, target, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("El ejecutable ya es el actual.");
+
+        return group.ToDictionary(entry => entry, entry => new RouteOverride
+        {
+            Executable = target, Arguments = entry.args, Required = entry.required,
+            SaveProfileIdentity = entry.saveProfileIdentity ?? entry.exe,
+            WorkingDirectory = String.Equals(entry.workingDirectory, Path.GetDirectoryName(entry.exe), StringComparison.OrdinalIgnoreCase)
+                ? Path.GetDirectoryName(target) : entry.workingDirectory
+        });
+    }
+
+    private static bool ConfirmMotorReplacement(Form parent, IEnumerable<string> lines)
+    {
+        using (var preview = new Form
+        {
+            Text = "Revisar el cambio de motor", ClientSize = new Size(760, 430),
+            StartPosition = FormStartPosition.CenterParent
+        })
+        {
+            var apply = new Button { Text = "Aplicar cambio", DialogResult = DialogResult.OK, Dock = DockStyle.Bottom, Height = 38 };
+            var cancel = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, Dock = DockStyle.Bottom, Height = 38 };
+            preview.Controls.Add(new TextBox
+            {
+                Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both,
+                WordWrap = false, Lines = lines.ToArray(), AccessibleName = "Vista previa del cambio de motor"
+            });
+            preview.Controls.Add(apply);
+            preview.Controls.Add(cancel);
+            preview.CancelButton = cancel;
+            return preview.ShowDialog(parent) == DialogResult.OK;
+        }
+    }
+
+    private static void VerifyMotorReplacement(string root)
+    {
+        string originalHome = Home;
+        var originalRoutes = routeOverrides;
+        string sandbox = Path.Combine(root, "Arcade-Motores-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Home = sandbox;
+            WriteAtomicAfterDirectory(Path.Combine(sandbox, "Arcade-portatil.json"),
+                SteamJson().Serialize(new { Version = 1, PreviousRoot = sandbox }));
+            string oldMotor = Path.Combine(sandbox, "Anterior", "Cemu.exe");
+            string newMotor = Path.Combine(sandbox, "Actual", "Cemu.exe");
+            WriteAtomicAfterDirectory(oldMotor, "Motor sintético anterior.");
+            WriteAtomicAfterDirectory(newMotor, "Motor sintético nuevo.");
+            string saves = Path.Combine(sandbox, "mlc-prueba");
+            WriteAtomicAfterDirectory(Path.Combine(saves, "partida.dat"), "partida");
+
+            var first = new Entry { id = "botw", title = "Primera", exe = oldMotor };
+            var second = new Entry { id = "oot", title = "Segunda", exe = oldMotor };
+            WriteAtomicAfterDirectory(GameSavePreference(first), "");
+            var firstStore = GameSaveStore(first);
+            firstStore.SetFolder(oldMotor, saves);
+            string backup = firstStore.Backup(oldMotor);
+            var group = new[] { first, second }.GroupBy(entry => entry.exe).Single();
+            var plan = MotorReplacement(group, newMotor);
+            if (plan.Count != 2 || first.exe != oldMotor || File.Exists(RoutesPath))
+                throw new InvalidOperationException("La vista previa cambió una ruta antes de confirmarse.");
+            WriteRouteOverrides(plan, "");
+            if (first.exe != newMotor || second.exe != newMotor || first.saveProfileIdentity != oldMotor ||
+                GameSaveStore(first).GetFolder(newMotor) != saves || !GameSaveStore(first).ListBackups(newMotor).Contains(backup))
+                throw new InvalidOperationException("Cambiar el ejecutable desvinculó el perfil o sus copias.");
+            var launch = new System.Diagnostics.ProcessStartInfo(newMotor);
+            ApplySaveProfileLaunch(first, launch);
+            if (!launch.Arguments.Contains("--mlc " + Quote(saves)))
+                throw new InvalidOperationException("La instrucción de Cemu no selecciona la carpeta mlc01.");
+
+            first.args = new[] { "-mlc", saves };
+            bool conflict = false;
+            try { ApplySaveProfileLaunch(first, new System.Diagnostics.ProcessStartInfo(newMotor)); }
+            catch (InvalidOperationException) { conflict = true; }
+            if (!conflict) throw new InvalidOperationException("Se aceptaron dos carpetas mlc01 simultáneas.");
+        }
+        finally { Home = originalHome; routeOverrides = originalRoutes; }
+    }
+
+    private static void WriteAtomicAfterDirectory(string path, string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        WriteAtomic(path, content);
     }
 }
 
@@ -396,13 +551,18 @@ internal sealed partial class SaveProfileStore
     private readonly Func<string, bool> isRunning;
     private readonly string profiles;
     private readonly string slot;
+    private readonly string identity;
     private readonly string backups;
     private const int SnapshotVersion = 2;
 
     public SaveProfileStore(string root, Func<string, bool> isRunning = null, string slot = null)
+        : this(root, isRunning, slot, null) { }
+
+    public SaveProfileStore(string root, Func<string, bool> isRunning, string slot, string identity)
     {
         this.root = FullPath(root);
         this.slot = slot;
+        this.identity = identity;
         profiles = Path.Combine(this.root, "Perfiles");
         backups = Path.Combine(this.root, "Copias");
         this.isRunning = isRunning ?? LaunchMonitor.IsExecutableRunning;
@@ -426,6 +586,8 @@ internal sealed partial class SaveProfileStore
     {
         return ReadFolder(ProfileKey(executable));
     }
+
+    public string RequireLaunchFolder(string executable) => ActiveFolder(executable, ProfileKey(executable));
 
     public void SetFolder(string executable, string directory)
     {
@@ -676,6 +838,8 @@ internal sealed partial class SaveProfileStore
         string[] candidates = executableName.Contains("dolphin")
             ? new[] { Path.Combine(basePath, "User"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Dolphin Emulator") }
                 .Select(path => wholeProfile ? path : Path.Combine(path, "GC")).ToArray()
+            : executableName == "cemu.exe"
+                ? new[] { wholeProfile ? Path.Combine(basePath, "mlc01") : Path.Combine(basePath, "mlc01", "usr", "save") }
             : executableName.Contains("yuzu") || executableName.Contains("lichii") || executableName.Contains("fritchii")
                 ? new[] { Path.Combine(basePath, "user", "nand", "user", "save") } : Array.Empty<string>();
         string[] existing = candidates.Where(path => Directory.Exists(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -812,7 +976,8 @@ internal sealed partial class SaveProfileStore
 
     private void RequireStopped(string executable)
     {
-        if (isRunning(executable))
+        if (isRunning(executable) || (identity != null &&
+            !String.Equals(identity, executable, PathComparison) && isRunning(identity)))
             throw new InvalidOperationException("Cierra el juego o emulador de este perfil antes de continuar.");
     }
 
@@ -988,7 +1153,7 @@ internal sealed partial class SaveProfileStore
             throw new ArgumentException("Este perfil necesita una ruta de ejecutable.");
         using (var sha = SHA256.Create())
         {
-            string identity = FullPath(executable).ToUpperInvariant();
+            string identity = FullPath(this.identity ?? executable).ToUpperInvariant();
             if (slot != null)
                 identity += "\0" + slot.ToUpperInvariant();
             byte[] digest = sha.ComputeHash(Encoding.UTF8.GetBytes(identity));

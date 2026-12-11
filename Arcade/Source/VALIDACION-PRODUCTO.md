@@ -20,6 +20,18 @@ La propuesta para el piloto es diagnosticar y reparar una ficha con un recorrido
 - Usar un identificador de prueba y guardar tiempos y resultados. La hoja de incidencias queda local para que la persona revise los datos antes de compartirlos.
 - Exigir una señal consistente en al menos dos tareas antes de dar por validado el público. Si la mayoría necesita ayuda para entender la reparación, corregir el flujo y repetir antes de plantear contratación.
 
+### Línea base sintética
+
+Tres ejecuciones de `Arcade\Probar-Demo-Arcade.ps1` sobre 1.4.0, en el mismo PC y con una carpeta nueva en cada ejecución. El primer filtro incluye dibujo de controles. La reparación incluye escritura de la ruta y recarga del catálogo. La selección de Recientes se mide después de registrar el cierre.
+
+| Ejecución | Primer filtro | Reparación y recarga | Resolver edición reciente |
+|---|---:|---:|---:|
+| 1 | 28,14 ms | 13,15 ms | 10,59 ms |
+| 2 | 37,54 ms | 13,29 ms | 10,10 ms |
+| 3 | 28,21 ms | 12,81 ms | 10,12 ms |
+
+Estos tiempos miden operaciones del programa. La comparación de tiempo, errores y necesidad de ayuda entre personas sigue pendiente.
+
 ## Vías de sostenibilidad
 
 | Vía | Qué se puede demostrar | Qué hay que validar |

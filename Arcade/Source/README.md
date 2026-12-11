@@ -1,5 +1,7 @@
 # Compilar y actualizar RuFFy Arcade
 
+[Plan y comprobación de los 100 puntos](ESTADO-100.md) · [Guía rápida y compatibilidad](GUIA-COMPATIBILIDAD.md) · [Demostración reproducible](DEMO-ARCADE.md)
+
 La aplicación de Windows usa WinForms y .NET Framework 4.8.1. La compilación requiere el SDK de .NET 10.0.301 y el Developer Pack de .NET Framework 4.8.1. La compilación parte de una copia de las fuentes y deja el paquete en una carpeta nueva de `%TEMP%\RuFFyArcade-Releases`. Usa referencias locales y fija el SDK y las opciones de compilación determinista.
 
 Desde la carpeta `Arcade`, compila sin actualizar la instalación activa.

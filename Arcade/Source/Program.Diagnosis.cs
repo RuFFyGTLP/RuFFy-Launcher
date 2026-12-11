@@ -102,6 +102,7 @@ internal partial class Program
             });
             Button profiles = Add("Perfiles y partidas", (_, _) => ShowSaveProfiles(dialog, entry));
             profiles.Visible = Emulator(entry);
+            Add("Origen de datos", (_, _) => ShowMetadataOrigins(dialog, entry));
             Add("Editar portada", (_, _) => ShowCoverEditor(dialog, entry));
             if (games != null)
                 Add("Progreso personal", (_, _) => ShowPlayProgressEditor(dialog, entry, games));

@@ -11,6 +11,8 @@ internal partial class Program
         public string Executable { get; set; }
         public string[] Arguments { get; set; }
         public string[] Required { get; set; }
+        public string SaveProfileIdentity { get; set; }
+        public string WorkingDirectory { get; set; }
     }
 
     private static string RoutesPath => Path.Combine(Home, "Rutas-manuales.json");
@@ -41,6 +43,8 @@ internal partial class Program
         entry.exe = route.Executable;
         entry.args = route.Arguments;
         entry.required = route.Required;
+        if (route.SaveProfileIdentity != null) entry.saveProfileIdentity = route.SaveProfileIdentity;
+        if (route.WorkingDirectory != null) entry.workingDirectory = route.WorkingDirectory;
     }
 
     private static bool IsExplicitRoute(Entry entry, string executable)
@@ -96,18 +100,32 @@ internal partial class Program
             arguments = arguments.Select(arg => String.Equals(arg, current, StringComparison.OrdinalIgnoreCase) ? replacement : arg).ToArray();
         }
 
-        var route = new RouteOverride { Executable = target, Arguments = arguments, Required = required };
+        var route = new RouteOverride
+        {
+            Executable = target, Arguments = arguments, Required = required,
+            SaveProfileIdentity = Emulator(entry) ? entry.saveProfileIdentity ?? entry.exe : null,
+            WorkingDirectory = !String.IsNullOrEmpty(entry.exe) &&
+                String.Equals(entry.workingDirectory, Path.GetDirectoryName(entry.exe), StringComparison.OrdinalIgnoreCase)
+                    ? Path.GetDirectoryName(target) : entry.workingDirectory
+        };
+        WriteRouteOverrides(new Dictionary<Entry, RouteOverride> { [entry] = route });
+        return true;
+    }
+
+    private static void WriteRouteOverrides(Dictionary<Entry, RouteOverride> edits, string expected = null)
+    {
         Dictionary<string, RouteOverride> updated = null;
         LibraryUserState.Update(RoutesPath, current =>
         {
+            if (expected != null && !String.Equals(expected, current, StringComparison.Ordinal))
+                throw new InvalidOperationException("Las rutas cambiaron durante la previsualización. Abre otra vez el inventario.");
             updated = String.IsNullOrWhiteSpace(current)
                 ? new Dictionary<string, RouteOverride>()
                 : SteamJson().Deserialize<Dictionary<string, RouteOverride>>(current) ?? new Dictionary<string, RouteOverride>();
-            updated[entry.id] = route;
+            foreach (var edit in edits) updated[edit.Key.id] = edit.Value;
             return SteamJson().Serialize(updated);
         });
         routeOverrides = updated;
-        ApplyRoute(entry, route);
-        return true;
+        foreach (var edit in edits) ApplyRoute(edit.Key, edit.Value);
     }
 }

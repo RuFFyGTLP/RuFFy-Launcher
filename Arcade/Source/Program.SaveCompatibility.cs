@@ -80,8 +80,9 @@ internal partial class Program
                 var feedback = new Label
                 {
                     AutoSize = true, Dock = DockStyle.Top,
-                    Text = SupportsProfileAtLaunch(game)
+                    Text = ProfileArgument(game) == "--user"
                         ? "El directorio propio de Dolphin incluye su configuración de controles y vídeo."
+                        : ProfileArgument(game) == "--mlc" ? "La carpeta mlc01 de Cemu separa los datos de la consola. Los controles y el vídeo se configuran en Cemu."
                         : "La confirmación es local. La configuración de controles y vídeo depende del motor."
                 };
                 layout.Controls.Add(feedback, 0, 7);
