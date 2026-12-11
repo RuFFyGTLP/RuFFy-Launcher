@@ -119,3 +119,8 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 - **15.** Arcade detecta cambios en los accesos de Epic con la biblioteca abierta y exige el identificador completo cuando el nombre interno es ambiguo. Ensayo con manifiestos y accesos sintéticos verifica alta, sustitución y retirada.
 - **18.** Una entrada antigua del registro ya no puede ocultar un cliente válido de EA o Ubisoft desde otra vista. El ensayo aislado cubre el ID exacto, la apertura del cliente como alternativa y el diagnóstico si el cliente falta.
 - **57.** La biblioteca real expone búsqueda y fichas con nombre, estado y acción a UI Automation. La acción MSAA cambia la selección y se verifica el reciclado hasta la ficha 80 en un escritorio alternativo. Sigue pendiente Narrador con teclado.
+
+## Entrega 1.4.9 · 11 de diciembre de 2026
+
+- **59.** Arcade detecta cambios de monitores mientras está abierto y recoloca la ventana dentro del área utilizable. Un temporizador WinForms real probó la retirada simulada de un segundo monitor con la ventana normal y minimizada, siempre fuera del escritorio del usuario. Falta retirar físicamente un monitor.
+- **95.** El resumen incluido en la demo compara tiempos de tareas emparejadas y muestra finalización, ayuda y errores. Pasaron casos sintéticos con informes completos, parciales y duplicados. Faltan las sesiones con voluntarios.

@@ -64,7 +64,7 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 56 | Atajos configurables de teclado. | Evidencia técnica | Fixture STA verifica reasignación y rechaza conflictos y combinaciones reservadas. |
 | 57 | Recorrido con lector de pantalla. | Verificación externa | Galaxy real en escritorio alternativo expone búsqueda, título, plataforma, estado y acción en el árbol UIA. La acción MSAA selecciona otra ficha y el árbol se actualiza al reutilizar controles. Falta el recorrido con teclado y Narrador. |
 | 58 | Contraste y preferencias de movimiento. | Parcial | WinForms renderiza la portada ausente con fondo uniforme, la insignia opaca sobre arte y el texto de selección distinguible en gris. Verificados contraste de la acción principal y movimiento reducido. Queda revisión visual y del foco en monitor. |
-| 59 | Recordar ventana y monitor. | Parcial | Se guardan tamaño y pantalla. Verificados límites de la ventana con DPI y tamaño mínimo y recolocación en pantalla principal cuando falta el monitor guardado. Queda retirar un monitor real. |
+| 59 | Recordar ventana y monitor. | Parcial | El temporizador real recoloca una ventana abierta al retirar el monitor de una topología simulada y espera al restaurar si estaba minimizada. Se conserva el ajuste al área útil y al tamaño mínimo. Queda retirar un monitor real. |
 | 60 | Primer inicio guiado. | Evidencia técnica | Fixture verifica asistente repetible, omisión y apertura del catálogo vacío. El botón de primera ficha solo se activa cuando corresponde. |
 | 61 | Inicio configurable. | Evidencia técnica | Configuración guarda y recupera vista inicial, incluidas Recientes y colecciones. |
 | 62 | Continuar jugando por edición. | Evidencia técnica | Probar-Demo-Arcade verifica que Recientes conserva la edición exacta tras una sesión. |
@@ -100,7 +100,7 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 92 | Probar el flujo completo en otro PC. | Verificación externa | El paquete incluye verificador sin compilación. Prueba local pasó desde la propia demo y emitió un informe sin rutas ni cuentas. Falta ejecutarlo en un segundo PC Windows y contrastar un juego autorizado. |
 | 93 | Preparar una biblioteca de demostración. | Evidencia técnica | Crear-Demo-Arcade genera tres fichas, proceso y portadas propias. Prueba verifica aislamiento de tiendas. |
 | 94 | Crear guiones de prueba por perfil de usuario. | Evidencia técnica | Cuatro guiones reproducibles para escritorio, sofá, Steam y emulación. |
-| 95 | Medir el valor en sesiones de prueba. | Verificación externa | La demo incluye un piloto con orden alterno para búsqueda, reparación y Recientes que registra tiempos, ayuda y errores. Falta la comparación con participantes. |
+| 95 | Medir el valor en sesiones de prueba. | Verificación externa | La demo incluye un piloto y un resumen que empareja tareas por participante y cuenta finalización, ayuda y errores. Se verificaron casos sintéticos con informes parciales. Falta medir con participantes. |
 | 96 | Recoger incidencias con datos mínimos. | Evidencia técnica | Incidencia local con versión, pasos, resultado y vista previa antes de copiar. |
 | 97 | Delimitar una edición compartible. | Evidencia técnica | Paquete de demo limpio con binarios, portadas originales y marcador neutro. Inventario revisado. |
 | 98 | Preparar material de presentación verificable. | Evidencia técnica | Guion de presentación, captura reproducible y caso verificado de reparación y continuidad. |

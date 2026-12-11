@@ -3,6 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using WindowDisplay = (System.Drawing.Rectangle Bounds, System.Drawing.Rectangle Work, bool Primary);
 
 internal partial class Program
 {
@@ -70,6 +71,43 @@ internal partial class Program
         LibraryUserState.Update(WindowPlacementPath, _ => SteamJson().Serialize(saved));
     }
 
+    private static WindowDisplay[] ReadWindowDisplays() => Screen.AllScreens
+        .Select(screen => (screen.Bounds, screen.WorkingArea, screen.Primary))
+        .Where(display => display.WorkingArea.Width > 0 && display.WorkingArea.Height > 0).ToArray();
+
+    private static WindowDisplay DisplayForWindow(Rectangle bounds, WindowDisplay[] displays)
+    {
+        return displays.OrderByDescending(display =>
+        {
+            Rectangle overlap = Rectangle.Intersect(bounds, display.Bounds);
+            return (long)overlap.Width * overlap.Height;
+        }).ThenByDescending(display => display.Primary).First();
+    }
+
+    private static Rectangle BoundsAfterDisplayChange(Rectangle bounds, WindowDisplay[] displays, Size minimum)
+    {
+        WindowDisplay target = DisplayForWindow(bounds, displays);
+        return VisibleWindowBounds(bounds, target.Work, minimum, center: !target.Bounds.IntersectsWith(bounds));
+    }
+
+    private static Timer WatchWindowDisplays(Form window, Action<WindowDisplay[]> onChanged, Func<WindowDisplay[]> readDisplays = null)
+    {
+        readDisplays ??= ReadWindowDisplays;
+        WindowDisplay[] previous = readDisplays();
+        var timer = new Timer { Interval = 1000 };
+        timer.Tick += (_, _) =>
+        {
+            // Windows owns maximized and minimized geometry. Recheck after the user restores the window.
+            if (window.WindowState != FormWindowState.Normal) return;
+            WindowDisplay[] current = readDisplays();
+            if (current.Length == 0 || current.SequenceEqual(previous)) return;
+            previous = current;
+            onChanged(current);
+        };
+        timer.Start();
+        return timer;
+    }
+
     private static void VerifyWindowPlacement()
     {
         var area = new Rectangle(0, 0, 1280, 720);
@@ -95,5 +133,12 @@ internal partial class Program
         if (!ApplyWindowPlacement(form, saved) || form.Left != work.Left + (work.Width - form.Width) / 2 ||
             form.Top != work.Top + (work.Height - form.Height) / 2 || !work.Contains(form.Bounds) || form.Visible)
             throw new InvalidOperationException("La ventana no se centró en el monitor principal al faltar el guardado.");
+
+        WindowDisplay primaryDisplay = (new Rectangle(0, 0, 1280, 760), area, true);
+        WindowDisplay secondary = (new Rectangle(-1920, 0, 1920, 1080), new Rectangle(-1920, 0, 1920, 1040), false);
+        Rectangle active = new Rectangle(-1800, 150, 1000, 800);
+        if (BoundsAfterDisplayChange(active, new[] { primaryDisplay, secondary }, minimum) != active ||
+            BoundsAfterDisplayChange(active, new[] { primaryDisplay }, minimum) != new Rectangle(140, 0, 1000, 720))
+            throw new InvalidOperationException("Al retirar un monitor, la ventana abierta no se recolocó dentro del área utilizable.");
     }
 }

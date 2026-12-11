@@ -26,6 +26,16 @@ Desde una copia recién extraída de la demo, ejecutar `.Piloto-Arcade.ps1 -Demo
 
 En Windows se repara el destino desde las propiedades del acceso directo y se consulta `Sesiones.txt` para resolver la última sesión. En Arcade se usa el diagnóstico de la ficha y Recientes. En ambas vistas, se verifica el destino sin lanzar el proceso. El informe local guarda el tiempo total de cada tarea, finalización declarada, ayuda y errores. Un valor vacío representa una respuesta sin registrar. El acompañante contrasta el resultado en pantalla y registra aparte incidencias cualitativas, con acuerdo de la persona. Este piloto usa una línea base normalizada de Windows. Si procede, se repite con la herramienta habitual de cada participante.
 
+### Comparar los informes
+
+Desde la carpeta de la demo, pasa los informes que hayan sido revisados por los participantes al resumen local.
+
+```powershell
+.Resumen-Piloto-Arcade.ps1 -Resultados .Piloto-01.json, .Piloto-02.json -Informe .Resumen.json
+```
+
+Por tarea, el resumen indica cuántas personas intentaron ambas variantes y cuántas completaron cada una. Los tiempos se comparan solo cuando la misma persona completó ambas variantes. Una diferencia mediana negativa indica que Arcade fue más rápido en la comparación emparejada. Ayuda y errores llevan sus propios recuentos de pares con datos. Los intentos incompletos conservan su resultado y el resumen muestra cuántos recorridos empezaron en cada herramienta. El resumen omite identificadores y rutas.
+
 ### Línea base sintética
 
 Tres ejecuciones de `Arcade\Probar-Demo-Arcade.ps1` sobre 1.4.0, en el mismo PC y con una carpeta nueva en cada ejecución. El primer filtro incluye dibujo de controles. La reparación incluye escritura de la ruta y recarga del catálogo. La selección de Recientes se mide después de registrar el cierre.

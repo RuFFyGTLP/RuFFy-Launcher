@@ -1184,6 +1184,20 @@ internal partial class Program
 			CueBanner(input.Handle, 5377, new IntPtr(1), "Buscar juego o plataforma…");
 		}
 		bool restoredPlacement = !test && RestoreWindowPlacement(f);
+		var displayMonitor = test ? null : WatchWindowDisplays(f, displays =>
+		{
+			Size minimum = new Size(Px(750, Dpi(f)), Px(470, Dpi(f)));
+			if (sofaMode)
+			{
+				desktopBounds = BoundsAfterDisplayChange(desktopBounds, displays, minimum);
+				desktopMinimumSize = new Size(Math.Min(minimum.Width, desktopBounds.Width), Math.Min(minimum.Height, desktopBounds.Height));
+				f.Bounds = DisplayForWindow(f.Bounds, displays).Bounds;
+				return;
+			}
+			Rectangle bounds = BoundsAfterDisplayChange(f.Bounds, displays, minimum);
+			f.MinimumSize = new Size(Math.Min(minimum.Width, bounds.Width), Math.Min(minimum.Height, bounds.Height));
+			f.Bounds = bounds;
+		});
 		f.Shown += delegate
 		{
 			Rectangle work = Screen.FromControl(f).WorkingArea;
@@ -1261,6 +1275,7 @@ internal partial class Program
 			gamepad?.Dispose();
 			portableMonitor?.Dispose();
 			libraryMonitor?.Dispose();
+			displayMonitor?.Dispose();
 			navigationMenu.Dispose();
 			groupingMenu.Dispose();
 			quickActions.Dispose();

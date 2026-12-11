@@ -9,6 +9,7 @@ Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object Extension -in '.cs
 @'
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -31,7 +32,9 @@ internal static class WindowFixture
 
             Program.VerifyRealSessionWindows();
             Program.VerifyObservedSession(Path.GetDirectoryName(args[0]));
-            File.WriteAllText(args[0], "Verificados dos HWND superiores, identidad de sesión, minimización y cierre con ventanas ocultas por DWM y sin activarlas. Una sesión observada pasó de activa a cerrada, con la misma edición y duración persistida.");
+            Program.VerifyLiveDisplayChange();
+            File.WriteAllText(args[0], "Verificados dos HWND superiores, identidad de sesión, minimización y cierre con ventanas ocultas por DWM y sin activarlas. " +
+                "Una sesión observada pasó de activa a cerrada, con la misma edición y duración persistida. Un formulario oculto se recolocó tras retirar un monitor simulado.");
             return 0;
         }
         catch (Exception error)
@@ -174,6 +177,54 @@ internal partial class Program
         }
         if (GetSessionWindow(process) != IntPtr.Zero)
             throw new InvalidOperationException("La sesión devolvió una ventana principal tras cerrar ambos HWND.");
+    }
+
+    internal static void VerifyLiveDisplayChange()
+    {
+        var primary = (Bounds: new Rectangle(0, 0, 1280, 760), Work: new Rectangle(0, 0, 1280, 720), Primary: true);
+        var secondary = (Bounds: new Rectangle(-1920, 0, 1920, 1080), Work: new Rectangle(-1920, 0, 1920, 1040), Primary: false);
+        var source = new Rectangle(-1800, 150, 1000, 800);
+        var expected = new Rectangle(140, 0, 1000, 720);
+        using var form = new Form { StartPosition = FormStartPosition.Manual, Bounds = source };
+        var topology = new[] { primary, secondary };
+        int changes = 0;
+        using var monitor = WatchWindowDisplays(form, displays =>
+        {
+            form.Bounds = BoundsAfterDisplayChange(form.Bounds, displays, form.MinimumSize);
+            changes++;
+        }, () => topology);
+        int ticks = 0;
+        monitor.Tick += (_, _) => ticks++;
+
+        void WaitUntil(Func<bool> done)
+        {
+            var elapsed = Stopwatch.StartNew();
+            while (!done() && elapsed.Elapsed.TotalSeconds < 5)
+            {
+                Application.DoEvents();
+                Thread.Sleep(20);
+            }
+            if (!done()) throw new InvalidOperationException("No se observó el cambio esperado de topología.");
+        }
+
+        topology = new[] { primary };
+        WaitUntil(() => changes == 1);
+        if (form.Bounds != expected || form.Visible)
+            throw new InvalidOperationException("La ventana no volvió al área de trabajo del monitor restante.");
+
+        topology = new[] { primary, secondary };
+        WaitUntil(() => changes == 2);
+        form.Bounds = source;
+        form.WindowState = FormWindowState.Minimized;
+        int previous = ticks;
+        topology = new[] { primary };
+        WaitUntil(() => ticks > previous);
+        if (form.WindowState != FormWindowState.Minimized || changes != 2)
+            throw new InvalidOperationException("El cambio de topología restauró antes de tiempo una ventana minimizada.");
+        form.WindowState = FormWindowState.Normal;
+        WaitUntil(() => changes == 3);
+        if (form.Bounds != expected || form.Visible)
+            throw new InvalidOperationException("La ventana restaurada no volvió al área de trabajo del monitor restante.");
     }
 }
 '@ | Set-Content -LiteralPath (Join-Path $root 'WindowFixture.cs') -Encoding UTF8

@@ -85,6 +85,7 @@ foreach ($entry in $entries) {
 }
 [IO.File]::Copy((Join-Path $PSScriptRoot 'Probar-Demo-Arcade.ps1'), (Join-Path $root 'Probar-Demo-Arcade.ps1'))
 [IO.File]::Copy((Join-Path $PSScriptRoot 'Piloto-Arcade.ps1'), (Join-Path $root 'Piloto-Arcade.ps1'))
+[IO.File]::Copy((Join-Path $PSScriptRoot 'Resumen-Piloto-Arcade.ps1'), (Join-Path $root 'Resumen-Piloto-Arcade.ps1'))
 @'
 RuFFy Arcade · Demostración local
 
@@ -95,6 +96,7 @@ Para comprobar búsqueda, reparación y continuidad en otra instalación de Wind
 .\Probar-Demo-Arcade.ps1 -DemoPath . -Informe .\Informe-demo.json
 
 Para el piloto acompañado, ejecuta .\Piloto-Arcade.ps1 -DemoPath .
+Para resumir varios pilotos, pasa sus informes JSON a .\Resumen-Piloto-Arcade.ps1 -Resultados.
 
 La prueba prepara una copia temporal antes de cambiar rutas y arranca solo el ejecutable sintético incluido.
 '@ | Set-Content -LiteralPath (Join-Path $root 'LEEME.txt') -Encoding UTF8
