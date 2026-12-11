@@ -23,7 +23,7 @@ internal static class VisualFixture
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length == 1 && args[0] == "--escenario-acciones")
+        if (args.Contains("--escenario-acciones"))
         {
             System.Threading.Thread.Sleep(4300);
             return 0;
@@ -384,6 +384,88 @@ internal partial class Program
                 !records.Any(line => line.Contains("\tacciones-alternativa\t")) &&
                 Input(form).Text == "acciones" && !form.Visible,
                 "La acción rápida abre la edición preferida, registra el cierre y conserva la consulta.");
+        }
+        string missingRequirement = Path.Combine(Home, "Escenario-ausente.dat");
+        string locatedRequirement = Path.Combine(Home, "Games", "Escenario localizado.dat");
+        File.WriteAllText(locatedRequirement, "Recurso sintético.");
+        File.WriteAllText(GroupAliasesPath, SteamJson().Serialize(new Dictionary<string, string>
+        {
+            ["reintento-alternativa"] = "reintento-preferida"
+        }));
+        File.WriteAllText(EditionsPath, SteamJson().Serialize(new Dictionary<string, string>
+        {
+            ["reintento-preferida"] = "reintento-preferida"
+        }));
+        groupAliases = null;
+        preferredEditions = null;
+        var retryGames = new List<Entry>
+        {
+            new Entry
+            {
+                id = "reintento-alternativa", title = "Reintento alternativo", system = "PC",
+                engine = "Escenario sintético", exe = "", required = new[] { missingRequirement },
+                args = new[] { "--escenario-acciones", missingRequirement }
+            },
+            new Entry
+            {
+                id = "reintento-preferida", title = "Reintento preferido", system = "PC",
+                engine = "Escenario sintético", exe = syntheticPath, args = new[] { "--escenario-acciones" }
+            }
+        };
+        ComboBox EditionPicker(Form form) => ControlsUnder(form).OfType<ComboBox>()
+            .Single(combo => combo.Items.Count == 2 && combo.Items.Cast<object>().Any(value =>
+                value.ToString().Contains("Escenario sintético")));
+        bool Diagnose(Form owner, Entry captured, IEnumerable<Entry> options)
+        {
+            Require(captured.id == "reintento-alternativa" && !owner.Visible,
+                "Diagnóstico recibe la edición alternativa seleccionada.");
+            int calls = 0;
+            bool cancelRequirement = true;
+            bool Pick(IWin32Window _, string title, string filter, out string filename)
+            {
+                calls++;
+                filename = calls % 2 == 1 ? syntheticPath : locatedRequirement;
+                return calls % 2 == 1 || !cancelRequirement;
+            }
+            using Form dialog = CreateLaunchDiagnosis(captured, options, Pick);
+            Button repair = ControlsUnder(dialog).OfType<Button>().Single(button => button.Name == "DiagnosticRepair");
+            Button retry = ControlsUnder(dialog).OfType<Button>().Single(button => button.Name == "DiagnosticRetry");
+            TextBox details = ControlsUnder(dialog).OfType<TextBox>().Single();
+            string routesBefore = LibraryUserState.Read(RoutesPath);
+            Click(repair);
+            Require(calls == 2 && !Reason(captured).Equals("") && LibraryUserState.Read(RoutesPath) == routesBefore,
+                "Cancelar el segundo selector no modifica la ruta ni habilita el juego.");
+            cancelRequirement = false;
+            Click(repair);
+            Require(calls == 4 && details.Text.Contains("Ruta validada.") &&
+                captured.args.Contains(locatedRequirement) && retry.Text == "Jugar" && !dialog.Visible,
+                "Reparar desde Diagnóstico actualiza ejecutable, requisito y argumento sin mostrar una ventana.");
+            EditionPicker(owner).SelectedIndex = 1;
+            Click(retry);
+            return dialog.DialogResult == DialogResult.OK;
+        }
+        using (Form form = Galaxy(retryGames, openingEntry: "reintento-alternativa", showDiagnosis: Diagnose))
+        {
+            Click(ControlsUnder(form).OfType<Button>().Single(button => button.Text == "Diagnóstico"));
+            string history = Path.Combine(Home, "Historial-arranques.tsv");
+            string[] records = Array.Empty<string>();
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            while (elapsed.Elapsed.TotalSeconds < 12)
+            {
+                Application.DoEvents();
+                if (File.Exists(history))
+                {
+                    try { records = File.ReadAllLines(history); }
+                    catch (IOException) { }
+                }
+                if (records.Any(line => line.Contains("\tDuration\t") && line.Contains("\treintento-alternativa\t"))) break;
+                System.Threading.Thread.Sleep(75);
+            }
+            Require(records.Count(line => line.Contains("\tRequested\t") && line.Contains("\treintento-alternativa\t")) == 1 &&
+                records.Any(line => line.Contains("\tClosed\t") && line.Contains("\treintento-alternativa\t")) &&
+                !records.Any(line => line.Contains("\treintento-preferida\t")) &&
+                EditionPicker(form).SelectedIndex == 0 && !form.Visible,
+                "Un clic de reintento abre la edición reparada y mantiene su selección aunque otra sea la preferida.");
         }
         File.WriteAllLines(Path.Combine(Home, "Interfaz-aislada.txt"), reports);
     }

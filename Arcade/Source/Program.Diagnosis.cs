@@ -53,7 +53,13 @@ internal partial class Program
 
     private static bool ShowLaunchDiagnosis(Form parent, Entry entry, IEnumerable<Entry> games = null)
     {
-        using (var dialog = new Form
+        using Form dialog = CreateLaunchDiagnosis(entry, games);
+        return dialog.ShowDialog(parent) == DialogResult.OK;
+    }
+
+    private static Form CreateLaunchDiagnosis(Entry entry, IEnumerable<Entry> games = null, RepairFilePicker picker = null)
+    {
+        var dialog = new Form
         {
             Text = "Diagnóstico de arranque",
             StartPosition = FormStartPosition.CenterParent,
@@ -62,7 +68,8 @@ internal partial class Program
             BackColor = GSide,
             ForeColor = GInk,
             Font = Typeface(10f, FontStyle.Regular)
-        })
+        };
+        try
         {
             var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(6) };
             var details = new TextBox
@@ -83,12 +90,14 @@ internal partial class Program
             }
 
             Button retry = Add("Continuar desde la ficha", (_, _) => { dialog.DialogResult = DialogResult.OK; });
+            retry.Name = "DiagnosticRetry";
             Button repair = null;
             repair = Add("Localizar archivos…", (_, _) =>
             {
-                try { ShowRouteRepair(dialog, entry); RefreshDetails(); }
+                try { ShowRouteRepair(dialog, entry, picker); RefreshDetails(); }
                 catch (Exception error) { details.Text = error.Message; }
             });
+            repair.Name = "DiagnosticRepair";
             Add("Copiar resumen", (_, _) =>
             {
                 string code = Reason(entry).Length == 0 ? "RUTA_VALIDADA" :
@@ -141,7 +150,12 @@ internal partial class Program
             }
 
             RefreshDetails();
-            return dialog.ShowDialog(parent) == DialogResult.OK;
+            return dialog;
+        }
+        catch
+        {
+            dialog.Dispose();
+            throw;
         }
     }
 }

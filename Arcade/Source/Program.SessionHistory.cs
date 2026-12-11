@@ -219,6 +219,50 @@ internal partial class Program
     [DllImport("user32.dll")]
     private static extern bool IsIconic(IntPtr window);
 
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowFlash
+    {
+        internal uint Size;
+        internal IntPtr Window;
+        internal uint Flags;
+        internal uint Count;
+        internal uint Interval;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool FlashWindowEx(ref WindowFlash window);
+
+    private static bool WindowBelongsToProcess(IntPtr window, int pid) =>
+        window != IntPtr.Zero && pid > 0 && GetWindowThreadProcessId(window, out uint owner) != 0 && owner == (uint)pid;
+
+    private static void RequestWindowAttention(IntPtr window)
+    {
+        var flash = new WindowFlash
+        {
+            Size = (uint)Marshal.SizeOf<WindowFlash>(), Window = window, Flags = 2, Count = 3
+        };
+        FlashWindowEx(ref flash);
+    }
+
+    private static void ReturnToArcade(Form window)
+    {
+        if (window.IsDisposed || !window.Visible || !window.IsHandleCreated || window.Modal || !window.Enabled) return;
+        if (GetForegroundWindow() == window.Handle) return;
+        if (SetForegroundWindow(window.Handle))
+        {
+            if (window.WindowState == FormWindowState.Minimized)
+                window.WindowState = FormWindowState.Normal;
+        }
+        else
+            RequestWindowAttention(window.Handle);
+    }
+
     private static IReadOnlyList<RecentSessionInfo> RecentSessionEditions(IEnumerable<Entry> games, int limit = 50)
     {
         var sessions = SessionHistoryReader.Read(Path.Combine(Home, "Historial-arranques.tsv"), null);
@@ -230,8 +274,9 @@ internal partial class Program
         string path = Path.Combine(Home, "Historial-arranques.tsv");
         string durationPath = Path.Combine(Home, "Duraciones-sesiones.json");
         var durationStore = new SessionDurationStore(durationPath);
-        var sources = games.GroupBy(game => game.id, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => Source(group.First()), StringComparer.OrdinalIgnoreCase);
+        var editions = games.GroupBy(game => game.id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+        var sources = editions.ToDictionary(pair => pair.Key, pair => Source(pair.Value), StringComparer.OrdinalIgnoreCase);
 
         using (var dialog = new Form
         {
@@ -261,7 +306,7 @@ internal partial class Program
             var status = GLabel("", 9f, GFog);
             status.AutoSize = true;
             foreach (var column in new[] { ("Fecha", 147), ("Juego", 185), ("Plataforma", 128), ("Resultado", 130),
-                ("Duración", 100), ("Origen", 150) })
+                ("Duración", 100), ("Origen", 150), ("Edición", 160) })
                 list.Columns.Add(column.Item1, column.Item2);
 
             Label FilterLabel(string text)
@@ -275,7 +320,7 @@ internal partial class Program
             {
                 FilterLabel("Juego"), title, source, outcome, FilterLabel("Desde"), from, FilterLabel("Hasta"), to
             });
-            outcome.Items.AddRange(new object[] { "Todos los resultados", "Sesiones detectadas", "Arranques fallidos", "Sin proceso confirmado" });
+            outcome.Items.AddRange(new object[] { "Todos los resultados", "Sesiones detectadas", "Arranques fallidos", "Sin proceso confirmado", "Solo activas" });
             outcome.SelectedIndex = 0;
             source.Items.Add("Todas las plataformas");
             source.SelectedIndex = 0;
@@ -315,16 +360,21 @@ internal partial class Program
                 copy.Enabled = row != null;
                 durationTemplate.Enabled = durationEdit.Enabled = row?.Id.HasValue == true;
                 using (Process running = row?.TryGetRunningProcess())
-                {
                     focus.Enabled = GetSessionWindow(running) != IntPtr.Zero;
-                    if (row?.Outcome == LaunchOutcome.Confirmed && row.ProcessStarted.HasValue)
+                foreach (ListViewItem item in list.Items)
+                {
+                    if (!(item.Tag is SessionHistoryRow candidate) || candidate.Outcome != LaunchOutcome.Confirmed ||
+                        !candidate.ProcessStarted.HasValue)
+                        continue;
+                    using (Process running = candidate.TryGetRunningProcess())
                     {
-                        ListViewItem item = list.SelectedItems[0];
                         item.SubItems[3].Text = running == null ? "Sin cierre registrado" : "Activa";
-                        SessionDurationValue effective = Effective(row);
-                        item.SubItems[4].Text = effective?.Display ?? (running == null ? "—" :
-                            (DateTimeOffset.UtcNow - row.ProcessStarted.Value).ToString("g", CultureInfo.CurrentCulture));
-                        item.SubItems[5].Text = effective?.Label ?? (running == null ? "—" : "En curso");
+                        SessionDurationValue duration = Effective(candidate);
+                        TimeSpan elapsed = DateTimeOffset.UtcNow - candidate.ProcessStarted.Value;
+                        item.SubItems[4].Text = running != null
+                            ? (elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed).ToString("g", CultureInfo.CurrentCulture)
+                            : duration?.Display ?? "—";
+                        item.SubItems[5].Text = running == null ? duration?.Label ?? "—" : "En curso";
                     }
                 }
             }
@@ -348,10 +398,17 @@ internal partial class Program
                             outcome.SelectedIndex == 2 && !row.Failed ||
                             outcome.SelectedIndex == 3 && (row.Failed || row.Observed))
                             continue;
+                        if (outcome.SelectedIndex == 4)
+                        {
+                            using Process running = row.TryGetRunningProcess();
+                            if (running == null) continue;
+                        }
 
                         SessionDurationValue effective = Effective(row);
+                        editions.TryGetValue(row.EditionId ?? "", out Entry edition);
                         var item = new ListViewItem(new[] { row.Started.LocalDateTime.ToString("g"), row.Title, row.Source,
-                            row.State, effective?.Display ?? "—", effective?.Label ?? "—" })
+                            row.State, effective?.Display ?? "—", effective?.Label ?? "—",
+                            DiagnosticCredentialText.Redact(edition?.engine ?? row.EditionId ?? "") })
                         {
                             Tag = row
                         };
@@ -382,7 +439,8 @@ internal partial class Program
                     if (!force && observedSize == length && observedWrite == written &&
                         durationSize == currentSize && durationWrite == currentWrite)
                     {
-                        UpdateActions();
+                        if (outcome.SelectedIndex == 4) Render();
+                        else UpdateActions();
                         return;
                     }
 
@@ -500,8 +558,18 @@ internal partial class Program
                     const int restore = 9;
                     if (IsIconic(window))
                         ShowWindowAsync(window, restore);
-                    if (!SetForegroundWindow(window))
-                        status.Text = "Windows no permitió dar foco a la ventana.";
+                    if (GetSessionWindow(running) != window)
+                    {
+                        status.Text = "La ventana del proceso cambió. Vuelve a seleccionar la sesión.";
+                        return;
+                    }
+                    if (SetForegroundWindow(window))
+                        status.Text = "Ventana del juego activada.";
+                    else
+                    {
+                        RequestWindowAttention(window);
+                        status.Text = "Selecciona la ventana del juego desde la barra de tareas.";
+                    }
                 }
             };
             Load(true);
@@ -550,8 +618,37 @@ internal partial class Program
 
     private static IntPtr GetSessionWindow(Process running)
     {
-        try { return running?.MainWindowHandle ?? IntPtr.Zero; }
+        try
+        {
+            if (running == null) return IntPtr.Zero;
+            running.Refresh();
+            if (running.HasExited) return IntPtr.Zero;
+            IntPtr window = running.MainWindowHandle;
+            return WindowBelongsToProcess(window, running.Id) ? window : IntPtr.Zero;
+        }
         catch (InvalidOperationException) { return IntPtr.Zero; }
         catch (System.ComponentModel.Win32Exception) { return IntPtr.Zero; }
+    }
+
+    private static void VerifySessionWindowIdentity()
+    {
+        using var control = new Panel();
+        using Process process = Process.GetCurrentProcess();
+        if (!WindowBelongsToProcess(control.Handle, process.Id) ||
+            WindowBelongsToProcess(control.Handle, -1) || WindowBelongsToProcess(IntPtr.Zero, process.Id))
+            throw new InvalidOperationException("La comprobación de propiedad de una ventana no fue correcta.");
+
+        var row = new SessionHistoryRow
+        {
+            Outcome = LaunchOutcome.Confirmed, ProcessId = process.Id,
+            ProcessStarted = process.StartTime.ToUniversalTime()
+        };
+        using (Process running = row.TryGetRunningProcess())
+            if (running?.Id != process.Id)
+                throw new InvalidOperationException("La sesión activa no encontró el proceso con la hora de inicio verificada.");
+        row.ProcessStarted = row.ProcessStarted.Value.AddSeconds(-1);
+        using (Process other = row.TryGetRunningProcess())
+            if (other != null)
+                throw new InvalidOperationException("La sesión aceptó un PID con una hora de inicio diferente.");
     }
 }

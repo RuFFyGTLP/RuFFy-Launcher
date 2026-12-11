@@ -82,7 +82,7 @@ internal partial class Program
                     AutoSize = true, Dock = DockStyle.Top,
                     Text = ProfileArgument(game) == "--user"
                         ? "El directorio propio de Dolphin incluye su configuración de controles y vídeo."
-                        : ProfileArgument(game) == "--mlc" ? "La carpeta mlc01 de Cemu separa los datos de la consola. Los controles y el vídeo se configuran en Cemu."
+                        : ProfileArgument(game) == CemuProfileArgument ? "La carpeta mlc01 de Cemu separa los datos de la consola. Los controles y el vídeo se configuran en Cemu."
                         : "La confirmación es local. La configuración de controles y vídeo depende del motor."
                 };
                 layout.Controls.Add(feedback, 0, 7);

@@ -17,7 +17,8 @@ using System.Windows.Forms;
 
 internal partial class Program
 {
-	private static Form Galaxy(List<Entry> games, string openingEntry = null, string openingCollection = null)
+	private static Form Galaxy(List<Entry> games, string openingEntry = null, string openingCollection = null,
+		Func<Form, Entry, IEnumerable<Entry>, bool> showDiagnosis = null)
 	{
 		bool demoCapture = Environment.GetCommandLineArgs().Contains("--captura-demo");
 		bool test = demoCapture || ArcadePerformanceEnabled || Environment.GetCommandLineArgs().Any(
@@ -448,19 +449,27 @@ internal partial class Program
 			}
 		};
 		Action render = null;
-		diagnosis.Click += (_, __) =>
+		diagnosis.Click += async (_, __) =>
 		{
 			Entry entry = effective();
 			if (test || entry == null) return;
-			bool retry = ShowLaunchDiagnosis(f, entry, games);
+			bool retry = (showDiagnosis ?? ShowLaunchDiagnosis)(f, entry, games);
 			playProgress = ReadPlayProgressIndex(games);
 			int scroll = shelf.ScrollOffset;
 			RefreshManualCovers();
 			local[entry.id] = Reason(entry);
 			states[entry.id] = EffectiveState(entry);
 			render();
+			int repairedEdition = Array.FindIndex(choices, choice => String.Equals(choice.id, entry.id, StringComparison.OrdinalIgnoreCase));
+			if (repairedEdition >= 0 && launchChoice.SelectedIndex != repairedEdition)
+			{
+				choosingEdition = true;
+				try { launchChoice.SelectedIndex = repairedEdition; }
+				finally { choosingEdition = false; }
+				updateDetails();
+			}
 			shelf.RestoreScrollOffset(scroll);
-			if (retry) play.PerformClick();
+			if (retry) await PlaySelected(entry);
 		};
 		Func<Entry, bool> view = x => !IsAuxiliaryContent(x)
 			&& (mode != 1 || local[x.id] == "" || x.id == "fortnite" || x.id == "absolum")
@@ -542,6 +551,11 @@ internal partial class Program
 		};
 		string[] names = { "Todos los juegos", "Instalados", "Favoritos", "Emulación", "PC y ports", "Por revisar", "No instalados", "Demos", "Recientes" };
 		string[] sourceNames = new string[9] { "Steam", "GOG", "Xbox / Microsoft", "Epic Games", "EA app", "Ubisoft Connect", "PlayStation", "Emuladores", "Local y ports" };
+		void ChooseRail(Button chosen)
+		{
+			foreach (RailItem station in buttons.OfType<RailItem>())
+				station.Chosen = station == chosen;
+		}
 		for (int num2 = 0; num2 < names.Length; num2++)
 		{
 			if (num2 == 3)
@@ -554,7 +568,6 @@ internal partial class Program
 			}
 			int n = num2;
 			RailItem b = new RailItem(names[num2], (new[] { "▦", "↓", "☆", "◇", "▤", "!", "○", "▷", "↺" })[num2], -1, GAccent);
-			b.BackColor = ((num2 == 0) ? GPanel : GSide);
 			Action navigate = delegate
 			{
 				SavePersonalView();
@@ -562,11 +575,7 @@ internal partial class Program
 				personalCollection = null;
 				sourceFilter = null;
 				title.Text = names[n];
-				foreach (Button item4 in buttons)
-				{
-					item4.BackColor = ((item4 == b) ? GPanel : GSide);
-					item4.ForeColor = ((item4 == b) ? GAccent : GInk);
-				}
+				ChooseRail(b);
 				RestorePersonalView();
 				render();
 			};
@@ -584,6 +593,7 @@ internal partial class Program
 			mode = 0;
 			sourceFilter = null;
 			title.Text = personalCollection?.Name ?? names[0];
+			ChooseRail(personalCollection == null ? buttons[0] : personal);
 			RestorePersonalView();
 			render();
 		};
@@ -603,6 +613,7 @@ internal partial class Program
 			mode = 0;
 			sourceFilter = null;
 			title.Text = personalCollection.Name;
+			ChooseRail(upcoming);
 			RestorePersonalView();
 			render();
 		};
@@ -643,11 +654,7 @@ internal partial class Program
 				personalCollection = null;
 				sourceFilter = platform;
 				title.Text = platform;
-				foreach (Button item5 in buttons)
-				{
-					item5.BackColor = ((item5 == b2) ? GPanel : GSide);
-					item5.ForeColor = ((item5 == b2) ? GAccent : GInk);
-				}
+				ChooseRail(b2);
 				filter.SelectedIndex = 0;
 				RestorePersonalView();
 				render();
@@ -683,8 +690,7 @@ internal partial class Program
 			catch (Exception error) { userStateError = error.Message; }
 		}
 		if (String.IsNullOrWhiteSpace(openingEntry)) RestorePersonalView();
-		buttons[mode].BackColor = GPanel;
-		buttons[mode].ForeColor = GAccent;
+		ChooseRail(personalCollection == null ? buttons[mode] : personal);
 		Action changeFavorite = delegate
 		{
 			if (selected != null)
@@ -714,9 +720,9 @@ internal partial class Program
 		{
 			changeFavorite();
 		};
-		async Task PlaySelected()
+		async Task PlaySelected(Entry requested = null)
 		{
-			Entry entry = effective();
+			Entry entry = requested ?? effective();
 			if (test || entry == null || !launchesInProgress.Add(entry.id)) return;
 			updateDetails();
 			string reported = null;
@@ -730,9 +736,19 @@ internal partial class Program
 				{
 					if (!returnFocus || f.IsDisposed || f.Modal || !f.Enabled) return;
 					Entry played = shelf.Entries.FirstOrDefault(x => GameGroupId(x) == GameGroupId(entry));
-					if (played != null) select(played);
-					if (f.WindowState == FormWindowState.Minimized) f.WindowState = FormWindowState.Normal;
-					f.Activate();
+					if (played != null)
+					{
+						select(played);
+						int playedEdition = Array.FindIndex(choices, option => option.id == entry.id);
+						if (playedEdition >= 0)
+						{
+							choosingEdition = true;
+							try { launchChoice.SelectedIndex = playedEdition; }
+							finally { choosingEdition = false; }
+							updateDetails();
+						}
+					}
+					ReturnToArcade(f);
 				});
 			}
 			catch (Exception ex)
@@ -914,11 +930,7 @@ internal partial class Program
 					personalCollection = null;
 					sourceFilter = null;
 					title.Text = names[0];
-					foreach (Button item6 in buttons)
-					{
-						item6.BackColor = ((item6 == buttons[0]) ? GPanel : GSide);
-						item6.ForeColor = ((item6 == buttons[0]) ? GAccent : GInk);
-					}
+					ChooseRail(buttons[0]);
 					render();
 					dialog.Close();
 				};
@@ -1105,8 +1117,7 @@ internal partial class Program
 					control.Visible = !narrow;
 				navigationShortcut.Visible = narrow;
 				navigationShortcut.SetBounds(px(3), px(5), px(41), px(34));
-				narrowSofaExit.Visible = narrow && sofaMode;
-				narrowSofaExit.SetBounds(px(3), px(43), px(41), px(34));
+				ConfigureNarrowSofaExit(narrowSofaExit, narrow, sofaMode, dpi);
 				tableLayoutPanel8.ColumnStyles[1].Width = px(narrow ? 74 : 109);
 				tableLayoutPanel8.ColumnStyles[2].Width = px(narrow ? 102 : 145);
 				tableLayoutPanel8.RowStyles[0].Height = px(narrow ? 23 : sofaMode ? 36 : 28);
@@ -1176,7 +1187,20 @@ internal partial class Program
 				|| compactByWindow != (f.ClientSize.Height < Px(395, dpi)))) fitWindow();
 		};
 		gamepad = test ? null : new GamepadNavigation(f,
-			(dx, dy) => shelf.MoveSelection(dx, dy), () => play.PerformClick(), changeFavorite,
+			(dx, dy) =>
+			{
+				if (grouping == 0) shelf.MoveSelection(dx, dy);
+				else grouped.MoveSelection(dx, dy);
+			},
+			() =>
+			{
+				if (grouping == 0) play.PerformClick();
+				else grouped.ActivateGamepadSelection();
+			},
+			() =>
+			{
+				if (grouping == 0 || grouped.HasSelectedGame) changeFavorite();
+			},
 			() => navigationActions[buttons[(Array.IndexOf(names, title.Text) + 1) % names.Length]](),
 			() => navigationActions[buttons[(Math.Max(0, Array.IndexOf(names, title.Text)) + names.Length - 1) % names.Length]](),
 			ReadGamepadSettings());
@@ -1270,6 +1294,7 @@ internal partial class Program
 			ArcadeSearch.Verify();
 			VerifyCoverCrop();
 			VerifyWindowPlacement();
+			VerifySessionWindowIdentity();
 			VerifyArcadeAccessibility();
 			VerifyLibraryChanges();
 			VerifyMotorReplacement(Path.GetTempPath());

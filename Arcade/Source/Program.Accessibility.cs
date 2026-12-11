@@ -121,6 +121,13 @@ internal partial class Program
     private static string ArcadeAccessibilityPath => Path.Combine(Home, "Accesibilidad.json");
     private static bool ArcadeHighContrast { get; set; }
     private static bool ReduceArcadeMotion { get; set; }
+    private static Color[] normalArcadePalette;
+
+    private static void ConfigureNarrowSofaExit(Button exit, bool narrow, bool sofa, int dpi)
+    {
+        exit.Visible = narrow && sofa;
+        exit.SetBounds(Px(3, dpi), Px(43, dpi), Px(41, dpi), Px(34, dpi));
+    }
 
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", ExactSpelling = true)]
     private static extern bool ReadAnimationPreference(uint action, uint parameter, [MarshalAs(UnmanagedType.Bool)] out bool enabled, uint flags);
@@ -155,7 +162,20 @@ internal partial class Program
         bool animationAllowed = ReadAnimationPreference(getClientAreaAnimation, 0, out bool enabled, 0)
             ? enabled : SystemInformation.IsToolTipAnimationEnabled;
         ReduceArcadeMotion = preferences.ReduceMotion || !animationAllowed;
-        if (!ArcadeHighContrast) return;
+        normalArcadePalette ??= new[] { GBack, GSide, GPanel, GEdge, GInk, GFog, GAccent, GGreen, GGold };
+        if (!ArcadeHighContrast)
+        {
+            GBack = normalArcadePalette[0];
+            GSide = normalArcadePalette[1];
+            GPanel = normalArcadePalette[2];
+            GEdge = normalArcadePalette[3];
+            GInk = normalArcadePalette[4];
+            GFog = normalArcadePalette[5];
+            GAccent = normalArcadePalette[6];
+            GGreen = normalArcadePalette[7];
+            GGold = normalArcadePalette[8];
+            return;
+        }
 
         if (SystemInformation.HighContrast)
         {

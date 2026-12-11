@@ -1,0 +1,161 @@
+﻿[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+$root = Join-Path ([IO.Path]::GetTempPath()) ('RuFFy-Motores-Planes-' + [Guid]::NewGuid().ToString('N'))
+$source = Join-Path $root 'Source'
+$fixture = Join-Path $root 'Biblioteca'
+$null = New-Item -ItemType Directory -Path $source,$fixture
+Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object Extension -in '.cs','.csproj','.ico','.manifest','.resx' |
+ ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $source }
+
+@"
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+
+internal static class ProfileFixture
+{
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        if (args.Length != 1)
+            return RunSyntheticEngine(args);
+        try
+        {
+            Program.VerifyIsolatedEngineProfiles(args[0]);
+            return 0;
+        }
+        catch (Exception error)
+        {
+            File.WriteAllText(Path.Combine(args[0], "Error-motores.txt"), error.ToString());
+            return 1;
+        }
+    }
+
+    private static int RunSyntheticEngine(string[] args)
+    {
+        string engine = Path.GetFileName(Assembly.GetExecutingAssembly().Location);
+        string option = engine == "Dolphin.exe" ? "--user" : engine == "Cemu.exe" ? "-mlc" : "";
+        if (option.Length == 0 || args.Length != 5 || args[0] != "--escenario" || args[3] != option ||
+            !Directory.Exists(args[4]))
+            return 4;
+
+        string folder = args[4];
+        string observed = engine == "Dolphin.exe"
+            ? File.ReadAllText(Path.Combine(folder, "Config", "GCPadNew.ini")) + "|" +
+                File.ReadAllText(Path.Combine(folder, "Config", "GFX.ini"))
+            : File.ReadAllText(Path.Combine(folder, "mlc-inicial.txt"));
+        File.WriteAllText(Path.Combine(folder, "sesion.txt"), args[1] + "|" + args[2] + "|" + observed);
+        return 0;
+    }
+}
+
+internal partial class Program
+{
+    internal static void VerifyIsolatedEngineProfiles(string fixture)
+    {
+        Home = fixture;
+        File.WriteAllText(Path.Combine(Home, "Arcade-portatil.json"),
+            SteamJson().Serialize(new { Version = 1, PreviousRoot = Home }));
+        string games = Path.Combine(Home, "Games");
+        Directory.CreateDirectory(games);
+        Directory.CreateDirectory(SaveProfilesRoot);
+        var verified = new List<string>();
+        string gamePath = Path.Combine(games, "Archivo de prueba.iso");
+        File.WriteAllText(gamePath, "contenido sintético");
+        foreach (string engine in new[] { "Dolphin", "Cemu" })
+        {
+            string executable = Path.Combine(games, engine + ".exe");
+            File.Copy(Assembly.GetExecutingAssembly().Location, executable);
+            string lastFolder = null;
+            foreach (string slot in new[] { "azul", "verde" })
+            {
+                string identity = engine + "-" + slot;
+                string folder = Path.Combine(Home, "Perfiles de prueba", identity);
+                var game = new Entry
+                {
+                    id = identity, title = identity, exe = executable, system = engine,
+                    args = new[] { "--escenario", identity, gamePath }, required = new[] { gamePath }
+                };
+                if (!Emulator(game) || Emulator(new Entry { id = "prueba-titulo", title = engine }) || Emulator(null))
+                    throw new InvalidOperationException("La ficha no debe deducir el motor del título ni necesitar un ID reservado.");
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(GameSavePreference(game), "");
+                string expectedSettings;
+                if (engine == "Dolphin")
+                {
+                    string config = Path.Combine(folder, "Config");
+                    Directory.CreateDirectory(config);
+                    string controls = "[GCPad1]\nDevice = " + slot;
+                    string video = "[Settings]\nInternalResolution = " + (slot == "azul" ? 1 : 2);
+                    File.WriteAllText(Path.Combine(config, "GCPadNew.ini"), controls);
+                    File.WriteAllText(Path.Combine(config, "GFX.ini"), video);
+                    expectedSettings = controls + "|" + video;
+                }
+                else
+                {
+                    expectedSettings = "mlc-" + slot;
+                    File.WriteAllText(Path.Combine(folder, "mlc-inicial.txt"), expectedSettings);
+                }
+
+                SaveProfileStore store = GameSaveStore(game);
+                if (lastFolder != null)
+                {
+                    bool rejected = false;
+                    try { store.SetFolder(executable, lastFolder); }
+                    catch (InvalidOperationException) { rejected = true; }
+                    if (!rejected)
+                        throw new InvalidOperationException("Dos perfiles pudieron apuntar a la misma carpeta.");
+                }
+                store.SetFolder(executable, folder);
+                ProcessStartInfo plan = Plan(game);
+                plan.CreateNoWindow = true;
+                string marker = Path.Combine(folder, "sesion.txt");
+                string previousMarker = lastFolder == null ? null : Path.Combine(lastFolder, "sesion.txt");
+                string previous = previousMarker == null ? null : File.ReadAllText(previousMarker);
+                using (Process child = Process.Start(plan))
+                {
+                    if (child == null || !child.WaitForExit(10000) || child.ExitCode != 0)
+                        throw new InvalidOperationException("Falló el proceso sintético de " + identity);
+                }
+                if (!File.Exists(marker) ||
+                    File.ReadAllText(marker) != identity + "|" + gamePath + "|" + expectedSettings ||
+                    (previousMarker != null && File.ReadAllText(previousMarker) != previous))
+                    throw new InvalidOperationException("El proceso sintético escribió fuera de su perfil.");
+                verified.Add(identity + " · argumentos de Plan y sesión aislada verificados.");
+                lastFolder = folder;
+
+                string[] initialArgs = game.args;
+                string[] aliases = engine == "Dolphin" ? new[] { "--user", "-u" } : new[] { "--mlc", "-mlc", "-m" };
+                foreach (string alias in aliases)
+                {
+                    game.args = initialArgs.Concat(new[] { alias, folder }).ToArray();
+                    bool conflict = false;
+                    try { Plan(game); }
+                    catch (InvalidOperationException) { conflict = true; }
+                    if (!conflict) throw new InvalidOperationException("Plan aceptó dos parámetros de perfil: " + alias);
+                }
+            }
+        }
+        verified.Add("Dolphin sintético leyó controles y vídeo diferentes en los dos perfiles.");
+        verified.Add("Cemu sintético separó datos mlc; esta prueba no atribuye controles o vídeo por perfil a Cemu.");
+        verified.Add("Se rechazaron carpetas compartidas y parámetros duplicados.");
+        verified.Add("Dolphin y Cemu se detectaron por ejecutable, también en fichas con ID libre.");
+        File.WriteAllLines(Path.Combine(Home, "Motores-aislados.txt"), verified);
+    }
+}
+"@ | Set-Content -LiteralPath (Join-Path $source 'ProfileFixture.cs') -Encoding UTF8
+$path = Join-Path $source 'RuFFy Arcade.csproj'
+dotnet build $path -c Release -v:q -p:StartupObject=ProfileFixture
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+$executable = Join-Path $source 'bin\Release\net481\RuFFy Arcade.exe'
+$process = Start-Process -FilePath $executable -ArgumentList ('"' + $fixture + '"') -WindowStyle Hidden -Wait -PassThru
+if ($process.ExitCode) {
+ Get-Content -LiteralPath (Join-Path $fixture 'Error-motores.txt') -Encoding UTF8
+ throw "Los perfiles aislados fallaron en $root."
+}
+Get-Content -LiteralPath (Join-Path $fixture 'Motores-aislados.txt') -Encoding UTF8
+"Prueba aislada: $root"

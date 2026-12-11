@@ -1,6 +1,6 @@
 # Guía rápida y compatibilidad de RuFFy Arcade
 
-Revisión del 11 de diciembre de 2026. La matriz cruza la versión instalada 1.4.2, las pruebas aisladas registradas en el plan y la validación del catálogo de demostración compilado desde el código de trabajo. Consulta **Gestionar plataformas → Estado y ayuda → Versión e integridad** para identificar el binario que vas a probar. [Cambios y evidencia por entrega](PROGRESO-PLAN.md)
+Revisión del 11 de diciembre de 2026. La matriz cruza la versión instalada 1.4.3, las pruebas aisladas registradas en el plan y la validación del catálogo de demostración compilado desde el código de trabajo. Consulta **Gestionar plataformas → Estado y ayuda → Versión e integridad** para identificar el binario que vas a probar. [Cambios y evidencia por entrega](PROGRESO-PLAN.md)
 
 ## Uso rápido
 

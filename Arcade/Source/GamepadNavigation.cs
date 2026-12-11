@@ -82,6 +82,7 @@ internal sealed class GamepadInputRouter
     private int repeatAt;
     private bool armed;
     internal GamepadSample Active { get; private set; }
+    internal GamepadButton DialogBackButton => settings.Play == GamepadButton.B ? GamepadButton.Back : GamepadButton.B;
 
     internal GamepadInputRouter(GamepadSettings settings)
     {
@@ -432,7 +433,7 @@ internal sealed class GamepadNavigation : IDisposable
             if (modal)
             {
                 GamepadDialogNavigation.Apply(active, input.move,
-                    (input.commands & GamepadCommand.Play) != 0, (input.pressed & GamepadButton.B) != 0);
+                    (input.commands & GamepadCommand.Play) != 0, (input.pressed & router.DialogBackButton) != 0);
                 return;
             }
             switch (input.move)

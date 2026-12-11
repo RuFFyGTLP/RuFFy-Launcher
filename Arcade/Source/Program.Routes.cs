@@ -71,7 +71,9 @@ internal partial class Program
         }
     }
 
-    private static bool ShowRouteRepair(IWin32Window owner, Entry entry)
+    private delegate bool RepairFilePicker(IWin32Window owner, string title, string filter, out string filename);
+
+    private static bool ShowRouteRepair(IWin32Window owner, Entry entry, RepairFilePicker picker = null)
     {
         // A registered Windows application is resolved by its AppID, not by an arbitrary executable.
         if (IsAppsFolderEntry(entry))
@@ -81,7 +83,8 @@ internal partial class Program
             return false;
         }
 
-        if (!SelectFile(owner, "Seleccionar el ejecutable de " + entry.title, "Aplicaciones (*.exe)|*.exe", out string target))
+        picker ??= SelectFile;
+        if (!picker(owner, "Seleccionar el ejecutable de " + entry.title, "Aplicaciones (*.exe)|*.exe", out string target))
             return false;
 
         string[] required = (entry.required ?? Array.Empty<string>()).ToArray();
@@ -93,7 +96,7 @@ internal partial class Program
                 continue;
 
             string current = required[i];
-            if (!SelectFile(owner, "Localizar " + Path.GetFileName(current), "Todos los archivos (*.*)|*.*", out string replacement))
+            if (!picker(owner, "Localizar " + Path.GetFileName(current), "Todos los archivos (*.*)|*.*", out string replacement))
                 return false;
 
             required[i] = replacement;

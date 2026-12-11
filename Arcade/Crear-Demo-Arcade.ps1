@@ -58,7 +58,11 @@ $entries = @(
 )
 Json 'Catalogo.json' $entries
 Json 'Catalogo-base.json' $entries
-Json 'Demo-Arcade.json' @{Version=1}
+Json 'Demo-Arcade.json' @{
+ Version=1
+ LauncherSha256=(Get-FileHash -LiteralPath (Join-Path $root 'RuFFy Arcade.exe')).Hash
+ ScenarioSha256=(Get-FileHash -LiteralPath $child).Hash
+}
 Json 'Arcade-portatil.json' @{Version=1;PreviousRoot='C:\RuFFy-Arcade-Demo';PreviousRoots=@()}
 Json 'Colecciones.json' @(@{Id='demo-pruebas';Name='Recorrido de prueba';Smart=$false;Members=@('demo-orbita','demo-estacion')})
 
@@ -79,4 +83,16 @@ foreach ($entry in $entries) {
  } finally { $font.Dispose();$brush.Dispose();$canvas.Dispose();$image.Dispose() }
  $index++
 }
+[IO.File]::Copy((Join-Path $PSScriptRoot 'Probar-Demo-Arcade.ps1'), (Join-Path $root 'Probar-Demo-Arcade.ps1'))
+@'
+RuFFy Arcade · Demostración local
+
+Abre RuFFy Arcade.exe para explorar la biblioteca sintética.
+
+Para comprobar búsqueda, reparación y continuidad en otra instalación de Windows, abre PowerShell en esta carpeta y ejecuta:
+
+.\Probar-Demo-Arcade.ps1 -DemoPath . -Informe .\Informe-demo.json
+
+La prueba prepara una copia temporal antes de cambiar rutas y arranca solo el ejecutable sintético incluido.
+'@ | Set-Content -LiteralPath (Join-Path $root 'LEEME.txt') -Encoding UTF8
 [pscustomobject]@{Destination=$root;Executable=(Join-Path $root 'RuFFy Arcade.exe');SyntheticGame=$child;Games=$entries.Count}

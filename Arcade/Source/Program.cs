@@ -48,6 +48,28 @@ internal partial class Program
 		public int Total;
 
 		private bool hover;
+		private bool chosen;
+
+		public bool Chosen
+		{
+			get => chosen;
+			set
+			{
+				if (chosen == value) return;
+				chosen = value;
+				AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
+				Invalidate();
+			}
+		}
+
+		protected override AccessibleObject CreateAccessibilityInstance() => new RailAccessibility(this);
+
+		private sealed class RailAccessibility : ButtonBase.ButtonBaseAccessibleObject
+		{
+			private readonly RailItem item;
+			public RailAccessibility(RailItem item) : base(item) { this.item = item; }
+			public override AccessibleStates State => item.Chosen ? base.State | AccessibleStates.Selected : base.State;
+		}
 
 		public RailItem(string t, string m, int n, Color a)
 		{
@@ -89,13 +111,24 @@ internal partial class Program
 			graphics.SmoothingMode = SmoothingMode.AntiAlias;
 			int dpi = Dpi(this);
 			Func<int, int> func = (int n) => Px(n, dpi);
-			bool flag = BackColor == GPanel;
+			bool flag = Chosen;
 			if (flag || hover || Focused)
 			{
 				using (GraphicsPath path = RoundRect(new Rectangle(func(1), func(1), base.Width - func(3), base.Height - func(3)), func(6)))
 				{
-					using SolidBrush brush = new SolidBrush(flag ? Color.FromArgb(65, 49, 82) : GPanel);
-					graphics.FillPath(brush, path);
+					if (ArcadeHighContrast)
+					{
+						using var outline = new Pen(GInk, Focused ? func(2) : func(1))
+						{
+							DashStyle = flag ? DashStyle.Solid : DashStyle.Dot
+						};
+						graphics.DrawPath(outline, path);
+					}
+					else
+					{
+						using SolidBrush brush = new SolidBrush(flag ? Color.FromArgb(65, 49, 82) : GPanel);
+						graphics.FillPath(brush, path);
+					}
 				}
 				if (flag)
 				{
@@ -111,7 +144,7 @@ internal partial class Program
 			}
 			using (Font iconFont = Typeface(8f, FontStyle.Bold))
 			{
-				TextRenderer.DrawText(graphics, mark, iconFont, rectangle, accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
+				TextRenderer.DrawText(graphics, mark, iconFont, rectangle, ArcadeHighContrast ? GInk : accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
 			}
 			using (Font labelFont = Typeface(9f, flag ? FontStyle.Bold : FontStyle.Regular))
 			{
@@ -573,6 +606,8 @@ internal partial class Program
 				{
 					string issue = Reason(item2);
 					report.Add(item2.id + ":" + (issue.Length == 0 ? "OK" : issue));
+					if (issue.Length != 0)
+						report.Add("  Acción ofrecida · " + LaunchButtonLabel(item2) + " · " + Source(item2));
 				}
 				Entry entry2 = new Entry();
 				entry2.exe = Path.Combine(Environment.SystemDirectory, "cmd.exe");
@@ -728,7 +763,8 @@ internal partial class Program
 
 	private static bool Emulator(Entry e)
 	{
-		return e.id == "oot" || e.id == "dkb" || e.id == "botw" || e.id.StartsWith("tp-", StringComparison.Ordinal);
+		return e != null && (ProfileArgument(e) != null || e.id == "oot" || e.id == "dkb" || e.id == "botw" ||
+			e.id?.StartsWith("tp-", StringComparison.Ordinal) == true);
 	}
 
 	private static string Source(Entry e)
@@ -971,7 +1007,7 @@ internal partial class Program
 		button.UseMnemonic = false;
 		button.FlatStyle = FlatStyle.Flat;
 		button.BackColor = (primary ? GAccent : GPanel);
-		button.ForeColor = primary ? (ArcadeHighContrast ? SystemColors.HighlightText : GBack) : GInk;
+		button.ForeColor = primary ? (ArcadeHighContrast && SystemInformation.HighContrast ? SystemColors.HighlightText : GBack) : GInk;
 		button.Font = Typeface(10f, FontStyle.Bold);
 		button.Cursor = Cursors.Hand;
 		Button button2 = button;

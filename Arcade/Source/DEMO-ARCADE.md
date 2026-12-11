@@ -47,3 +47,13 @@ Para obtener una captura local sin mostrar una ventana, usa el argumento `--capt
 ```powershell
 & $demo.Executable --captura-demo (Join-Path $demo.Destination 'diagnostico.png') --entry demo-estacion
 ```
+
+## Comprobación en otro PC Windows
+
+El ZIP generado incluye el ejecutable sintético y el script de comprobación. Tras extraerlo, abre PowerShell desde su carpeta y usa:
+
+```powershell
+.\Probar-Demo-Arcade.ps1 -DemoPath . -Informe .\Informe-demo.json
+```
+
+La prueba usa una copia temporal y no necesita compilar otro ejecutable. El informe indica versión de Arcade, compilación de Windows, eventos de la sesión y tiempos de la prueba. Puedes revisarlo antes de entregar el resultado. Una vez comprobado este recorrido sintético, el guion de otro PC contempla además un juego que su propietario pueda autorizar.

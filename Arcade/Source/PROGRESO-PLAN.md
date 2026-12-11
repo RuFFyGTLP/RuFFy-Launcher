@@ -79,3 +79,11 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 ## Entrega 1.4.2 · 11 de diciembre de 2026
 
 **48.** El botón Jugar y la acción rápida para la edición preferida usan el mismo recorrido. El ensayo WinForms abrió la edición preferida aunque la ficha mostraba la alternativa, verificó su cierre y conservó la consulta. La prueba completa pasó 33 comprobaciones aisladas. [Guiones reproducibles](GUIONES-PRUEBA.md)
+
+## Entrega 1.4.3 · 11 de diciembre de 2026
+
+- **1 y 8.** Validación local de las cinco rutas y de la acción que ofrece cada ficha. La prueba WinForms confirma que Reintentar inicia la edición que se acaba de reparar incluso si existe otra preferida.
+- **9 y 65.** El retorno tras el cierre conserva la edición. El historial muestra edición, duración y estado activo, y valida la propiedad de la ventana antes de activar. Si Windows rechaza la petición, Arcade usa el aviso de la barra de tareas. Falta la comprobación con ventanas visibles. [Restricciones de foco en Windows](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)
+- **22 y 29.** Cuatro procesos sintéticos prueban dos perfiles por motor. Para Cemu se utiliza el argumento que coincide con el binario local y con la configuración del analizador de argumentos de Cemu 2.0. [Código de opciones de Cemu 2.0](https://github.com/cemu-project/Cemu/blob/v2.0/src/config/LaunchSettings.cpp)
+- **51–55 y 58.** La selección de navegación se reconoce sin depender del color, el contraste del botón principal se corrige y el mando simulado navega por agrupaciones visibles. Sin mando conectado durante el sondeo XInput y WinMM.
+- **92.** El ZIP de demostración incluye una comprobación que usa los ejecutables ya empaquetados en una copia temporal. La prueba genera un informe local sin cuentas ni rutas de usuario. La ejecución en otra máquina sigue pendiente.

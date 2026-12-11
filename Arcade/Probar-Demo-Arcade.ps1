@@ -1,14 +1,50 @@
 ﻿[CmdletBinding()]
-param([string]$Executable = (Join-Path $PSScriptRoot 'RuFFy Arcade.exe'))
+param(
+ [string]$Executable,
+ [string]$DemoPath,
+ [string]$Informe
+)
 $ErrorActionPreference = 'Stop'
+if (!$DemoPath -and !$Executable) {
+ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Demo-Arcade.json') -PathType Leaf) { $DemoPath = $PSScriptRoot }
+ else { $Executable = Join-Path $PSScriptRoot 'RuFFy Arcade.exe' }
+}
 if ($PSVersionTable.PSEdition -eq 'Core') {
  $desktopPowerShell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
- $absoluteExecutable = (Resolve-Path -LiteralPath $Executable).ProviderPath
- & $desktopPowerShell -NoLogo -NoProfile -File $PSCommandPath -Executable $absoluteExecutable
+ $options = if ($DemoPath) { @('-DemoPath', (Resolve-Path -LiteralPath $DemoPath).ProviderPath) }
+  else { @('-Executable', (Resolve-Path -LiteralPath $Executable).ProviderPath) }
+ if ($Informe) { $options += @('-Informe', $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Informe)) }
+ & $desktopPowerShell -NoLogo -NoProfile -File $PSCommandPath @options
  if ($LASTEXITCODE) { exit $LASTEXITCODE }
  return
 }
-$demo = & (Join-Path $PSScriptRoot 'Crear-Demo-Arcade.ps1') -Executable $Executable
+$demo = if (!$DemoPath) {
+ & (Join-Path $PSScriptRoot 'Crear-Demo-Arcade.ps1') -Executable $Executable
+} else {
+ $origin = (Resolve-Path -LiteralPath $DemoPath).ProviderPath
+ $marker = Get-Content -LiteralPath (Join-Path $origin 'Demo-Arcade.json') -Raw | ConvertFrom-Json
+ if ($marker.Version -ne 1 -or $marker.LauncherSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+     $marker.ScenarioSha256 -notmatch '^[A-Fa-f0-9]{64}$') {
+  throw 'La carpeta necesita un marcador generado por la versión actual de la demostración.'
+ }
+ $fixture = Join-Path ([IO.Path]::GetTempPath()) ('RuFFyArcade-OtroPC-' + [Guid]::NewGuid().ToString('N'))
+ $gamesDirectory = Join-Path $fixture 'Games'
+ $images = Join-Path $fixture 'Portadas-Verticales'
+ $null = New-Item -ItemType Directory -Path $fixture,$gamesDirectory,$images
+ foreach ($name in 'RuFFy Arcade.exe','Catalogo.json','Catalogo-base.json','Demo-Arcade.json','Arcade-portatil.json','Colecciones.json','Games\Escenario.exe') {
+  [IO.File]::Copy((Join-Path $origin $name),(Join-Path $fixture $name))
+ }
+ foreach ($id in 'demo-orbita','demo-estacion','demo-archivo') {
+  [IO.File]::Copy((Join-Path $origin "Portadas-Verticales\$id.jpg"),(Join-Path $images "$id.jpg"))
+ }
+ $launcher = Join-Path $fixture 'RuFFy Arcade.exe'
+ $scenario = Join-Path $gamesDirectory 'Escenario.exe'
+ if ((Get-FileHash -LiteralPath $launcher).Hash -ne $marker.LauncherSha256 -or
+     (Get-FileHash -LiteralPath $scenario).Hash -ne $marker.ScenarioSha256) {
+  throw 'Uno de los ejecutables de la demostración no coincide con su huella.'
+ }
+ [pscustomobject]@{Destination=$fixture;Executable=$launcher;SyntheticGame=$scenario;Games=3}
+}
 $root = $demo.Destination
 $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
 $flags = [Reflection.BindingFlags]'Static,NonPublic'
@@ -60,7 +96,7 @@ $args = '--medir-rendimiento "'+$measure+'" --estado-cache frio --ruta-cache-min
 $check = Start-Process -FilePath $demo.Executable -ArgumentList $args -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru
 if ($check.ExitCode -ne 0) { throw 'No pudo medirse el primer filtro de la demo.' }
 $performance = Get-Content -LiteralPath $measure -Raw | ConvertFrom-Json
-[pscustomobject]@{
+$result = [pscustomobject]@{
  Scope='Prueba automatizada sobre demo sintética. Tiempo de servicio, no de usuario.'
  Demo=$root
  FirstFilterMs=$performance.firstFilterMs
@@ -68,4 +104,24 @@ $performance = Get-Content -LiteralPath $measure -Raw | ConvertFrom-Json
  ObservedSessionMs=[math]::Round($sessionClock.Elapsed.TotalMilliseconds,2)
  ResolveRecentEditionMs=[math]::Round($resume.Elapsed.TotalMilliseconds,2)
  TotalMs=[math]::Round($fixtureClock.Elapsed.TotalMilliseconds,2)
-} | ConvertTo-Json -Compress
+}
+if ($Informe) {
+ $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Informe)
+ $summary = [ordered]@{
+  Schema=1
+  ArcadeVersion=$assembly.GetName().Version.ToString()
+  WindowsBuild=[Environment]::OSVersion.Version.Build
+  VerifiedUtc=[DateTimeOffset]::UtcNow.ToString('o')
+  CatalogEntries=3
+  SessionEvents=$events
+  FirstFilterMs=$result.FirstFilterMs
+  RepairAndReloadMs=$result.RepairAndReloadMs
+  ResolveRecentEditionMs=$result.ResolveRecentEditionMs
+ }
+ $stream = [IO.File]::Open($output,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+ try {
+  $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $summary -Depth 4))
+  $stream.Write($bytes,0,$bytes.Length)
+ } finally { $stream.Dispose() }
+}
+$result | ConvertTo-Json -Compress

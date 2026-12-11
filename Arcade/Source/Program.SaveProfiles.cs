@@ -33,11 +33,14 @@ internal partial class Program
         return GameSaveStore(game).TryHold(game.exe, out lease);
     }
 
+    private const string CemuProfileArgument = "-mlc";
+
     private static string ProfileArgument(Entry game)
     {
-        string name = Path.GetFileName(game.exe);
+        string name = Path.GetFileName(game?.exe);
         if (String.Equals(name, "Dolphin.exe", StringComparison.OrdinalIgnoreCase)) return "--user";
-        if (String.Equals(name, "Cemu.exe", StringComparison.OrdinalIgnoreCase)) return "--mlc";
+        // The legacy parser uses -mlc. Cemu 2.0 and later also accept this spelling.
+        if (String.Equals(name, "Cemu.exe", StringComparison.OrdinalIgnoreCase)) return CemuProfileArgument;
         return null;
     }
 
@@ -48,7 +51,7 @@ internal partial class Program
         string option = ProfileArgument(game);
         if (option == null || !File.Exists(GameSavePreference(game)))
             return;
-        string[] aliases = option == "--mlc" ? new[] { "-m", "-mlc", "--mlc" } : new[] { "-u", "--user" };
+        string[] aliases = option == CemuProfileArgument ? new[] { "-m", CemuProfileArgument, "--mlc" } : new[] { "-u", "--user" };
         if ((game.args ?? Array.Empty<string>()).Any(argument => aliases.Any(alias =>
             argument.Equals(alias, StringComparison.OrdinalIgnoreCase) || argument.StartsWith(alias + "=", StringComparison.OrdinalIgnoreCase))))
             throw new InvalidOperationException("Este acceso ya indica un perfil del motor. Revisa los argumentos antes de elegir otro.");
@@ -83,7 +86,7 @@ internal partial class Program
                 Text = "Elige la carpeta de guardado que usa el motor. El perfil compartido y el perfil individual mantienen carpetas y copias separadas."
             };
             SaveProfileStore store = GameSaveStore(game);
-            var separate = new CheckBox { AutoSize = true, Text = ProfileArgument(game) == "--mlc"
+            var separate = new CheckBox { AutoSize = true, Text = ProfileArgument(game) == CemuProfileArgument
                     ? "Usar una carpeta mlc01 propia al iniciar Cemu"
                     : ProfileArgument(game) != null ? "Usar un directorio de usuario propio al iniciar Dolphin"
                     : "Gestionar copias en un perfil propio para este juego",
@@ -245,7 +248,7 @@ internal partial class Program
             {
                 using (var picker = new FolderBrowserDialog
                 {
-                    Description = separate.Checked && ProfileArgument(game) == "--mlc"
+                    Description = separate.Checked && ProfileArgument(game) == CemuProfileArgument
                         ? "Selecciona el directorio mlc01 de Cemu. Contiene los datos de la consola y las partidas."
                         : separate.Checked && ProfileArgument(game) == "--user"
                         ? "Selecciona el directorio de usuario de Dolphin, que contiene las subcarpetas de guardado y configuración."
@@ -525,7 +528,7 @@ internal partial class Program
                 throw new InvalidOperationException("Cambiar el ejecutable desvinculó el perfil o sus copias.");
             var launch = new System.Diagnostics.ProcessStartInfo(newMotor);
             ApplySaveProfileLaunch(first, launch);
-            if (!launch.Arguments.Contains("--mlc " + Quote(saves)))
+            if (!launch.Arguments.Contains(CemuProfileArgument + " " + Quote(saves)))
                 throw new InvalidOperationException("La instrucción de Cemu no selecciona la carpeta mlc01.");
 
             first.args = new[] { "-mlc", saves };

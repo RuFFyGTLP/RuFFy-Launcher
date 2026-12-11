@@ -8,6 +8,7 @@ internal sealed class GroupedLibraryView : TreeView
 {
     internal event Action<Entry> Pick;
     internal event Action ActivateSelection;
+    internal bool HasSelectedGame => SelectedNode?.Tag is Entry;
 
     public GroupedLibraryView()
     {
@@ -70,5 +71,46 @@ internal sealed class GroupedLibraryView : TreeView
         SelectedNode = parent.Nodes[game.id];
         SelectedNode?.EnsureVisible();
         Focus();
+    }
+
+    internal void MoveSelection(int horizontal, int vertical)
+    {
+        if (Nodes.Count == 0) return;
+        if (SelectedNode == null)
+            SelectedNode = Nodes[0];
+        else if (horizontal > 0 && SelectedNode.Tag is Entry[])
+            OpenGroup();
+        else if (horizontal < 0 && SelectedNode.Parent != null)
+            SelectedNode = SelectedNode.Parent;
+        else if (horizontal < 0)
+            SelectedNode.Collapse();
+        else if (vertical != 0)
+        {
+            TreeNode[] visible = Nodes.Cast<TreeNode>()
+                .SelectMany(node => new[] { node }.Concat(node.IsExpanded ? node.Nodes.Cast<TreeNode>() : Enumerable.Empty<TreeNode>()))
+                .ToArray();
+            int current = Array.IndexOf(visible, SelectedNode);
+            SelectedNode = visible[Math.Max(0, Math.Min(visible.Length - 1, current + Math.Sign(vertical)))];
+        }
+        SelectedNode.EnsureVisible();
+    }
+
+    internal void ActivateGamepadSelection()
+    {
+        if (HasSelectedGame)
+            ActivateSelection?.Invoke();
+        else if (SelectedNode != null)
+        {
+            OpenGroup();
+            SelectedNode.EnsureVisible();
+        }
+    }
+
+    private void OpenGroup()
+    {
+        TreeNode group = SelectedNode;
+        group.Expand();
+        if (group.Nodes.Count > 0 && group.Nodes[0].Tag is Entry)
+            SelectedNode = group.Nodes[0];
     }
 }
