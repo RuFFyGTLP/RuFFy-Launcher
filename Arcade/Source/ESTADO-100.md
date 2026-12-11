@@ -96,7 +96,7 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 88 | Revisión local de datos sensibles. | Evidencia técnica | Matriz de persistencia y pruebas con secretos ficticios, diagnóstico local, exportación y rechazo de paquete sensible. |
 | 89 | Panel de estado y ayuda. | Evidencia técnica | Estado y ayuda reúne versión, fuentes, integridad, copias, rutas pendientes y acciones. |
 | 90 | Guía breve y matriz de compatibilidad. | Evidencia técnica | Guía fechada con plataformas, tipo de lanzamiento y mando, y separación de ensayos pendientes. |
-| 91 | Definir el primer público con evidencia. | Verificación externa | Hipótesis provisional y piloto acompañado preparado. Falta contraste con participantes voluntarios. |
+| 91 | Definir el primer público con evidencia. | Verificación externa | El piloto opcional compara perfiles de varias tiendas, emulación y salón con un problema reciente declarado. Falta contrastarlo con participantes voluntarios. |
 | 92 | Probar el flujo completo en otro PC. | Verificación externa | El verificador del ZIP importa tres fichas y una colección en un catálogo vacío, guarda la reparación, prueba el filtro y registra una sesión sintética y Recientes. Emite un informe sin rutas ni cuentas. Falta ejecutar el flujo en un segundo PC con un juego autorizado y medir la ayuda. |
 | 93 | Preparar una biblioteca de demostración. | Evidencia técnica | Crear-Demo-Arcade genera tres fichas, proceso y portadas propias. Prueba verifica aislamiento de tiendas. |
 | 94 | Crear guiones de prueba por perfil de usuario. | Evidencia técnica | Cuatro guiones reproducibles para escritorio, sofá, Steam y emulación. |
@@ -104,5 +104,5 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 96 | Recoger incidencias con datos mínimos. | Evidencia técnica | Incidencia local con versión, pasos, resultado y vista previa antes de copiar. |
 | 97 | Delimitar una edición compartible. | Evidencia técnica | Paquete de demo limpio con binarios, portadas originales y marcador neutro. Inventario revisado. |
 | 98 | Preparar material de presentación verificable. | Evidencia técnica | Guion de presentación, captura reproducible y caso verificado de reparación y continuidad. |
-| 99 | Evaluar vías de sostenibilidad. | Verificación externa | Comparadas tres vías y canal de contacto. Falta interés observado y carga de soporte medida en pilotos. |
+| 99 | Evaluar vías de sostenibilidad. | Verificación externa | El piloto admite interés declarado por vía y tiempo de ayuda cronometrado. Faltan sesiones reales, seguimiento de mantenimiento y contraste de la vía de contratación. |
 | 100 | Revisar el plan tras cada entrega. | Evidencia técnica | Plan, versiones y pruebas revisados por punto en este registro y el histórico. |

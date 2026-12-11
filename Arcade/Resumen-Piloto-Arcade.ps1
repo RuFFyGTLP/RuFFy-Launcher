@@ -8,6 +8,9 @@ $ErrorActionPreference = 'Stop'
 $tasks = @('buscar', 'reparar', 'retomar')
 $orders = @{ A = 0; B = 0 }
 $trials = @{}
+$contexts = [Collections.Generic.List[object]]::new()
+$profiles = @('VariasTiendas', 'Emulacion', 'Salon')
+$interests = @('UsoPropio', 'SoporteInstalacion', 'PilotoEquipo')
 
 function Median($values) {
     $sorted = @($values | Sort-Object)
@@ -19,7 +22,7 @@ function Median($values) {
 
 foreach ($path in $Resultados) {
     $report = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($report.Schema -ne 1 -or $report.Prueba -notmatch '^[a-f0-9]{32}$' -or
+    if (($report.Schema -notin 1, 2) -or $report.Prueba -notmatch '^[a-f0-9]{32}$' -or
         $report.Primero -cnotin 'A', 'B' -or $null -eq $report.Tareas) {
         throw "Informe de piloto inválido en '$path'."
     }
@@ -37,6 +40,21 @@ foreach ($path in $Resultados) {
             throw "Tarea de piloto inválida o duplicada en '$path'."
         }
         $record[$key] = $row
+    }
+    if ($report.Schema -eq 2 -and $null -ne $report.Contexto) {
+        $context = $report.Contexto
+        if ($context -isnot [pscustomobject]) { throw "Contexto de piloto inválido en '$path'." }
+        foreach ($field in ($profiles + $interests + 'ProblemaReciente')) {
+            if ($null -ne $context.$field -and $context.$field -isnot [bool]) {
+                throw "Respuesta de contexto inválida en '$path'."
+            }
+        }
+        $seconds = $context.SegundosAyudaArcade
+        if ($null -ne $seconds -and ($seconds -isnot [ValueType] -or
+            "$seconds" -notmatch '^\d{1,5}$' -or $seconds -gt 14400)) {
+            throw "Tiempo de soporte inválido en '$path'."
+        }
+        $contexts.Add($context)
     }
     $trials[$report.Prueba] = $record
     $orders[$report.Primero]++
@@ -71,12 +89,37 @@ $comparisons = foreach ($task in $tasks) {
     }
 }
 
+$profileSummary = foreach ($profile in $profiles) {
+    $members = @($contexts | Where-Object { $_.$profile -eq $true })
+    [ordered]@{
+        Perfil = $profile
+        Participantes = $members.Count
+        RespondieronSobreElProblema = @($members | Where-Object { $null -ne $_.ProblemaReciente }).Count
+        ConProblemaReciente = @($members | Where-Object { $_.ProblemaReciente -eq $true }).Count
+    }
+}
+$interestSummary = foreach ($interest in $interests) {
+    [ordered]@{
+        Via = $interest
+        Respuestas = @($contexts | Where-Object { $null -ne $_.$interest }).Count
+        InteresDeclarado = @($contexts | Where-Object { $_.$interest -eq $true }).Count
+    }
+}
+$supportTimes = @($contexts | Where-Object { $null -ne $_.SegundosAyudaArcade } |
+    ForEach-Object { [int]$_.SegundosAyudaArcade })
+
 $summary = [ordered]@{
-    Schema = 1
+    Schema = 2
     Informes = $trials.Count
     WindowsPrimero = $orders.A
     ArcadePrimero = $orders.B
     Comparaciones = @($comparisons)
+    Perfiles = @($profileSummary)
+    Interes = @($interestSummary)
+    SoporteEnPiloto = [ordered]@{
+        Mediciones = $supportTimes.Count
+        MedianaSegundosAyudaArcade = Median $supportTimes
+    }
 }
 $json = ConvertTo-Json -InputObject $summary -Depth 6
 if ($Informe) {

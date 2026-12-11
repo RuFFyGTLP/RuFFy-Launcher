@@ -140,3 +140,7 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 ## Entrega 1.4.12 · 11 de diciembre de 2026
 
 - **9.** El cierre conserva la selección si ya se está usando Arcade, si Windows bloquea la ventana, si se deniega el foco o si cambió la ficha desde el arranque. Cuando se concede el retorno, Arcade recupera la edición si sigue disponible en la vista. Ensayo con HWND real en escritorio alternativo y respuestas de activación controladas. Falta el traspaso de foco interactivo.
+
+## Piloto acompañado de la demo 1.4.12 · 11 de diciembre de 2026
+
+- **91 y 99.** La entrevista opcional registra perfiles de juego, dificultades recientes, interés en cada vía y tiempo de ayuda medido por el acompañante. El resumen admite informes históricos, distingue respuestas omitidas y se probó con datos sintéticos. Falta recoger resultados de participantes y contrastar soporte y mantenimiento reales.

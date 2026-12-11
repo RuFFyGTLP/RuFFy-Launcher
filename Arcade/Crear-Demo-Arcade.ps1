@@ -96,6 +96,7 @@ Para comprobar importación, búsqueda, reparación y continuidad en otra instal
 .\Probar-Demo-Arcade.ps1 -DemoPath . -Informe .\Informe-demo.json
 
 Para el piloto acompañado, ejecuta .\Piloto-Arcade.ps1 -DemoPath .
+Añade -Entrevista si la persona acepta responder sobre sus hábitos de juego e interés en Arcade.
 Para resumir varios pilotos, pasa sus informes JSON a .\Resumen-Piloto-Arcade.ps1 -Resultados.
 
 La prueba prepara una copia temporal antes de cambiar rutas y arranca solo el ejecutable sintético incluido.

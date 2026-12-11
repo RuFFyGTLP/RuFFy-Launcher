@@ -26,6 +26,12 @@ Desde una copia recién extraída de la demo, ejecutar `.Piloto-Arcade.ps1 -Demo
 
 En Windows se repara el destino desde las propiedades del acceso directo y se consulta `Sesiones.txt` para resolver la última sesión. En Arcade se usa el diagnóstico de la ficha y Recientes. En ambas vistas, se verifica el destino sin lanzar el proceso. El informe local guarda el tiempo total de cada tarea, finalización declarada, ayuda y errores. Un valor vacío representa una respuesta sin registrar. El acompañante contrasta el resultado en pantalla y registra aparte incidencias cualitativas, con acuerdo de la persona. Este piloto usa una línea base normalizada de Windows. Si procede, se repite con la herramienta habitual de cada participante.
 
+### Perfil y ayuda durante la sesión
+
+Con el consentimiento de la persona, añade `-Entrevista` al comando del piloto. Antes de empezar, el script pregunta por varias tiendas, emulación, PC de salón y dificultades de los últimos 30 días. Después pregunta por interés en uso propio, ayuda para instalar o un piloto de equipo. Cada pregunta se puede omitir con Entrar. La persona puede revisar el informe local antes de compartirlo.
+
+El acompañante puede cronometrar el tiempo que dedicó a ayudar durante el recorrido de Arcade y anotarlo en segundos. Escribe cero si mediste y no hubo ayuda. Deja vacío si no lo mediste. El resumen admite informes anteriores y muestra cuántas personas respondieron en cada perfil y vía. El interés declarado y el tiempo de ayuda en el piloto se registran como señales de prueba. La contratación, la carga mensual de mantenimiento y el soporte posterior se comprueban por separado cuando existan sesiones y uso real.
+
 ### Comparar los informes
 
 Desde la carpeta de la demo, pasa los informes que hayan sido revisados por los participantes al resumen local.

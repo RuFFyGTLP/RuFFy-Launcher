@@ -2,7 +2,8 @@
 param(
  [string]$DemoPath,
  [string]$Informe,
- [switch]$Preparar
+ [switch]$Preparar,
+ [switch]$Entrevista
 )
 $ErrorActionPreference = 'Stop'
 if (!$DemoPath) { $DemoPath = $PSScriptRoot }
@@ -61,8 +62,18 @@ $tasks=@(
 )
 $modes=if($first -eq 'A'){@('A','B')}else{@('B','A')}
 $results=[Collections.Generic.List[object]]::new()
+$context=$null
+function ReadOptionalAnswer($question) {
+ do {
+  $answer=([string](Read-Host ($question+' [sí/no/Entrar para omitir]'))).Trim()
+  if (!$answer) { return $null }
+  if ($answer -match '^(sí|si)$') { return $true }
+  if ($answer -eq 'no') { return $false }
+  Write-Host 'Escribe sí, no, o pulsa Entrar.'
+ } while ($true)
+}
 function SaveReport {
- $report=[ordered]@{Schema=1;Prueba=$id;Primero=$first;Utc=[DateTimeOffset]::UtcNow.ToString('o');Tareas=$results.ToArray()}
+ $report=[ordered]@{Schema=2;Contexto=$context;Prueba=$id;Primero=$first;Utc=[DateTimeOffset]::UtcNow.ToString('o');Tareas=$results.ToArray()}
  $temp=$output+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
  try{
   [IO.File]::WriteAllText($temp,(ConvertTo-Json -InputObject $report -Depth 7),$utf8)
@@ -70,6 +81,16 @@ function SaveReport {
  }finally{if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}
 }
 SaveReport
+if ($Entrevista) {
+ Write-Host 'Respuestas opcionales. Se guardarán solo opciones cerradas en el informe local.'
+ $context=[ordered]@{
+  VariasTiendas=(ReadOptionalAnswer '¿Usas más de una tienda o cliente para jugar?')
+  Emulacion=(ReadOptionalAnswer '¿Usas emuladores en este PC?')
+  Salon=(ReadOptionalAnswer '¿Usas un PC para jugar desde el sofá?')
+  ProblemaReciente=(ReadOptionalAnswer '¿En los últimos 30 días te costó encontrar un juego, reparar una ruta o retomar una partida?')
+ }
+ SaveReport
+}
 Write-Host "A usa Windows. Abre $base"
 Write-Host "B usa Arcade. Abre $(Join-Path $arcade 'RuFFy Arcade.exe')"
 foreach($mode in $modes){
@@ -89,5 +110,16 @@ foreach($mode in $modes){
   $results.Add([ordered]@{Recorrido=$mode;Tarea=$task.Id;Resultado=$result;Milisegundos=[long]$watch.ElapsedMilliseconds;Ayuda=$assisted;Errores=$value})
   SaveReport
  }
+}
+if ($Entrevista) {
+ $context['UsoPropio']=ReadOptionalAnswer 'Después de probarlo, ¿te interesa volver a usar Arcade por tu cuenta?'
+ $context['SoporteInstalacion']=ReadOptionalAnswer '¿Solicitarías una sesión de ayuda para instalar o configurar Arcade?'
+ $context['PilotoEquipo']=ReadOptionalAnswer '¿Propondrías probar Arcade con un equipo pequeño?'
+ $seconds=([string](Read-Host 'Acompañante, segundos de intervención que cronometraste usando Arcade. Deja vacío si no mediste')).Trim()
+ $elapsedHelp=0
+ if ([int]::TryParse($seconds,[ref]$elapsedHelp) -and $elapsedHelp -ge 0 -and $elapsedHelp -le 14400) {
+  $context['SegundosAyudaArcade']=$elapsedHelp
+ }
+ SaveReport
 }
 Write-Host "Informe guardado en $output"
