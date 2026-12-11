@@ -18,8 +18,12 @@ internal partial class Program
 {
 	private static Form Galaxy(List<Entry> games, string openingEntry = null, string openingCollection = null)
 	{
-		bool test = ArcadePerformanceEnabled || Environment.GetCommandLineArgs().Any(
+		bool demoCapture = Environment.GetCommandLineArgs().Contains("--captura-demo");
+		bool test = demoCapture || ArcadePerformanceEnabled || Environment.GetCommandLineArgs().Any(
 			z => z == "--check" || z == "--render-preview" || z == "--render-real-preview");
+		ApplyArcadeAccessibilityPreferences();
+		ArcadeKeyboard keyboard = test ? new ArcadeKeyboard() : ReadArcadeKeyboard();
+		Action refreshKeyboardHints = () => { };
 		Dictionary<string, string> local = games.ToDictionary((Entry x) => x.id, (Entry x) => Reason(x));
 		Dictionary<string, string> canonicalIds = games.ToDictionary(x => x.id, GameGroupId, StringComparer.OrdinalIgnoreCase);
 		Func<string, string> canonical = id => canonicalIds.TryGetValue(id, out string groupId) ? groupId : id;
@@ -71,7 +75,7 @@ internal partial class Program
 			catch (IOException ex) { userStateError = ex.Message; }
 			catch (UnauthorizedAccessException ex) { userStateError = ex.Message; }
 		}
-		Form f = new Form
+		Form f = new ArcadeShellForm(demoCapture)
 		{
 			Text = "RuFFy Arcade | Bibliotecas conectadas",
 			ClientSize = new Size(1330, 850),
@@ -165,13 +169,19 @@ internal partial class Program
 		moreFilters.FlatAppearance.BorderSize = 0;
 		panel3.Controls.Add(moreFilters);
 		moreFilters.BringToFront();
+		void FitRailItems()
+		{
+			int dpi = Dpi(rail);
+			int width = Math.Max(0, nav.ClientSize.Width - Math.Max(SystemInformation.VerticalScrollBarWidth, Px(17, dpi)) - Px(5, dpi));
+			foreach (Control child in nav.Controls)
+				child.Width = Math.Max(0, width - child.Margin.Horizontal);
+		}
 		rail.SizeChanged += delegate
 		{
 			int dpi = Dpi(rail);
 			nav.Height = Math.Max(Px(40, dpi), rail.ClientSize.Height - Px(235, dpi));
 			nav.Width = Math.Max(0, rail.ClientSize.Width - Px(20, dpi));
-			int width = Math.Max(0, nav.Width - Math.Max(SystemInformation.VerticalScrollBarWidth, Px(17, dpi)) - Px(4, dpi));
-			foreach (Control child in nav.Controls) child.Width = width;
+			FitRailItems();
 		};
 		TableLayoutPanel tableLayoutPanel3 = new TableLayoutPanel();
 		tableLayoutPanel3.Dock = DockStyle.Fill;
@@ -256,7 +266,7 @@ internal partial class Program
 		density.Margin = new Padding(3, 0, 0, 12);
 		tableLayoutPanel6.Controls.Add(density, 4, 0);
 		LibraryShelf shelf = new LibraryShelf { Dock = DockStyle.Fill, Margin = Padding.Empty, Compact = compactHome };
-		var grouped = new GroupedLibraryView { Visible = false };
+		var grouped = new GroupedLibraryView { Visible = false, BackColor = GBack, ForeColor = GInk };
 		var shelfHost = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
 		shelfHost.Controls.Add(shelf);
 		shelfHost.Controls.Add(grouped);
@@ -785,7 +795,8 @@ internal partial class Program
 			try { replaceLibrary(ReadLibrary()); }
 			catch (Exception error) { dNote.Text = "No se pudo recargar la biblioteca. " + error.Message; }
 		};
-		var portableMonitor = test ? null : PortableLibraryMonitor(reloadLibrary);
+		var portableMonitor = test || IsArcadeDemo ? null : PortableLibraryMonitor(reloadLibrary);
+		var libraryMonitor = test || IsArcadeDemo ? null : LibraryChangeMonitor(() => games, reloadLibrary);
 		GamepadNavigation gamepad = null;
 		Action openPlatforms = () =>
 		{
@@ -826,12 +837,17 @@ internal partial class Program
 		navigationActions.Add(moreFilters, openFilters);
 		button2.Click += (_, __) => openPlatforms();
 		navigationActions.Add(button2, openPlatforms);
+		Action openWelcome = () =>
+		{
+			try { ShowArcadeWelcome(f, games, openPlatforms, entry => shelf.Reveal(entry)); }
+			catch (Exception error) { dNote.Text = error.Message; }
+		};
 		Action openSettings = delegate
 		{
 			Form dialog = new Form
 			{
 				Text = "Configuración",
-				ClientSize = new Size(424, 272),
+				ClientSize = new Size(424, 312),
 				FormBorderStyle = FormBorderStyle.FixedDialog,
 				MaximizeBox = false,
 				MinimizeBox = false,
@@ -910,6 +926,17 @@ internal partial class Program
 				controllerSettings.SetBounds(18, 220, 184, 34);
 				controllerSettings.Click += (_, _) => ShowGamepadSettings(dialog, gamepad);
 				dialog.Controls.Add(controllerSettings);
+				Button welcome = GButton("Primer inicio");
+				welcome.SetBounds(217, 220, 182, 34);
+				welcome.Click += (_, _) => { dialog.Close(); openWelcome(); };
+				dialog.Controls.Add(welcome);
+				Button accessibility = GButton("Accesibilidad y atajos");
+				accessibility.SetBounds(18, 262, 184, 34);
+				accessibility.Click += (_, _) =>
+				{
+					if (ShowArcadeAccessibilitySettings(dialog, keyboard)) refreshKeyboardHints();
+				};
+				dialog.Controls.Add(accessibility);
 				dialog.ShowDialog(f);
 			}
 			finally
@@ -965,7 +992,26 @@ internal partial class Program
 			play.PerformClick();
 		};
 		quickActions.Items.Add("Alternar favorito").Click += (_, __) => changeFavorite();
-		quickActions.Opening += (_, e) => { if (effective() == null) e.Cancel = true; };
+		quickActions.Items.Add("Sugerir un juego").Click += (_, __) =>
+			ShowGameSuggestion(f, shelf.Entries, entry =>
+			{
+				if (grouping == 0) shelf.Reveal(entry);
+				else grouped.FocusGame(entry);
+			});
+		var compare = quickActions.Items.Add("Comparar instalaciones");
+		compare.Click += (_, __) =>
+		{
+			Entry preferred = ShowInstallationComparison(f, games, effective());
+			if (preferred == null) return;
+			render();
+			int index = Array.FindIndex(choices, entry => entry.id == preferred.id);
+			if (index >= 0) launchChoice.SelectedIndex = index;
+		};
+		quickActions.Opening += (_, e) =>
+		{
+			e.Cancel = shelf.Entries.Count == 0;
+			compare.Enabled = effective() != null;
+		};
 		bool sofaMode = false;
 		Rectangle desktopBounds = f.Bounds;
 		FormWindowState desktopState = FormWindowState.Normal;
@@ -1092,7 +1138,10 @@ internal partial class Program
 			{
 				f.WindowState = FormWindowState.Maximized;
 			}
+			if (!test && games.Count == 0 && !File.Exists(WelcomePath))
+				f.BeginInvoke(openWelcome);
 			fitWindow();
+			FitRailItems();
 			render();
 		};
 		f.ClientSizeChanged += (_, __) =>
@@ -1106,44 +1155,42 @@ internal partial class Program
 			() => navigationActions[buttons[(Array.IndexOf(names, title.Text) + 1) % names.Length]](),
 			() => navigationActions[buttons[(Math.Max(0, Array.IndexOf(names, title.Text)) + names.Length - 1) % names.Length]](),
 			ReadGamepadSettings());
-		f.KeyDown += delegate(object s, KeyEventArgs e)
+		keyboard.Bind(f, new Dictionary<ArcadeKeyAction, Action>
 		{
-			if (e.Control && e.KeyCode == Keys.F)
-			{
-				input.Focus();
-				e.SuppressKeyPress = true;
-			}
-			else if (e.KeyCode == Keys.F2)
-			{
-				openFilters();
-				e.SuppressKeyPress = true;
-			}
-			else if (e.KeyCode == Keys.F3 && e.Modifiers == Keys.None)
-			{
-				quickActions.Show(input, new Point(0, input.Height));
-				e.SuppressKeyPress = true;
-			}
-			else if (e.KeyCode == Keys.F4 && e.Modifiers == Keys.None && Form.ActiveForm == f)
-			{
-				groupingMenu.Show(input, new Point(0, input.Height));
-				e.SuppressKeyPress = true;
-			}
-			else if (e.Modifiers == Keys.None && (e.KeyCode == Keys.F11 || (sofaMode && e.KeyCode == Keys.Escape)))
-			{
-				toggleSofa();
-				e.SuppressKeyPress = true;
-			}
+			[ArcadeKeyAction.Search] = () => input.Focus(),
+			[ArcadeKeyAction.Favorite] = changeFavorite,
+			[ArcadeKeyAction.View] = () => density.PerformClick(),
+			[ArcadeKeyAction.Play] = () => play.PerformClick(),
+			[ArcadeKeyAction.Filters] = openFilters,
+			[ArcadeKeyAction.Actions] = () => quickActions.Show(input, new Point(0, input.Height)),
+			[ArcadeKeyAction.Group] = () => groupingMenu.Show(input, new Point(0, input.Height)),
+			[ArcadeKeyAction.Sofa] = toggleSofa
+		});
+		f.KeyDown += (_, e) =>
+		{
+			if (e.Modifiers != Keys.None || e.KeyCode != Keys.Escape || !sofaMode) return;
+			toggleSofa();
+			e.SuppressKeyPress = true;
 		};
-		ToolTip hint = new ToolTip();
-		hint.SetToolTip(input, "Buscar (Ctrl+F) · Acciones (F3) · Agrupar (F4)");
-		hint.SetToolTip(star, "Favorito · mando X");
-		hint.SetToolTip(shelf, "Flechas para moverte · Intro o A para jugar · LB/RB para cambiar de colección");
+		ToolTip hint = new ToolTip { UseAnimation = !ReduceArcadeMotion, UseFading = !ReduceArcadeMotion };
+		refreshKeyboardHints = () =>
+		{
+			hint.SetToolTip(input, "Buscar (" + keyboard.Describe(ArcadeKeyAction.Search) + ") · Acciones (" +
+				keyboard.Describe(ArcadeKeyAction.Actions) + ") · Agrupar (" + keyboard.Describe(ArcadeKeyAction.Group) + ")");
+			hint.SetToolTip(star, "Favorito (" + keyboard.Describe(ArcadeKeyAction.Favorite) + ")");
+			hint.SetToolTip(play, "Acción de juego (" + keyboard.Describe(ArcadeKeyAction.Play) + ")");
+			hint.SetToolTip(density, "Cambiar la vista (" + keyboard.Describe(ArcadeKeyAction.View) + ")");
+			hint.SetToolTip(sofaToggle, "Modo sofá (" + keyboard.Describe(ArcadeKeyAction.Sofa) + ")");
+			hint.SetToolTip(shelf, "Flechas para moverte · Intro o A para jugar");
+		};
+		refreshKeyboardHints();
 		f.Disposed += delegate
 		{
 			hint.Dispose();
 			searchDelay.Dispose();
 			gamepad?.Dispose();
 			portableMonitor?.Dispose();
+			libraryMonitor?.Dispose();
 			navigationMenu.Dispose();
 			groupingMenu.Dispose();
 			quickActions.Dispose();
@@ -1167,13 +1214,14 @@ internal partial class Program
 		_ = f.Handle;
 		f.PerformLayout();
 		fitWindow();
+		FitRailItems();
 		render();
 		if (ArcadePerformanceEnabled)
 		{
 			MeasureArcadeViewAndFilter(f, shelf, input);
 			return f;
 		}
-		if (!test && !String.IsNullOrWhiteSpace(openingEntry))
+		if ((!test || demoCapture) && !String.IsNullOrWhiteSpace(openingEntry))
 		{
 			Entry requested = games.FirstOrDefault(entry => String.Equals(entry.id, openingEntry, StringComparison.OrdinalIgnoreCase));
 			Entry found = requested == null ? null : shelf.Entries.FirstOrDefault(x => GameGroupId(x) == GameGroupId(requested));
@@ -1197,7 +1245,18 @@ internal partial class Program
 			ArcadeSearch.Verify();
 			VerifyCoverCrop();
 			VerifyWindowPlacement();
+			VerifyArcadeAccessibility();
+			VerifyLibraryChanges();
+			LibraryUserState.VerifyRecovery(Path.GetTempPath());
+			ArcadePrivateText.Verify();
 			Entry[] playableGames = games.Where(x => !IsAuxiliaryContent(x) && !x.hidden).ToArray();
+			if (playableGames.Length == 0)
+			{
+				if (shelf.Entries.Count != 0 || play.Enabled)
+					throw new InvalidOperationException("La biblioteca vacía tiene una acción de juego activa.");
+				File.WriteAllText(Path.Combine(Home, "COMPROBACION-INTERFAZ.txt"), "Biblioteca vacía comprobada.", Encoding.UTF8);
+				return f;
+			}
 			if (shelf.Entries.Count != playableGames.Where(x => !pairedDemo(x)).Select(GameGroupId).Distinct().Count())
 			{
 				throw new Exception("Biblioteca o portadas de prueba incompletas.");

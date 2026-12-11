@@ -305,9 +305,10 @@ internal sealed class LaunchMonitor
     {
         var result = new LaunchResult(outcome, message, session);
         string line = String.Join("\t", DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture),
-            Clean(title), outcome.ToString(), Clean(message), session.ToString("N"), Clean(editionId),
+            Clean(ArcadePrivateText.Clean(title)), outcome.ToString(), Clean(ArcadePrivateText.Clean(message)), session.ToString("N"),
+            Clean(DiagnosticCredentialText.Redact(editionId)),
             duration?.ToString(CultureInfo.InvariantCulture), pid?.ToString(CultureInfo.InvariantCulture),
-            exitCode?.ToString(CultureInfo.InvariantCulture), Clean(source),
+            exitCode?.ToString(CultureInfo.InvariantCulture), Clean(DiagnosticCredentialText.Redact(source)),
             processStarted?.ToString("o", CultureInfo.InvariantCulture));
         try
         {

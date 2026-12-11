@@ -181,7 +181,7 @@ internal static class SessionHistoryReader
         return matches;
     }
 
-    internal static string Diagnostic(SessionHistoryRow session, Version appVersion)
+    internal static string Diagnostic(SessionHistoryRow session, Version appVersion, SessionDurationValue duration = null)
     {
         var lines = new List<string>
         {
@@ -194,8 +194,12 @@ internal static class SessionHistoryReader
         };
         if (session.ExitCode.HasValue)
             lines.Add("Código del sistema: " + session.ExitCode.Value.ToString(CultureInfo.InvariantCulture));
-        if (session.DurationMilliseconds.HasValue)
-            lines.Add("Duración observada (ms): " + session.DurationMilliseconds.Value.ToString(CultureInfo.InvariantCulture));
+        duration ??= SessionDurationStore.Effective(session, null);
+        if (duration != null)
+        {
+            lines.Add("Duración (ms): " + duration.Milliseconds.ToString(CultureInfo.InvariantCulture));
+            lines.Add("Origen de la duración: " + duration.Label);
+        }
         return String.Join(Environment.NewLine, lines);
     }
 
@@ -224,6 +228,8 @@ internal partial class Program
     private static void ShowSessionHistory(Form parent, IEnumerable<Entry> games)
     {
         string path = Path.Combine(Home, "Historial-arranques.tsv");
+        string durationPath = Path.Combine(Home, "Duraciones-sesiones.json");
+        var durationStore = new SessionDurationStore(durationPath);
         var sources = games.GroupBy(game => game.id, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => Source(group.First()), StringComparer.OrdinalIgnoreCase);
 
@@ -254,7 +260,8 @@ internal partial class Program
             };
             var status = GLabel("", 9f, GFog);
             status.AutoSize = true;
-            foreach (var column in new[] { ("Fecha", 147), ("Juego", 246), ("Plataforma", 138), ("Resultado", 145), ("Duración observada", 145) })
+            foreach (var column in new[] { ("Fecha", 147), ("Juego", 185), ("Plataforma", 128), ("Resultado", 130),
+                ("Duración", 100), ("Origen", 150) })
                 list.Columns.Add(column.Item1, column.Item2);
 
             Label FilterLabel(string text)
@@ -276,7 +283,10 @@ internal partial class Program
             Button copy = GButton("Copiar diagnóstico");
             Button focus = GButton("Volver al juego");
             Button refresh = GButton("Actualizar");
-            foreach (Button button in new[] { copy, focus, refresh })
+            Button durationEdit = GButton("Ajustar duración");
+            Button durationImport = GButton("Importar tiempos");
+            Button durationTemplate = GButton("Plantilla de tiempo");
+            foreach (Button button in new[] { copy, focus, refresh, durationEdit, durationImport, durationTemplate })
             {
                 button.AutoSize = true;
                 button.MinimumSize = new Size(119, 32);
@@ -290,12 +300,20 @@ internal partial class Program
             IReadOnlyList<SessionHistoryRow> rows = Array.Empty<SessionHistoryRow>();
             DateTime observedWrite = DateTime.MinValue;
             long observedSize = -1;
+            DateTime durationWrite = DateTime.MinValue;
+            long durationSize = -1;
+            IReadOnlyDictionary<string, SessionDurationStore.Adjustment> adjustments =
+                new Dictionary<string, SessionDurationStore.Adjustment>();
             SessionHistoryRow Selected() => list.SelectedItems.Count == 0 ? null : list.SelectedItems[0].Tag as SessionHistoryRow;
+            SessionDurationValue Effective(SessionHistoryRow row) => SessionDurationStore.Effective(row, adjustments);
+            HashSet<Guid> LatestIds() => new HashSet<Guid>(SessionHistoryReader.Read(path, sources)
+                .Where(row => row.Id.HasValue).Select(row => row.Id.Value));
 
             void UpdateActions()
             {
                 SessionHistoryRow row = Selected();
                 copy.Enabled = row != null;
+                durationTemplate.Enabled = durationEdit.Enabled = row?.Id.HasValue == true;
                 using (Process running = row?.TryGetRunningProcess())
                 {
                     focus.Enabled = GetSessionWindow(running) != IntPtr.Zero;
@@ -303,8 +321,10 @@ internal partial class Program
                     {
                         ListViewItem item = list.SelectedItems[0];
                         item.SubItems[3].Text = running == null ? "Sin cierre registrado" : "Activa";
-                        item.SubItems[4].Text = running == null ? row.Duration :
-                            (DateTimeOffset.UtcNow - row.ProcessStarted.Value).ToString("g", CultureInfo.CurrentCulture);
+                        SessionDurationValue effective = Effective(row);
+                        item.SubItems[4].Text = effective?.Display ?? (running == null ? "—" :
+                            (DateTimeOffset.UtcNow - row.ProcessStarted.Value).ToString("g", CultureInfo.CurrentCulture));
+                        item.SubItems[5].Text = effective?.Label ?? (running == null ? "—" : "En curso");
                     }
                 }
             }
@@ -329,7 +349,9 @@ internal partial class Program
                             outcome.SelectedIndex == 3 && (row.Failed || row.Observed))
                             continue;
 
-                        var item = new ListViewItem(new[] { row.Started.LocalDateTime.ToString("g"), row.Title, row.Source, row.State, row.Duration })
+                        SessionDurationValue effective = Effective(row);
+                        var item = new ListViewItem(new[] { row.Started.LocalDateTime.ToString("g"), row.Title, row.Source,
+                            row.State, effective?.Display ?? "—", effective?.Label ?? "—" })
                         {
                             Tag = row
                         };
@@ -354,15 +376,27 @@ internal partial class Program
                     var file = new FileInfo(path);
                     long length = file.Exists ? file.Length : 0;
                     DateTime written = file.Exists ? file.LastWriteTimeUtc : DateTime.MinValue;
-                    if (!force && observedSize == length && observedWrite == written)
+                    var durationFile = new FileInfo(durationPath);
+                    long currentSize = durationFile.Exists ? durationFile.Length : 0;
+                    DateTime currentWrite = durationFile.Exists ? durationFile.LastWriteTimeUtc : DateTime.MinValue;
+                    if (!force && observedSize == length && observedWrite == written &&
+                        durationSize == currentSize && durationWrite == currentWrite)
                     {
                         UpdateActions();
                         return;
                     }
 
                     rows = SessionHistoryReader.Read(path, sources);
+                    try { adjustments = durationStore.Read(); }
+                    catch (Exception error) when (error is InvalidOperationException || error is ArgumentException ||
+                        error is IOException || error is UnauthorizedAccessException)
+                    {
+                        adjustments = new Dictionary<string, SessionDurationStore.Adjustment>();
+                    }
                     observedSize = length;
                     observedWrite = written;
+                    durationSize = currentSize;
+                    durationWrite = currentWrite;
                     string previous = source.SelectedItem as string;
                     source.BeginUpdate();
                     source.Items.Clear();
@@ -393,13 +427,65 @@ internal partial class Program
                     return;
                 try
                 {
-                    Clipboard.SetText(SessionHistoryReader.Diagnostic(current, typeof(Program).Assembly.GetName().Version));
+                    Clipboard.SetText(SessionHistoryReader.Diagnostic(current, typeof(Program).Assembly.GetName().Version, Effective(current)));
                     status.Text = "Diagnóstico copiado.";
                 }
                 catch (ExternalException)
                 {
                     status.Text = "El portapapeles no está disponible.";
                 }
+            };
+            durationEdit.Click += (_, __) =>
+            {
+                var row = Selected();
+                if (!(row?.Id is Guid id)) return;
+                try
+                {
+                    if (!ShowSessionDurationEdit(dialog, Effective(row), adjustments.TryGetValue(id.ToString("N"),
+                        out SessionDurationStore.Adjustment item) && item?.ManualMs != null, out long? duration)) return;
+                    durationStore.UpdateManual(id, duration, LatestIds());
+                    Load(true);
+                    status.Text = duration.HasValue ? "Ajuste guardado." : "Ajuste manual retirado.";
+                }
+                catch (Exception error) { status.Text = DiagnosticCredentialText.Redact(error.Message); }
+            };
+            durationImport.Click += (_, __) =>
+            {
+                using var picker = new OpenFileDialog { Filter = "Tiempos de sesión (*.json)|*.json", CheckFileExists = true };
+                if (picker.ShowDialog(dialog) != DialogResult.OK) return;
+                try
+                {
+                    if (new FileInfo(picker.FileName).Length > 4000000)
+                        throw new InvalidDataException("El archivo supera el límite de importación.");
+                    var imported = SessionDurationStore.ReadImport(File.ReadAllText(picker.FileName), LatestIds());
+                    string message = "Se aplicarán tiempos a " + imported.Count + " sesiones. Las duraciones manuales y observadas conservan prioridad.";
+                    if (MessageBox.Show(dialog, message, "Confirmar importación", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+                    durationStore.ApplyImport(imported, LatestIds());
+                    Load(true);
+                    status.Text = imported.Count + " tiempos importados.";
+                }
+                catch (Exception error) { status.Text = DiagnosticCredentialText.Redact(error.Message); }
+            };
+            durationTemplate.Click += (_, __) =>
+            {
+                var row = Selected();
+                if (!(row?.Id is Guid id)) return;
+                using var picker = new SaveFileDialog { Filter = "Tiempos de sesión (*.json)|*.json", FileName = "Tiempos-Arcade.json", OverwritePrompt = true };
+                if (picker.ShowDialog(dialog) != DialogResult.OK) return;
+                try
+                {
+                    WriteAtomic(picker.FileName, SteamJson().Serialize(new SessionDurationStore.Import
+                    {
+                        Version = 1,
+                        Sessions = new[] { new SessionDurationStore.ImportRow
+                        {
+                            Session = id.ToString("N"),
+                            DurationMs = Effective(row)?.Milliseconds ?? 0L
+                        } }
+                    }));
+                    status.Text = "Plantilla guardada. DurationMs se expresa en milisegundos.";
+                }
+                catch (Exception error) { status.Text = DiagnosticCredentialText.Redact(error.Message); }
             };
             focus.Click += (_, __) =>
             {
@@ -422,6 +508,44 @@ internal partial class Program
             timer.Start();
             dialog.ShowDialog(parent);
         }
+    }
+
+    private static bool ShowSessionDurationEdit(Form parent, SessionDurationValue current, bool hasManual, out long? duration)
+    {
+        using var dialog = new Form
+        {
+            Text = "Ajustar duración de la sesión", ClientSize = new Size(420, 160),
+            MinimumSize = new Size(395, 180), StartPosition = FormStartPosition.CenterParent,
+            AutoScaleMode = AutoScaleMode.Dpi, BackColor = GSide, ForeColor = GInk
+        };
+        var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12) };
+        var label = GLabel("Duración en minutos · " + (current?.Label ?? "Sin dato anterior"), 10f, GInk);
+        label.AutoSize = true;
+        var minutes = new NumericUpDown
+        {
+            DecimalPlaces = 3, Maximum = SessionDurationStore.MaximumMilliseconds / 60000m,
+            Value = (current?.Milliseconds ?? 0L) / 60000m, Width = 145, AccessibleName = "Duración de la sesión en minutos"
+        };
+        var actions = new FlowLayoutPanel { AutoSize = true };
+        Button apply = GButton("Guardar ajuste", true);
+        Button reset = GButton("Quitar ajuste");
+        apply.AutoSize = reset.AutoSize = true;
+        apply.MinimumSize = reset.MinimumSize = new Size(135, 32);
+        reset.Enabled = hasManual;
+        long? result = null;
+        apply.Click += (_, _) =>
+        {
+            result = Decimal.ToInt64(Decimal.Round(minutes.Value * 60000m));
+            dialog.DialogResult = DialogResult.OK;
+        };
+        reset.Click += (_, _) => { dialog.DialogResult = DialogResult.OK; };
+        actions.Controls.AddRange(new Control[] { apply, reset });
+        layout.Controls.AddRange(new Control[] { label, minutes, actions });
+        dialog.Controls.Add(layout);
+        dialog.AcceptButton = apply;
+        bool confirmed = dialog.ShowDialog(parent) == DialogResult.OK;
+        duration = result;
+        return confirmed;
     }
 
     private static IntPtr GetSessionWindow(Process running)

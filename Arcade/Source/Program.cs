@@ -254,7 +254,7 @@ internal partial class Program
 		bool flag = string.Equals(f, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), StringComparison.OrdinalIgnoreCase);
 		if (!source.Any((string x) => Inside(f, x)) && !flag && !IsApprovedClient(f) &&
 			!IsExplicitRoute(e, f) && !IsPortableRoot(f) && !IsManualGameRoute(e, f) &&
-			!IsVerifiedStoreExecutable(e, f) && !IsArcadePortableExecutable(f) &&
+			!IsVerifiedStoreExecutable(e, f) && !IsArcadePortableExecutable(f) && !IsDetectedSteamClient(f) &&
 			!string.Equals(f, "C:\\XboxGames\\Grand Theft Auto VI\\AmericasLauncher.exe", StringComparison.OrdinalIgnoreCase))
 		{
 			return "Ejecutable fuera de las rutas validadas";
@@ -552,11 +552,7 @@ internal partial class Program
 			if (flag)
 			{
 				Entry[] localCatalog = list.ToArray();
-				LoadSteamCache(list);
-				LoadGalaxyLibrary(list);
-				MergeVerifiedStoreInstalls(list);
-				ApplyManualMetadata(list);
-				ReloadRelationshipGroups(list);
+				EnrichLibrary(list);
 				List<Entry> list2 = localCatalog.Where(e => Reason(e).Length == 0).ToList();
 				var report = new List<string>
 				{
@@ -605,15 +601,29 @@ internal partial class Program
 				File.WriteAllLines(Path.Combine(Home, "COMPROBACION.txt"), report, Encoding.UTF8);
 				return 0;
 			}
-			LoadSteamCache(list);
-			LoadGalaxyLibrary(list);
-			MergeVerifiedStoreInstalls(list);
-			ApplyManualMetadata(list);
-			ReloadRelationshipGroups(list);
+			EnrichLibrary(list);
 			MarkArcadeCatalogReady(list.Count);
 			if (ArcadePerformanceEnabled)
 			{
 				using (Galaxy(list)) { }
+				return 0;
+			}
+			string demoCapture = RequestedOption(argv, "--captura-demo");
+			if (demoCapture != null)
+			{
+				if (!IsArcadeDemo || !Path.GetExtension(demoCapture).Equals(".png", StringComparison.OrdinalIgnoreCase))
+					throw new InvalidOperationException("La captura necesita una biblioteca de demostración y un archivo PNG.");
+				using Form previewForm = Galaxy(list, RequestedOption(argv, "--entry"));
+				previewForm.Opacity = 0;
+				previewForm.ShowInTaskbar = false;
+				previewForm.Show();
+				Application.DoEvents();
+				Control content = previewForm.Controls.OfType<TableLayoutPanel>().First();
+				content.PerformLayout();
+				using var bitmap = new Bitmap(content.Width, content.Height);
+				content.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+				using var output = new FileStream(demoCapture, FileMode.CreateNew, FileAccess.Write);
+				bitmap.Save(output, ImageFormat.Png);
 				return 0;
 			}
 			if (argv.Contains("--render-real-preview"))
@@ -628,7 +638,7 @@ internal partial class Program
 		}
 		catch (Exception ex)
 		{
-			if (flag || argv.Contains("--render-real-preview") || argv.Contains("--medir-rendimiento"))
+			if (flag || argv.Contains("--render-real-preview") || argv.Contains("--medir-rendimiento") || argv.Contains("--captura-demo"))
 			{
 				File.WriteAllText(Path.Combine(Home, "COMPROBACION-ERROR.txt"), ex.Message, Encoding.UTF8);
 			}
@@ -645,7 +655,7 @@ internal partial class Program
 	private static List<Entry> ParseCatalog(string path)
 	{
 		var entries = SteamJson().Deserialize<List<Entry>>(File.ReadAllText(path, Encoding.UTF8));
-		if (entries == null || entries.Count == 0 ||
+		if (entries == null ||
 			entries.Any(e => e == null || String.IsNullOrWhiteSpace(e.id) || String.IsNullOrWhiteSpace(e.title)) ||
 			entries.Select(e => e.id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entries.Count)
 			throw new InvalidDataException("Catálogo defectuoso.");
@@ -677,6 +687,7 @@ internal partial class Program
 				throw new InvalidDataException("Catalogo.json no se pudo abrir y no hay una copia legible.", original);
 		}
 		MergeManualGames(entries);
+		routeOverrides = null;
 		ApplyManualRoutes(entries);
 		ApplyPortableArcadePaths(entries);
 		return entries;
@@ -685,12 +696,21 @@ internal partial class Program
 	private static List<Entry> ReadLibrary()
 	{
 		List<Entry> entries = ReadCatalog();
-		LoadSteamCache(entries);
-		LoadGalaxyLibrary(entries);
-		MergeVerifiedStoreInstalls(entries);
+		EnrichLibrary(entries);
+		return entries;
+	}
+
+	private static void EnrichLibrary(List<Entry> entries)
+	{
+		if (!IsArcadeDemo)
+		{
+			LoadSteamCache(entries);
+			MergeLiveSteamInstalls(entries);
+			LoadGalaxyLibrary(entries);
+			MergeVerifiedStoreInstalls(entries);
+		}
 		ApplyManualMetadata(entries);
 		ReloadRelationshipGroups(entries);
-		return entries;
 	}
 
 	private static string EffectiveState(Entry x)
@@ -954,12 +974,13 @@ internal partial class Program
 		button.UseMnemonic = false;
 		button.FlatStyle = FlatStyle.Flat;
 		button.BackColor = (primary ? GAccent : GPanel);
-		button.ForeColor = (primary ? GBack : GInk);
+		button.ForeColor = primary ? (ArcadeHighContrast ? SystemColors.HighlightText : GBack) : GInk;
 		button.Font = Typeface(10f, FontStyle.Bold);
 		button.Cursor = Cursors.Hand;
 		Button button2 = button;
 		button2.FlatAppearance.BorderColor = (primary ? GAccent : GEdge);
-		button2.FlatAppearance.MouseOverBackColor = (primary ? Color.FromArgb(226, 204, 254) : Color.FromArgb(51, 46, 65));
+		button2.FlatAppearance.MouseOverBackColor = ArcadeHighContrast ? button.BackColor :
+			(primary ? Color.FromArgb(226, 204, 254) : Color.FromArgb(51, 46, 65));
 		return button2;
 	}
 

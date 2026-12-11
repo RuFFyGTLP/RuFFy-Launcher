@@ -1,0 +1,31 @@
+# RuFFy Arcade · Público y validación
+
+Comparación consultada el 11 de diciembre de 2026.
+
+- GOG Galaxy ya combina bibliotecas y organiza títulos, incluso los que no están instalados. Su página indica que siguen haciendo falta los clientes de cada plataforma para tareas específicas. [GOG Galaxy](https://www.gog.com/galaxy)
+- Playnite ofrece importación, emulación, pantalla completa con mando y distribución gratuita. Una biblioteca unificada o un modo de salón por sí solos ofrecen poca base para diferenciar Arcade. [Playnite](https://playnite.link/)
+- LaunchBox comercializa una experiencia de salón con Big Box dentro de sus planes para Windows. Esto demuestra que existe un producto de pago en el segmento, sin establecer la demanda de Arcade. [LaunchBox Premium](https://go.launchbox-app.com/premium?t=windows)
+
+## Primer público que probaría
+
+Personas que ya gestionan un PC Windows con **varios clientes, más de una unidad y alguna instalación manual o de emulación**. El problema que interesa medir es recuperar la ruta y el perfil correcto después de mover, reparar o reinstalar. Los jugadores de una sola tienda y quienes buscan exclusivamente un modo salón quedan como grupos de comparación.
+
+La propuesta para el piloto es diagnosticar y reparar una ficha con un recorrido que conserve el catálogo y, cuando corresponda, las partidas. Germà puede mostrar esa capacidad con una biblioteca sintética y un proceso observable. La comparación de productos orienta la hipótesis. Aún faltan pruebas voluntarias que confirmen el problema y la disposición a cambiar.
+
+## Medición con participantes voluntarios
+
+- Reclutar tres a cinco personas con la situación descrita, con autorización previa. Usar sus herramientas habituales como referencia cuando lo acepten.
+- Medir desde el mismo punto de partida tres tareas: localizar un título concreto, reparar la ruta de Estación de Niebla y volver a la edición de la última sesión.
+- Alternar el orden de las herramientas. Registrar segundos, errores, ayuda solicitada y si la persona pudo completar la tarea. Separar tiempos de arranque de cliente, tiempo de búsqueda y tiempo de resolución.
+- Usar un identificador de prueba y guardar tiempos y resultados. La hoja de incidencias queda local para que la persona revise los datos antes de compartirlos.
+- Exigir una señal consistente en al menos dos tareas antes de dar por validado el público. Si la mayoría necesita ayuda para entender la reparación, corregir el flujo y repetir antes de plantear contratación.
+
+## Vías de sostenibilidad
+
+| Vía | Qué se puede demostrar | Qué hay que validar |
+|---|---|---|
+| Proyecto personal | Demo independiente y uso propio con catálogo grande. | Horas mensuales de mantenimiento y cuántos cambios de tiendas requieren atención manual. |
+| Soporte por instalación | Diagnóstico de rutas, traslado de biblioteca y recuperación con comprobación acordada. El canal comercial existente es contacto@ruffy.es. | Interés real, alcance asumible en solitario y cuántas instalaciones requieren soporte posterior. |
+| Acuerdo con un equipo pequeño | Un procedimiento reproducible para configurar y mantener varias máquinas con bibliotecas autorizadas. | Volumen de equipos, necesidades comunes, soporte por versión y persona responsable de contratar. |
+
+**Decisión provisional.** Mantener el núcleo como proyecto personal mientras se valida soporte por instalación. Considerar acuerdos de equipo solo después de comprobar repetibilidad en otro PC. Estas elecciones no presuponen una oferta publicada ni una tarifa definida.

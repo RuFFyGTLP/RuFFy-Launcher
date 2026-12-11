@@ -21,6 +21,14 @@ internal partial class Program
         public List<string> observations { get; set; }
     }
 
+    private sealed class ScanProgress
+    {
+        public string phase { get; set; }
+        public int completed { get; set; }
+        public int total { get; set; }
+        public int proposals { get; set; }
+    }
+
     private sealed class ScanChange
     {
         public string id { get; set; }
@@ -39,6 +47,8 @@ internal partial class Program
     {
         public string status { get; set; }
         public string attemptUtc { get; set; }
+        public int? changes { get; set; }
+        public bool reused { get; set; }
         public Dictionary<string, SyncSource> sources { get; set; }
     }
 
@@ -48,6 +58,14 @@ internal partial class Program
         public int count { get; set; }
         public string lastSuccessUtc { get; set; }
         public string message { get; set; }
+        public int? changes { get; set; }
+    }
+
+    private sealed class SyncProgress
+    {
+        public string phase { get; set; }
+        public string source { get; set; }
+        public string[] completed { get; set; }
     }
 
     private static string SteamFoldersPath => Path.Combine(Home, "Bibliotecas-Steam.json");
@@ -96,7 +114,7 @@ internal partial class Program
     }
 
     private static async Task<ScanReport> ScanLibraryAsync(string action, string plan = null, string[] ids = null,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default, string progress = null)
     {
         string prefix = Path.Combine(Path.GetTempPath(), "RuffyArcade-" + Guid.NewGuid().ToString("N"));
         string resultPath = prefix + "-result.json";
@@ -106,6 +124,8 @@ internal partial class Program
             " " + action + " -ResultFile " + Quote(resultPath);
         if (File.Exists(SteamFoldersPath))
             arguments += " -SteamLibraryFile " + Quote(SteamFoldersPath);
+        if (progress != null)
+            arguments += " -ProgressFile " + Quote(progress);
 
         try
         {
@@ -140,6 +160,9 @@ internal partial class Program
             yield break;
 
         yield return "Último intento en Galaxy " + LocalSyncTime(report.attemptUtc);
+        if (report.changes.HasValue)
+            yield return report.reused ? "Se reutilizó el catálogo local. Cambios: " + report.changes :
+                "Cambios en la biblioteca: " + report.changes;
         foreach (var source in report.sources.OrderBy(pair => pair.Key))
         {
             if (!GalaxyNames.TryGetValue(source.Key, out string name))
@@ -147,6 +170,7 @@ internal partial class Program
             SyncSource value = source.Value;
             string detail = value.status == "current" ? "actualizado" : value.status == "stale" ? "copia anterior" :
                 value.status == "empty" ? "sin fichas" : "error";
+            if (value.changes.HasValue) detail += " · " + value.changes + " cambios";
             yield return name + " · " + detail + " · " + value.count + " fichas · último éxito " +
                 LocalSyncTime(value.lastSuccessUtc) + (String.IsNullOrEmpty(value.message) ? "" : " · " + value.message);
         }
@@ -247,7 +271,7 @@ internal partial class Program
             var quality = AddButton("Campos pendientes");
             var relationships = AddButton("Relaciones y duplicados");
             var batch = AddButton("Editar por lotes");
-            var about = AddButton("Acerca de Arcade");
+            var about = AddButton("Estado y ayuda");
             var auxiliary = AddButton("Complementos y herramientas");
             var thumbnails = AddButton("Miniaturas");
             var update = AddButton("Instalar actualización");
@@ -270,7 +294,8 @@ internal partial class Program
             {
                 buttons.Enabled = !busy;
                 changes.Enabled = !busy;
-                apply.Enabled = !busy && preview?.changes?.Count > 0;
+                scan.Enabled = restore.Enabled = folder.Enabled = galaxy.Enabled = steam.Enabled = !IsArcadeDemo;
+                apply.Enabled = !IsArcadeDemo && !busy && preview?.changes?.Count > 0;
                 cancel.Enabled = busy && requestCancel != null;
             }
 
@@ -301,11 +326,41 @@ internal partial class Program
             {
                 preview = null;
                 changes.Items.Clear();
+                string progress = Path.Combine(Path.GetTempPath(), "RuffyArcade-scan-" + Guid.NewGuid().ToString("N") + ".json");
                 using (var cancellation = new CancellationTokenSource())
+                using (var observe = new System.Windows.Forms.Timer { Interval = 120 })
                 {
                     requestCancel = cancellation.Cancel;
                     UpdateControls();
-                    preview = await ScanLibraryAsync("-ScanOnly", cancellation: cancellation.Token);
+                    observe.Tick += (_, _) =>
+                    {
+                        if (cancellation.IsCancellationRequested) return;
+                        string json = TryReadSmallFile(progress);
+                        if (String.IsNullOrEmpty(json)) return;
+                        try
+                        {
+                            ScanProgress current = SteamJson().Deserialize<ScanProgress>(json);
+                            string phase = current?.phase switch
+                            {
+                                "steam" => "Revisando Steam",
+                                "xbox" => "Revisando Xbox y Microsoft Store",
+                                "epic" => "Revisando Epic Games",
+                                "finished" => "Preparando la previsualización",
+                                _ => null
+                            };
+                            if (phase != null)
+                                status.Text = phase + " · " + current.completed + " de " + current.total +
+                                    " fuentes revisadas · " + current.proposals + " propuestas";
+                        }
+                        catch (Exception error) when (error is InvalidOperationException || error is ArgumentException) { }
+                    };
+                    observe.Start();
+                    try { preview = await ScanLibraryAsync("-ScanOnly", cancellation: cancellation.Token, progress: progress); }
+                    finally
+                    {
+                        observe.Stop();
+                        if (File.Exists(progress)) File.Delete(progress);
+                    }
                 }
                 foreach (ScanChange change in preview.changes ?? new List<ScanChange>())
                     changes.Items.Add(change, true);
@@ -352,17 +407,44 @@ internal partial class Program
             galaxy.Click += async (_, _) => await Run("Leyendo bibliotecas de Galaxy…", async () =>
             {
                 int code;
-                string signal = Path.Combine(Path.GetTempPath(), "RuffyArcade-cancel-" + Guid.NewGuid().ToString("N"));
+                string session = Path.Combine(Path.GetTempPath(), "RuffyArcade-galaxy-" + Guid.NewGuid().ToString("N"));
+                string signal = session + ".cancel";
+                string progress = session + ".json";
+                using var observe = new System.Windows.Forms.Timer { Interval = 120 };
+                observe.Tick += (_, _) =>
+                {
+                    if (File.Exists(signal)) return;
+                    string json = TryReadSmallFile(progress);
+                    if (json == null) return;
+                    try
+                    {
+                        SyncProgress current = SteamJson().Deserialize<SyncProgress>(json);
+                        if (current?.phase == "comparing" && current.source != null &&
+                            GalaxyNames.TryGetValue(current.source, out string platform))
+                            status.Text = "Comprobando " + platform + " · " + (current.completed?.Length ?? 0) +
+                                " de " + GalaxyNames.Count + " fuentes revisadas.";
+                        else if (current?.phase == "saving" || current?.phase == "finished")
+                        {
+                            requestCancel = null;
+                            status.Text = "Guardando el resultado de Galaxy…";
+                            UpdateControls();
+                        }
+                    }
+                    catch (Exception error) when (error is InvalidOperationException || error is ArgumentException) { }
+                };
                 requestCancel = () => File.WriteAllText(signal, "");
                 UpdateControls();
+                observe.Start();
                 try
                 {
                     code = await RunLibraryToolAsync("python.exe", "-I " + Quote(Path.Combine(Home, "Importar-Bibliotecas-Galaxy.py")) +
-                        " --cancel-file " + Quote(signal));
+                        " --cancel-file " + Quote(signal) + " --progress-file " + Quote(progress));
                 }
                 finally
                 {
+                    observe.Stop();
                     if (File.Exists(signal)) File.Delete(signal);
+                    if (File.Exists(progress)) File.Delete(progress);
                     ShowSync();
                 }
                 status.Text = code == 0 ? "Galaxy actualizado. Las fichas se cargarán al cerrar este panel." :
@@ -385,7 +467,14 @@ internal partial class Program
             quality.Click += (_, _) => openFromPanel(ShowCatalogQuality(dialog, games));
             relationships.Click += (_, _) => ShowGameRelationships(dialog, games, LegacyGameGroupId);
             batch.Click += (_, _) => ShowMetadataBatch(dialog, games);
-            about.Click += (_, _) => ShowArcadeAbout(dialog);
+            about.Click += (_, _) => ShowArcadeStatus(dialog, games.ToArray(), new[]
+            {
+                new KeyValuePair<string, Action>("Versión e integridad", () => ShowArcadeAbout(dialog)),
+                new KeyValuePair<string, Action>("Fuentes y sincronización", ShowSync),
+                new KeyValuePair<string, Action>("Historial de arranques", () => ShowSessionHistory(dialog, games)),
+                new KeyValuePair<string, Action>("Campos pendientes", () => openFromPanel(ShowCatalogQuality(dialog, games))),
+                new KeyValuePair<string, Action>("Conservar o restaurar catálogo", () => restore.PerformClick())
+            });
             auxiliary.Click += (_, _) => ShowAuxiliaryContent(dialog, games, entry => ShowLaunchDiagnosis(dialog, entry));
             thumbnails.Click += (_, _) => ShowThumbnailOptions(dialog);
             update.Click += (_, _) => ShowArcadeUpdate(dialog);

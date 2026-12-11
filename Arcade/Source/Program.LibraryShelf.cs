@@ -102,9 +102,7 @@ internal partial class Program
             current = entry;
             foreach (Poster card in visible.Values)
             {
-                card.Chosen = card.Game == entry;
-                card.Fav = favorite(card.Game);
-                card.Invalidate();
+                card.SetPresentation(card.Game == entry, favorite(card.Game));
             }
         }
 
@@ -200,8 +198,7 @@ internal partial class Program
                     {
                         card = spare.Count > 0 ? spare.Pop() : CreateCard(entries[i]);
                         card.Bind(entries[i], status(entries[i]), Compact);
-                        card.Chosen = current == entries[i];
-                        card.Fav = favorite(entries[i]);
+                        card.SetPresentation(current == entries[i], favorite(entries[i]));
                         visible.Add(i, card);
                     }
                     if (artworkWidths.TryGetValue(card, out int artWidth) &&

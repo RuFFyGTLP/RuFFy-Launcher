@@ -91,7 +91,8 @@ internal partial class Program
             var export = new Button { AutoSize = true, Text = "Exportar…" };
             var import = new Button { AutoSize = true, Text = "Importar…" };
             var compatibility = new Button { AutoSize = true, Text = "Compatibilidad…" };
-            actions.Controls.AddRange(new Control[] { choose, backup, compare, restore, retention, catalog, export, import, compatibility });
+            var activity = new Button { AutoSize = true, Text = "Última partida y copia" };
+            actions.Controls.AddRange(new Control[] { choose, backup, compare, restore, retention, catalog, export, import, compatibility, activity });
             var copies = new ListBox { Dock = DockStyle.Fill, AccessibleName = "Copias verificables" };
             var feedback = new Label
             {
@@ -115,6 +116,7 @@ internal partial class Program
                 compare.Enabled = !busy && folder.Text.Length > 0 && copies.SelectedItem != null;
                 export.Enabled = !busy && copies.SelectedItem != null;
                 import.Enabled = compatibility.Enabled = !busy;
+                activity.Enabled = !busy;
                 backup.Enabled = !busy && folder.Text.Length > 0;
                 restore.Enabled = !busy && folder.Text.Length > 0 && copies.SelectedItem != null;
             };
@@ -220,6 +222,7 @@ internal partial class Program
                 }
             };
             compatibility.Click += (_, _) => ShowCompatibility(dialog, game, store);
+            activity.Click += async (_, _) => await run(() => store.InspectActivity(game.exe).Describe());
 
             copies.SelectedIndexChanged += (_, _) => updateActions();
             dialog.FormClosing += (_, e) => { e.Cancel = busy; };

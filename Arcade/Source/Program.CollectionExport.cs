@@ -33,9 +33,10 @@ internal partial class Program
             return SteamJson().Serialize(new
             {
                 version = 1,
-                coleccion = collectionName,
+                coleccion = DiagnosticCredentialText.Redact(collectionName),
                 campos = fields.Select(field => field.Key).ToArray(),
-                juegos = members.Select(entry => fields.ToDictionary(field => field.Key, field => field.Value(entry) ?? "")).ToArray()
+                juegos = members.Select(entry => fields.ToDictionary(field => field.Key,
+                    field => DiagnosticCredentialText.Redact(field.Value(entry)) ?? "")).ToArray()
             });
         }
 
@@ -47,7 +48,7 @@ internal partial class Program
 
     private static string CollectionCsvCell(string value)
     {
-        value ??= "";
+        value = DiagnosticCredentialText.Redact(value) ?? "";
         string first = value.TrimStart();
         if (first.Length > 0 && "=+-@".IndexOf(first[0]) >= 0 ||
             value.Length > 0 && (value[0] == '\t' || value[0] == '\r' || value[0] == '\n'))
@@ -58,7 +59,7 @@ internal partial class Program
     private static string CollectionFileName(string name)
     {
         var invalid = new HashSet<char>(Path.GetInvalidFileNameChars());
-        string safe = new string((name ?? "").Where(ch => !invalid.Contains(ch)).Take(65).ToArray()).Trim(' ', '.');
+        string safe = new string((DiagnosticCredentialText.Redact(name) ?? "").Where(ch => !invalid.Contains(ch)).Take(65).ToArray()).Trim(' ', '.');
         return safe.Length == 0 ? "RuFFy Arcade - Colección" : "RuFFy Arcade - " + safe;
     }
 

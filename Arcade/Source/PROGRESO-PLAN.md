@@ -48,3 +48,20 @@ Siguiente bloque de código propuesto · **46–48, 51–60, 66–70 y 71–80**
 | 85–87 | Inspección por SHA-256 o firma CMS con lista de confianza explícita, actualización asistida y migraciones recuperables. Pasan rechazo de paquete alterado, migraciones de dos esquemas previos y reversión tras una interrupción. | La firma positiva necesita un firmante real de confianza. |
 
 Siguiente bloque · **56–58, 60, 66, 69–70, 76, 79–80 y 88–100**. También permanecen los casos parciales de las tres entregas.
+
+## Entrega 1.4.0 · 11 de diciembre de 2026
+
+| Puntos | Implementación y evidencia | Por comprobar o completar |
+|---|---|---|
+| 56–58 | Atajos editables con detección de conflictos. Fichas virtuales con nombre accesible, estado, acción y selección. Alto contraste y preferencia de movimiento reducido. Fixture STA prueba reasignación, teclas reservadas, fichas recicladas y paleta. | Recorrido con Narrador operativo y control de aspecto en monitor físico. |
+| 60 | Asistente de primer inicio repetible desde Configuración. Una biblioteca vacía abre y no activa la acción Jugar. | Recorrido visual del asistente y apertura de primera ficha. |
+| 64 | Historial distingue duración observada, importada y manual. Valida GUID conocido y no suma importaciones que corresponden a la misma sesión. Pasan 17 casos aislados. | Validación visual de importación y ajustes en una sesión real. |
+| 66, 69–70 | Actividad y última copia verificada por perfil, sugerencias por filtros con exclusiones y comparador de instalaciones con preferencia. Fixtures de actividad, exclusiones y preferencia por edición. | Contrastar uso físico de una carpeta de partidas y dos instalaciones verificadas. |
+| 75–76, 79–80 | Progreso por fuente, cancelación, reutilización incremental y observación agrupada. Una ráfaga de tres escrituras causó una recarga. Probados WAL, segunda importación sin cambios, cortes alrededor de reemplazos y bloqueo concurrente de copias de partidas. | Aplicar guiones con cliente de tienda real y una biblioteca físicamente desconectada. |
+| 77 | Las preferencias JSON versionadas pueden abrir una copia legible si la activa está dañada. El ajuste previo y el archivo dañado se conservan al guardar. Estado y ayuda identifica las recuperaciones. | Validar casos reales de corrupción sin respaldo y datos externos con estructura incoherente. |
+| 88–90 | Redacción y bloqueo de credenciales etiquetadas en diagnósticos y exportaciones, panel de estado con acciones y guía de compatibilidad. Verificadas exportaciones sintéticas y rechazo de paquetes con argumentos sensibles. | Actualizar la matriz tras los ensayos físicos y de otra máquina. |
+| 91–92, 95, 99 | Comparación de alternativas, hipótesis de público, vías de sostenibilidad y procedimiento de ensayo. El recorrido automatizado mide búsqueda, arreglo de ruta y selección de la edición reciente. | La medición es local y sintética. Otro PC y sesiones voluntarias siguen pendientes, igual que la validación del público y el interés comercial. |
+| 93–94, 96–98 | Demo con tres fichas y portadas sintéticas, generador y prueba reproducible, guiones, formato local de incidencias con vista previa y captura de biblioteca. | Grabación con interacción real y revisión de una copia limpia antes de distribuir. |
+| 100 | Cada entrega instalada actualiza este registro con comprobaciones y pendientes. | Mantenerlo al cerrar los casos físicos y los puntos parciales. |
+
+Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador, y seguimiento de los tres manifiestos Steam, Absolum y Fortnite desde sus clientes. Siguen abiertos los alcances parciales de emulación y metadatos de la 1.1.0 y de validación técnica de las entregas 1.2.0 y 1.3.0. El registro no sustituye los cien criterios originales.

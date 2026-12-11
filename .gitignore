@@ -12,6 +12,8 @@
 !/Arcade/Comprobar-Arcade.ps1
 !/Arcade/Preparar-ArcadePortatil.ps1
 !/Arcade/Instalar-ArcadeLocal.ps1
+!/Arcade/Crear-Demo-Arcade.ps1
+!/Arcade/Probar-Demo-Arcade.ps1
 !/Arcade/Catalogo-base.json
 /Arcade/Source/bin/
 /Arcade/Source/obj/

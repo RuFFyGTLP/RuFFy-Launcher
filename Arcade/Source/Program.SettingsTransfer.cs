@@ -175,6 +175,8 @@ internal sealed class SettingsTransferStore
             ["Preferencias.txt"] = "preferencias",
             ["Ediciones.json"] = "preferencias",
             ["Mandos.json"] = "preferencias",
+            ["Accesibilidad.json"] = "preferencias",
+            ["Sugerencias-excluidas.json"] = "preferencias",
             ["Ventana.json"] = "preferencias",
             ["Miniaturas-limite.json"] = "preferencias",
             ["Rutas-manuales.json"] = "rutas",
@@ -445,14 +447,17 @@ internal sealed class SettingsTransferStore
         if (bytes == null || bytes.Length > MaxFile)
             throw new InvalidDataException("El archivo de configuración supera el tamaño admitido.");
         string contents = Utf8.GetString(bytes).TrimStart('\uFEFF');
-        if (CredentialField.IsMatch(contents))
+        if (CredentialField.IsMatch(contents) || DiagnosticCredentialText.Contains(contents))
             throw new InvalidDataException("El archivo " + name + " contiene un posible secreto. Corrige el ajuste antes de transferirlo.");
         if (!name.EndsWith(".json", StringComparison.Ordinal)) return;
         object data = Json().DeserializeObject(contents);
+        if (DiagnosticCredentialText.ContainsStructure(data))
+            throw new InvalidDataException("El archivo " + name + " contiene un posible secreto. Corrige el ajuste antes de transferirlo.");
         if (name == "Miniaturas-limite.json" && data is int limit && limit >= 0)
             return;
         bool expectsArray = name == "Juegos-manuales.json" || name == "Bibliotecas-locales.json" ||
-            name == "Bibliotecas-Steam.json" || name == "Colecciones.json" || name == "Cola-proximos.json";
+            name == "Bibliotecas-Steam.json" || name == "Colecciones.json" || name == "Cola-proximos.json" ||
+            name == "Sugerencias-excluidas.json";
         if (expectsArray ? !(data is object[]) : !(data is Dictionary<string, object>))
             throw new InvalidDataException("El archivo " + name + " no tiene la estructura esperada.");
     }

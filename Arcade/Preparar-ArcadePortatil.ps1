@@ -76,7 +76,7 @@ try{
   'Juegos-manuales.json','Metadatos-manuales.json','Ediciones-equivalentes.json','Favoritos.txt',
   'Colecciones.json','Preferencias.txt','Ediciones.json','Rutas-manuales.json',
   'Relaciones-juegos.json','Progreso-juegos.json','Cola-proximos.json','Vistas-colecciones.json',
-  'Mandos.json','Ventana.json','Miniaturas-limite.json',
+  'Mandos.json','Ventana.json','Miniaturas-limite.json','Accesibilidad.json','Sugerencias-excluidas.json',
   'Bibliotecas-locales.json','Bibliotecas-Steam.json')
  if($IncludeAccountCache){$files+=@('Steam-biblioteca-local.json','Galaxy-bibliotecas-locales.json','Galaxy-sincronizacion.json')}
  foreach($file in $files){

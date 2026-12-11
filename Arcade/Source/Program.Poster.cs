@@ -37,6 +37,9 @@ internal partial class Program
 
 		public Poster(Entry e)
 		{
+			AccessibleRole = AccessibleRole.PushButton;
+			AccessibleDescription = "Selecciona la ficha. Para jugar, pulsa Entrar o usa el botón Jugar.";
+			AccessibleDefaultActionDescription = "Seleccionar ficha";
 			Bind(e, "", false);
 			Cursor = Cursors.Hand;
 			base.FlatStyle = FlatStyle.Flat;
@@ -53,8 +56,38 @@ internal partial class Program
 			Text = entry.id == "tp-dolphin" ? "Zelda: Twilight Princess" : entry.title;
 			availability = state;
 			compact = isCompact;
-			AccessibleName = Text + ", " + entry.system + ", " + state;
+			Chosen = false;
+			Fav = false;
+			AnnouncePresentation();
 			Invalidate();
+		}
+
+		public void SetPresentation(bool chosen, bool favorite)
+		{
+			if (Chosen == chosen && Fav == favorite) return;
+			Chosen = chosen;
+			Fav = favorite;
+			AnnouncePresentation();
+			Invalidate();
+		}
+
+		private void AnnouncePresentation()
+		{
+			string name = PosterAccessibilityText(Text, Game.system, availability, Chosen, Fav);
+			if (String.Equals(AccessibleName, name, StringComparison.Ordinal)) return;
+			AccessibleName = name;
+			if (IsHandleCreated)
+				AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
+		}
+
+		private string VisualState => (Chosen ? "Seleccionado · " : "") + availability;
+
+		private void PaintFocus(Graphics graphics, Rectangle surrounding, int padding)
+		{
+			if (!Focused) return;
+			surrounding.Inflate(-padding, -padding);
+			if (surrounding.Width <= 0 || surrounding.Height <= 0) return;
+			ControlPaint.DrawFocusRectangle(graphics, surrounding, GInk, GPanel);
 		}
 
 		public void ReleaseArtwork()
@@ -121,7 +154,7 @@ internal partial class Program
 			if (compact)
 			{
 				using GraphicsPath outline = RoundRect(rectangle, func(7));
-				using SolidBrush fill = new SolidBrush(Hovered || Chosen ? Color.FromArgb(65, 49, 82) : GPanel);
+				using SolidBrush fill = new SolidBrush(!ArcadeHighContrast && (Hovered || Chosen) ? Color.FromArgb(65, 49, 82) : GPanel);
 				using Pen edge = new Pen(Focused || Chosen ? GAccent : GEdge, Focused ? 2 : 1);
 				using Font itemTitle = Typeface(10f, FontStyle.Bold);
 				using Font itemStatus = Typeface(8f, FontStyle.Regular);
@@ -131,9 +164,10 @@ internal partial class Program
 				TextRenderer.DrawText(graphics, (Fav ? "★  " : "") + Text, itemTitle,
 					new Rectangle(func(12), func(5), textWidth, func(20)), GInk,
 					TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-				TextRenderer.DrawText(graphics, Game.system + "  ·  " + availability, itemStatus,
+				TextRenderer.DrawText(graphics, Game.system + "  ·  " + VisualState, itemStatus,
 					new Rectangle(func(12), func(26), textWidth, func(17)), GFog,
 					TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+				PaintFocus(graphics, rectangle, func(4));
 				return;
 			}
 			if (rectangle.Height <= func(60)) return;
@@ -225,11 +259,12 @@ internal partial class Program
 			}
 			using (Font font = Typeface(8f, FontStyle.Regular))
 			{
-				TextRenderer.DrawText(graphics, availability, font, new Rectangle(func(10), num + func(35), base.Width - func(20), func(18)), GFog, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
+				TextRenderer.DrawText(graphics, VisualState, font, new Rectangle(func(10), num + func(35), base.Width - func(20), func(18)), GFog, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
 			}
 			graphics.Restore(gstate);
 			using Pen pen2 = new Pen((Chosen || Focused) ? GAccent : (Hovered ? GFog : GEdge), (!Chosen && !Focused) ? 1 : 2);
 			graphics.DrawPath(pen2, graphicsPath);
+			PaintFocus(graphics, rectangle, func(4));
 		}
 	}
 

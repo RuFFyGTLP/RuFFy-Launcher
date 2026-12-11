@@ -12,6 +12,7 @@ param(
  [string[]]$SteamLibrary,
  [string]$SteamLibraryFile,
  [string]$ResultFile,
+ [Parameter(ParameterSetName='Preview')][string]$ProgressFile,
  [switch]$Json
 )
 $ErrorActionPreference='Stop'
@@ -81,6 +82,18 @@ function Write-Result($report){
  $report.message
  if($report.backup){"Copia anterior: $($report.backup)"}
 }
+function Write-ScanProgress([string]$phase,[int]$completed) {
+ if(!$ProgressFile){return}
+ $temp=$ProgressFile+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+ try {
+  $progress=ConvertTo-Json -InputObject ([ordered]@{
+    phase=$phase;completed=$completed;total=3;proposals=$changes.Count
+  }) -Compress
+  [IO.File]::WriteAllText($temp,$progress,[Text.UTF8Encoding]::new($false))
+  [IO.File]::Replace($temp,$ProgressFile,[NullString]::Value)
+ } catch [IO.IOException] {
+ } finally {if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}
+}
 
 # Tanto el escaneo como la restauración leen un único catálogo bajo el mismo bloqueo.
 $lockKey=(Get-Hash ([IO.Path]::GetFullPath($out).ToUpperInvariant())).Replace('/','_').Replace('+','-')
@@ -89,6 +102,12 @@ $locked=$false
 $resultStream=$null
 try {
  if($ResultFile){$resultStream=[IO.File]::Open($ResultFile,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)}
+ if($ProgressFile){
+  $ProgressFile=[IO.Path]::GetFullPath($ProgressFile)
+  $marker=[IO.File]::Open($ProgressFile,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+  $marker.Dispose()
+  Write-ScanProgress 'preparing' 0
+ }
  try{$locked=$mutex.WaitOne([TimeSpan]::FromSeconds(15))}
  catch [Threading.AbandonedMutexException]{$locked=$true}
  if(!$locked){throw 'Hay otro escaneo o restauración en curso.'}
@@ -135,6 +154,7 @@ function Get-ExistingAbsolutePath([string]$path,[string]$type){
   if(Test-Path -LiteralPath $fullPath -PathType $type){$fullPath}
  }catch{Note "Ruta inaccesible: $path"}
 }
+Write-ScanProgress 'steam' 0
 $steamCandidates=if($SteamRoot){@($SteamRoot)}else{
  foreach($registry in @('HKCU:\Software\Valve\Steam','HKLM:\SOFTWARE\WOW6432Node\Valve\Steam','HKLM:\SOFTWARE\Valve\Steam')){
   $properties=Get-ItemProperty -LiteralPath $registry -ErrorAction SilentlyContinue
@@ -213,6 +233,7 @@ foreach($lib in ($steamLibraries|Sort-Object)){
   }
  }
 }
+Write-ScanProgress 'xbox' 1
 try {
  $startApps=@(Get-StartApps -ErrorAction Stop)
  $explorer=Join-Path $env:windir 'explorer.exe'
@@ -234,6 +255,7 @@ try {
   }
  }
 } catch {Note "No se pudo consultar Inicio: $($_.Exception.Message)"}
+Write-ScanProgress 'epic' 2
 $epManifest=Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests'
 foreach($file in @(Get-ChildItem -LiteralPath $epManifest -File -Filter '*.item' -ErrorAction SilentlyContinue)){
  try {
@@ -247,6 +269,7 @@ foreach($file in @(Get-ChildItem -LiteralPath $epManifest -File -Filter '*.item'
 }
 $plan=Get-Hash ($sourceStamp+(ConvertTo-Json -InputObject $changes.ToArray() -Depth 20 -Compress))
 if(!$Apply){
+ Write-ScanProgress 'finished' 3
  Write-Result ([ordered]@{
   mode='preview';plan=$plan;catalogCount=$originalCount;changes=$changes.ToArray();observations=$observations.ToArray()
   backup=$null;message="Previsualización: $($changes.Count) cambios propuestos. Catálogo sin modificar."

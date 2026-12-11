@@ -132,7 +132,8 @@ internal partial class Program
                 };
                 details.Lines = shown.Concat((resolved.required ?? Array.Empty<string>())
                     .Select(path => (File.Exists(path) ? "  Disponible: " : "  Pendiente: ") + path))
-                    .Concat(new[] { "", "Portada: " + CoverOrigin(entry) }).ToArray();
+                    .Concat(new[] { "", "Portada: " + CoverOrigin(entry) })
+                    .Select(DiagnosticCredentialText.Redact).ToArray();
                 repair.Visible = !entry.ownedOnly && !IsSteamEntry(entry) && !IsAppsFolderEntry(entry) &&
                     PendingGameActionLabel(entry) == null;
                 retry.Text = LaunchButtonLabel(entry);

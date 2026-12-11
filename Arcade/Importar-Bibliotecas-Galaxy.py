@@ -1,6 +1,7 @@
 import argparse
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -75,7 +76,7 @@ def load_previous(cache):
     try:
         previous = json.loads(cache.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
-        return games, {}, None
+        return games, {}, None, None, {}
     for game in previous["games"]:
         group, key, title = game["group"], game["key"], game["title"]
         if (
@@ -92,11 +93,58 @@ def load_previous(cache):
         successes = {group: cache_utc for group in PLATFORMS if games[group]}
     if not isinstance(successes, dict):
         raise ValueError("La copia Galaxy contiene fechas de sincronización inválidas.")
-    return games, successes, cache_utc
+    checks = previous.get("sourceChecks")
+    if not isinstance(checks, dict) or set(checks) != set(PLATFORMS) or any(
+        not isinstance(value, dict) or value.get("status") not in {"current", "empty", "stale"}
+        for value in checks.values()
+    ):
+        checks = {}
+    return games, successes, cache_utc, previous.get("databaseStamp"), checks
+
+
+def database_stamp(database):
+    files = []
+    for path in (database, database.with_name(database.name + "-wal")):
+        try:
+            with path.open("rb") as file:
+                stat = os.fstat(file.fileno())
+                # El encabezado recoge el contador de cambios de SQLite y las sales del WAL.
+                # Una muestra del final protege frente a rellenos reutilizados en la misma longitud.
+                head = file.read(128)
+                tail = b""
+                if path != database and stat.st_size > 128:
+                    file.seek(max(128, stat.st_size - 256))
+                    tail = file.read(256)
+            sample = hashlib.sha256(head + tail).hexdigest()
+            files.append([stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, sample])
+        except FileNotFoundError:
+            if path == database:
+                raise
+            files.append(None)
+    path_key = hashlib.sha256(os.fsencode(os.path.normcase(str(database)))).hexdigest()
+    return {"pathKey": path_key, "files": files}
 
 
 class ImportCancelled(Exception):
     pass
+
+
+class LibraryImportError(ValueError):
+    pass
+
+
+def safe_import_issue(error):
+    if isinstance(error, LibraryImportError):
+        return "library", str(error)
+    if isinstance(error, FileNotFoundError):
+        return "missing", "No se encontró un archivo de Galaxy necesario para la sincronización."
+    if isinstance(error, PermissionError):
+        return "permission", "Windows no permitió acceder a los archivos de sincronización."
+    if isinstance(error, sqlite3.Error):
+        return "sqlite", "La base de Galaxy no se pudo leer o no tiene la estructura esperada."
+    if isinstance(error, OSError):
+        return "filesystem", "No se pudo leer, bloquear o guardar un archivo de sincronización."
+    return "invalid", "La copia local o los datos de Galaxy no tienen el formato esperado."
 
 
 def ensure_running(cancel_file):
@@ -134,20 +182,45 @@ def read_database(database, cancel_file=None):
     return games, rejected
 
 
-def synchronize(database, cache, report, cancel_file=None):
+def synchronize(database, cache, report, cancel_file=None, progress_file=None):
     old, successes, cache_utc = empty_library(), {}, None
     now = datetime.now(timezone.utc).isoformat()
     result = {"version": 1, "attemptUtc": now, "status": "error", "sources": {}}
+
+    def progress(phase, source=None):
+        if progress_file is None:
+            return
+        try:
+            write_json(progress_file, {"phase": phase, "source": source, "completed": list(result["sources"])})
+        except OSError:
+            pass
+
     try:
         ensure_running(cancel_file)
-        old, successes, cache_utc = load_previous(cache)
+        progress("reading")
+        old, successes, cache_utc, previous_stamp, previous_checks = load_previous(cache)
+        stamp = database_stamp(database)
+        if stamp == previous_stamp and previous_checks:
+            result.update(
+                status="partial" if any(source["status"] == "stale" for source in previous_checks.values()) else "ok",
+                reused=True,
+                changes=0,
+                sources={group: dict(previous_checks[group], changes=0, reused=True) for group in PLATFORMS},
+            )
+            ensure_running(cancel_file)
+            progress("saving")
+            write_json(report, result)
+            progress("finished")
+            return result
         fresh, rejected = read_database(database, cancel_file)
+        stable_stamp = stamp if stamp == database_stamp(database) else None
         if not any(fresh.values()):
-            raise ValueError("Galaxy no devuelve fichas válidas. Se conserva la última copia.")
+            raise LibraryImportError("Galaxy no devuelve fichas válidas. Se conserva la última copia.")
 
         updated = dict(successes)
         for group in PLATFORMS:
             ensure_running(cancel_file)
+            progress("comparing", group)
             results = fresh[group]
             missed = (rejected[group] & old[group].keys()) - results.keys()
             source = {"status": "empty", "lastSuccessUtc": successes.get(group)}
@@ -169,16 +242,24 @@ def synchronize(database, cache, report, cancel_file=None):
                 source.update(status="current", lastSuccessUtc=now)
                 updated[group] = now
             source["count"] = len(fresh[group])
+            source["changes"] = sum(
+                old[group].get(key) != fresh[group].get(key) for key in old[group].keys() | fresh[group].keys()
+            )
+            source["reused"] = source["changes"] == 0
             result["sources"][group] = source
 
-        changed = any(source["status"] == "current" for source in result["sources"].values())
+        changes = sum(source["changes"] for source in result["sources"].values())
+        result.update(changes=changes, reused=changes == 0)
         games = [game for entries in fresh.values() for game in entries.values()]
         ensure_running(cancel_file)
-        if changed or fresh != old:
+        progress("saving")
+        if changes or stable_stamp != previous_stamp or not previous_checks:
             write_json(cache, {
-                "cacheUtc": now if changed else cache_utc,
+                "cacheUtc": now if changes or not cache_utc else cache_utc,
                 "sourceSuccessUtc": updated,
                 "games": sorted(games, key=lambda game: game["key"]),
+                "databaseStamp": stable_stamp,
+                "sourceChecks": result["sources"],
             })
         result["status"] = (
             "partial" if any(source["status"] == "stale" for source in result["sources"].values())
@@ -186,17 +267,19 @@ def synchronize(database, cache, report, cancel_file=None):
         )
     except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, AttributeError) as error:
         ensure_running(cancel_file)
-        result["message"] = str(error)
+        code, message = safe_import_issue(error)
+        result.update(code=code, message=message)
         result["sources"] = {
             group: {
                 "status": "stale" if old[group] else "error",
                 "count": len(old[group]),
                 "lastSuccessUtc": successes.get(group),
-                "message": str(error),
+                "message": message,
             }
             for group in PLATFORMS
         }
     write_json(report, result)
+    progress("finished")
     return result
 
 
@@ -210,6 +293,7 @@ def main():
     parser.add_argument("--cache", type=Path, default=HOME / "Galaxy-bibliotecas-locales.json")
     parser.add_argument("--status", type=Path)
     parser.add_argument("--cancel-file", type=Path)
+    parser.add_argument("--progress-file", type=Path)
     args = parser.parse_args()
     database = args.database.resolve()
     cache = args.cache.resolve()
@@ -218,19 +302,24 @@ def main():
         report_name = cache.stem + "-sincronizacion.json"
     report = (args.status or cache.with_name(report_name)).resolve()
     lock = cache.with_suffix(cache.suffix + ".lock")
-    if len({database, cache, report, lock}) != 4:
-        parser.error("La base, la caché, el estado y el bloqueo necesitan rutas distintas.")
+    progress_file = args.progress_file.resolve() if args.progress_file is not None else None
+    cancel_file = args.cancel_file.resolve() if args.cancel_file is not None else None
+    paths = [path for path in (database, cache, report, lock, progress_file, cancel_file) if path is not None]
+    if len(set(paths)) != len(paths):
+        parser.error("La base, la caché, el estado y los archivos de control necesitan rutas distintas.")
     try:
         with cache_lock(cache):
-            result = synchronize(database, cache, report, args.cancel_file)
+            result = synchronize(database, cache, report, cancel_file, progress_file)
     except ImportCancelled:
         result = {"version": 1, "status": "cancelled", "message": "Actualización cancelada antes de guardar."}
     except OSError as error:
+        code, message = safe_import_issue(error)
         result = {
             "version": 1,
             "attemptUtc": datetime.now(timezone.utc).isoformat(),
             "status": "error",
-            "message": str(error),
+            "code": code,
+            "message": message,
             "sources": {},
         }
     print(json.dumps(result, ensure_ascii=True))
