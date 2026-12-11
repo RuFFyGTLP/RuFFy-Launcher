@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+internal partial class Program
+{
+    private const string AppsFolderPrefix = @"shell:AppsFolder\";
+    private static HashSet<string> registeredApps;
+    private static DateTime registeredAppsUntil;
+    private static readonly SemaphoreSlim launchGate = new SemaphoreSlim(1, 1);
+
+    private static HashSet<string> RegisteredApps()
+    {
+        if (registeredApps != null && DateTime.UtcNow < registeredAppsUntil)
+            return registeredApps;
+
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var shellType = Type.GetTypeFromProgID("Shell.Application", false);
+        if (shellType != null)
+        {
+            dynamic shell = Activator.CreateInstance(shellType);
+            dynamic folder = shell.NameSpace("shell:AppsFolder");
+            if (folder != null)
+            {
+                foreach (dynamic item in folder.Items())
+                {
+                    string appId = item.Path;
+                    if (!String.IsNullOrEmpty(appId))
+                        found.Add(appId);
+                }
+            }
+        }
+
+        registeredApps = found;
+        registeredAppsUntil = DateTime.UtcNow.AddSeconds(35);
+        return registeredApps;
+    }
+
+    private static bool IsAppsFolderEntry(Entry entry)
+    {
+        return entry.args != null && entry.args.Length == 1 &&
+            entry.args[0] != null && entry.args[0].StartsWith(AppsFolderPrefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsSteamEntry(Entry entry)
+    {
+        return !String.IsNullOrEmpty(entry.exe) &&
+            String.Equals(Path.GetFileName(entry.exe), "steam.exe", StringComparison.OrdinalIgnoreCase) &&
+            entry.args?.Length == 2 && entry.args[0] == "-applaunch" &&
+            UInt32.TryParse(entry.args[1], out _);
+    }
+
+    private static string SteamField(string manifest, string key)
+    {
+        var match = Regex.Match(manifest, "(?m)^\\s*\"" + Regex.Escape(key) + "\"\\s+\"([^\"\\r\\n]*)\"\\s*$");
+        return match.Success ? match.Groups[1].Value : null;
+    }
+
+    private static string SteamManifest(Entry entry)
+    {
+        string filename = "appmanifest_" + entry.args[1] + ".acf";
+        return (entry.required ?? Array.Empty<string>()).FirstOrDefault(
+            path => String.Equals(Path.GetFileName(path), filename, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string SteamRequirement(Entry entry, out string installDirectory)
+    {
+        installDirectory = null;
+        string path = SteamManifest(entry);
+        if (String.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return "Steam no encuentra el registro de instalación. Vuelve a detectar o revisa el juego en Steam.";
+        try
+        {
+            string manifest = File.ReadAllText(path);
+            string directory = SteamField(manifest, "installdir");
+            if (SteamField(manifest, "appid") != entry.args[1] ||
+                String.IsNullOrWhiteSpace(directory) || directory.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                directory == "." || directory == "..")
+                return "El registro de Steam no coincide con esta ficha.";
+
+            string installed = Path.Combine(Path.GetDirectoryName(path), "common", directory);
+            if (!Directory.Exists(installed))
+                return "Steam conserva el registro, pero falta la carpeta del juego.";
+
+            if (!Int32.TryParse(SteamField(manifest, "StateFlags"), NumberStyles.None,
+                CultureInfo.InvariantCulture, out int flags) || (flags & 4) == 0 || (flags & 2) != 0)
+                return "Requiere revisión en Steam";
+
+            installDirectory = installed;
+        }
+        catch (IOException)
+        {
+            return "No se pudo leer el estado de instalación de Steam.";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return "No se pudo acceder al registro de Steam.";
+        }
+
+        return "";
+    }
+
+    private static string SteamRequirement(Entry entry) => SteamRequirement(entry, out _);
+
+    private static bool IsApprovedClient(string executable)
+    {
+        string steamRoot = null;
+        try
+        {
+            steamRoot = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+        }
+        catch (Exception error) when (error is System.Security.SecurityException || error is UnauthorizedAccessException) { }
+
+        return !String.IsNullOrWhiteSpace(steamRoot) && String.Equals(executable,
+            Path.GetFullPath(Path.Combine(steamRoot, "steam.exe")), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string LaunchButtonLabel(Entry entry)
+    {
+        if (entry == null)
+            return "Jugar";
+        if (entry.ownedOnly)
+            return Source(entry) == "Steam" ? "Ver en Steam" : "Ficha de biblioteca";
+        string issue = Reason(entry);
+        if (issue.Length == 0)
+            return "Jugar";
+        return IsSteamEntry(entry) ? "Ver en Steam" : IsAppsFolderEntry(entry) ? "Ver diagnóstico" : "Configurar ruta";
+    }
+
+    private static async Task StartFromLibraryAsync(Entry entry, Action<string> status)
+    {
+        if (entry == null || !await launchGate.WaitAsync(0))
+            return;
+
+        try
+        {
+            if (IsAppsFolderEntry(entry))
+                registeredAppsUntil = DateTime.MinValue;
+            string issue = Reason(entry);
+            if (entry.ownedOnly || issue.Length > 0)
+            {
+                string appId = IsSteamEntry(entry) ? entry.args[1] :
+                    entry.id.StartsWith("owned-steam-", StringComparison.Ordinal) ? entry.id.Substring(12) : "";
+                if (Source(entry) == "Steam" && UInt32.TryParse(appId, out uint id))
+                {
+                    using (Process.Start(new ProcessStartInfo("steam://nav/games/details/" + id)
+                    {
+                        UseShellExecute = true
+                    })) { }
+                    status("Ficha enviada a Steam. " + issue);
+                }
+                else if (entry.ownedOnly || IsAppsFolderEntry(entry))
+                    status(issue);
+                else if (ShowRouteRepair(Form.ActiveForm, entry))
+                    status("Ruta guardada. " + Reason(entry));
+                return;
+            }
+
+            ProcessStartInfo plan = Plan(entry);
+            if (Running(entry))
+            {
+                status("Hay un proceso activo en la ruta de este ejecutable o perfil.");
+                return;
+            }
+
+            IDisposable lease = null;
+            if (Emulator(entry) && !TryHoldSaveProfile(entry, out lease))
+            {
+                status("Hay una operación de guardado o restauración en curso.");
+                return;
+            }
+
+            using (lease)
+            {
+                string observedDirectory = null;
+                if (IsSteamEntry(entry))
+                    SteamRequirement(entry, out observedDirectory);
+                var monitor = new LaunchMonitor(Path.Combine(Home, "Historial-arranques.tsv"));
+                LaunchResult result = await monitor.StartAsync(entry.title, plan,
+                    entry.shared || IsSteamEntry(entry) || IsAppsFolderEntry(entry),
+                    update => status(update.Message), observedDirectory);
+                status(result.Message);
+            }
+        }
+        catch (Exception error)
+        {
+            status("No se pudo abrir. " + error.Message);
+        }
+        finally
+        {
+            launchGate.Release();
+        }
+    }
+}

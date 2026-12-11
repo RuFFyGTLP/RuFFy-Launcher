@@ -1,0 +1,232 @@
+﻿[
+  {
+    "id": "oot",
+    "title": "Zelda: Ocarina of Time",
+    "system": "Switch 2",
+    "engine": "Fritchii · perfil de D:",
+    "exe": "D:\\Games\\The Legend of Zelda Ocarina of Time\\_Fritchii\\lichii.exe",
+    "args": [
+      "-g",
+      "D:\\Games\\The Legend of Zelda Ocarina of Time\\_Fritchii\\_game\\The Legend of Zelda Ocarina of Time [0400486024dec000][v131072].nup"
+    ],
+    "required": [
+      "D:\\Games\\The Legend of Zelda Ocarina of Time\\_Fritchii\\_game\\The Legend of Zelda Ocarina of Time [0400486024dec000][v131072].nup"
+    ],
+    "process": [
+      "lichii",
+      "fritchii"
+    ],
+    "note": "Perfil protegido: partida procedente de E:, validada en D:. No se vuelven a importar guardados."
+  },
+  {
+    "id": "tp-dolphin",
+    "title": "Zelda: Twilight Princess — Dolphin",
+    "system": "GameCube",
+    "engine": "Dolphin 2609b",
+    "exe": "D:\\Games\\Dolphin 2609b\\Dolphin-x64\\Dolphin.exe",
+    "args": [
+      "-e",
+      "D:\\Games\\The Legend of Zelda - Twilight Princess\\data.iso"
+    ],
+    "required": [
+      "D:\\Games\\The Legend of Zelda - Twilight Princess\\data.iso"
+    ],
+    "process": [
+      "Dolphin"
+    ],
+    "note": "Disco GZ2P01. Mantiene el perfil portátil y la partida .gci de Dolphin."
+  },
+  {
+    "id": "tp-jarf",
+    "title": "Zelda: Twilight Princess — JARF",
+    "system": "GameCube",
+    "engine": "Edición JARF · perfil separado",
+    "exe": "D:\\Games\\The Legend of Zelda - Twilight Princess\\jugar.exe",
+    "args": [],
+    "note": "No mezclar con Dolphin. Mantiene su carpeta User y su tarjeta virtual."
+  },
+  {
+    "id": "botw",
+    "title": "Zelda: Breath of the Wild",
+    "system": "Wii U",
+    "engine": "Cemu · perfil existente",
+    "exe": "D:\\Games\\The Legend of Zelda Breath of the Wild\\cemu\\Cemu.exe",
+    "args": [
+      "-g",
+      "D:\\Games\\The Legend of Zelda Breath of the Wild\\game\\00050000101C9500\\code\\U-King.rpx"
+    ],
+    "required": [
+      "D:\\Games\\The Legend of Zelda Breath of the Wild\\game\\00050000101C9500\\code\\U-King.rpx"
+    ],
+    "process": [
+      "Cemu"
+    ]
+  },
+  {
+    "id": "las",
+    "title": "Zelda: Link’s Awakening",
+    "system": "Switch · adaptación",
+    "engine": "LAS Recomp · ejecutable nativo",
+    "exe": "D:\\Games\\The Legend of Zelda Links Awakening\\lasrecomp.exe",
+    "args": []
+  },
+  {
+    "id": "totk",
+    "title": "Zelda: Tears of the Kingdom",
+    "system": "Switch · adaptación",
+    "engine": "Ejecutable local totk",
+    "exe": "D:\\Games\\The Legend of Zelda Tears of the Kingdom\\totk.exe",
+    "args": []
+  },
+  {
+    "id": "mario",
+    "title": "Super Mario Odyssey",
+    "system": "Switch · adaptación",
+    "engine": "Super Odyssey PC Recomp",
+    "exe": "D:\\Games\\Super Mario Odyssey\\SuperOdysseyRecomp.exe",
+    "args": []
+  },
+  {
+    "id": "dkb",
+    "title": "Donkey Kong Bananza",
+    "system": "Switch 2",
+    "engine": "Fritchii 6.5 - perfil habitual",
+    "exe": "D:\\Games\\The Legend of Zelda Ocarina of Time\\_Fritchii\\lichii.exe",
+    "args": [
+      "-g",
+      "D:\\Games\\Donkey Kong Bananza\\Biblioteca-Fritchii\\Donkey Kong Bananza + Update 3.2.0 + DLC.nup"
+    ],
+    "note": "Copia en D: verificada por SHA-256. Conserva el mismo perfil de Fritchii; el original de E: queda de respaldo.",
+    "required": [
+      "D:\\Games\\Donkey Kong Bananza\\Biblioteca-Fritchii\\Donkey Kong Bananza + Update 3.2.0 + DLC.nup"
+    ],
+    "process": [
+      "lichii",
+      "fritchii"
+    ]
+  },
+  {
+    "id": "mkw",
+    "title": "Mario Kart World",
+    "system": "Switch 2",
+    "engine": "Ejecutable local mkw",
+    "exe": "D:\\Games\\Mario Kart World\\mkw.exe",
+    "args": [],
+    "note": "Sin cambiar de motor ni tocar el perfil local."
+  },
+  {
+    "id": "astro",
+    "title": "Astro Bot",
+    "system": "Ruta especial",
+    "engine": "AstroHybrid · ejecutable local",
+    "exe": "D:\\Games\\Astro Bot\\AstroHybrid.exe",
+    "args": [],
+    "note": "No se identifica como un emulador universal de PS5."
+  },
+  {
+    "id": "gwo",
+    "title": "Galactic War Online",
+    "system": "PC",
+    "engine": "Windows",
+    "exe": "D:\\Games\\GWO173\\Galactic War Online.exe",
+    "args": []
+  },
+  {
+    "id": "cuphead",
+    "title": "Cuphead",
+    "system": "PC",
+    "engine": "Windows",
+    "exe": "D:\\Games\\Cuphead\\Cuphead.exe",
+    "args": []
+  },
+  {
+    "id": "thps",
+    "title": "Tony Hawk’s Pro Skater 1 + 2",
+    "system": "PC",
+    "engine": "Windows",
+    "exe": "D:\\Games\\Tony Hawks Pro Skater 1 Plus 2\\Base\\Binaries\\Win64\\THPS12.exe",
+    "args": []
+  },
+  {
+    "id": "cyber",
+    "title": "Cyberpunk 2077",
+    "system": "PC",
+    "engine": "GOG Galaxy",
+    "exe": "C:\\Program Files (x86)\\GOG Galaxy\\GalaxyClient.exe",
+    "args": [
+      "/command=runGame",
+      "/gameId=1423049311",
+      "/path=C:\\Program Files (x86)\\GOG Galaxy\\Games\\Cyberpunk 2077"
+    ]
+  },
+  {
+    "id": "crash",
+    "title": "Crash Bandicoot N. Sane Trilogy",
+    "system": "PC",
+    "engine": "Steam",
+    "exe": "C:\\Program Files (x86)\\Steam\\steam.exe",
+    "args": [
+      "-applaunch",
+      "731490"
+    ],
+    "required": [
+      "D:\\SteamLibrary\\steamapps\\appmanifest_731490.acf"
+    ],
+    "shared": true
+  },
+  {
+    "id": "spyro",
+    "title": "Spyro Reignited Trilogy",
+    "system": "PC",
+    "engine": "Steam",
+    "exe": "C:\\Program Files (x86)\\Steam\\steam.exe",
+    "args": [
+      "-applaunch",
+      "996580"
+    ],
+    "required": [
+      "D:\\SteamLibrary\\steamapps\\appmanifest_996580.acf"
+    ],
+    "shared": true
+  },
+  {
+    "id": "ori",
+    "title": "Ori and the Will of the Wisps",
+    "system": "PC",
+    "engine": "Xbox / Microsoft Store",
+    "exe": "C:\\Windows\\explorer.exe",
+    "args": [
+      "shell:AppsFolder\\Microsoft.Patagonia_8wekyb3d8bbwe!App"
+    ],
+    "shared": true
+  },
+  {
+    "id": "mini",
+    "title": "Minishoot’ Adventures",
+    "system": "PC",
+    "engine": "Xbox / Microsoft Store",
+    "exe": "C:\\Windows\\explorer.exe",
+    "args": [
+      "shell:AppsFolder\\19886SeavenStudio.MinishootAdventures_fahzzgrzfd3xc!Game"
+    ],
+    "shared": true
+  },
+  {
+    "id": "absolum",
+    "title": "Absolum",
+    "system": "PC",
+    "engine": "Por comprobar",
+    "exe": "",
+    "args": [],
+    "note": "Archivos presentes; no identifiqué un acceso registrado. No arranca por adivinación."
+  },
+  {
+    "id": "fortnite",
+    "title": "Fortnite",
+    "system": "PC",
+    "engine": "Por comprobar",
+    "exe": "",
+    "args": [],
+    "note": "Hay datos en el disco; falta verificar el lanzador activo."
+  }
+]

@@ -1,0 +1,16 @@
+# El paquete de juegos y los datos de usuario viven en este directorio.
+# Versionar solo el proyecto y sus herramientas.
+*
+!/.gitignore
+!/Arcade/
+/Arcade/*
+!/Arcade/Source/
+!/Arcade/Source/**
+!/Arcade/Detectar-Juegos.ps1
+!/Arcade/Importar-Bibliotecas-Galaxy.py
+!/Arcade/Compilar-Arcade.ps1
+!/Arcade/Comprobar-Arcade.ps1
+!/Arcade/Catalogo-base.json
+/Arcade/Source/bin/
+/Arcade/Source/obj/
+/Arcade/Source/.vs/

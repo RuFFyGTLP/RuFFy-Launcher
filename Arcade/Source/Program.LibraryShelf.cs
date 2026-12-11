@@ -1,0 +1,365 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Diagnostics;
+using System.Globalization;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+internal partial class Program
+{
+    private sealed class LibraryShelf : UserControl
+    {
+        private readonly Panel viewport = new Panel { Dock = DockStyle.Fill };
+        private readonly VScrollBar scroll = new VScrollBar { Dock = DockStyle.Right, TabStop = false };
+        private readonly Label empty = GLabel("", 13f, GFog);
+        private readonly Timer artwork = new Timer { Interval = 24 };
+        private readonly Dictionary<int, Poster> visible = new Dictionary<int, Poster>();
+        private readonly Stack<Poster> spare = new Stack<Poster>();
+        private readonly Queue<Poster> pending = new Queue<Poster>();
+        private IReadOnlyList<Entry> entries = Array.Empty<Entry>();
+        private readonly Dictionary<Entry, int> positions = new Dictionary<Entry, int>();
+        private Func<Entry, string> status = _ => "";
+        private Func<Entry, bool> favorite = _ => false;
+        private Entry current;
+        private int columns = 1;
+        private int rowSize = 1;
+        private int wheelRemainder;
+        private bool layingOut;
+        private bool reading;
+
+        public event Action<Entry> Selected;
+        public event Action ActivateSelection;
+        public IReadOnlyList<Entry> Entries => entries;
+        public IEnumerable<Poster> Cards => visible.OrderBy(pair => pair.Key).Select(pair => pair.Value);
+        public bool Compact { get; set; }
+        private int layoutDpi;
+
+        public LibraryShelf()
+        {
+            DoubleBuffered = true;
+            TabStop = true;
+            AccessibleName = "Biblioteca de juegos";
+            AccessibleRole = AccessibleRole.List;
+            BackColor = GBack;
+            Controls.Add(viewport);
+            Controls.Add(scroll);
+            viewport.Controls.Add(empty);
+            empty.Location = new Point(9, 15);
+            empty.AutoSize = true;
+            empty.Visible = false;
+            viewport.Resize += (_, __) => LayoutCards();
+            scroll.ValueChanged += (_, __) => LayoutCards();
+            MouseWheel += (_, e) => ScrollWheel(e);
+            viewport.MouseWheel += (_, e) => ScrollWheel(e);
+            artwork.Tick += async (_, __) => await ReadVisibleArtworkAsync();
+        }
+
+        public void SetLayoutDpi(int dpi)
+        {
+            if (layoutDpi == dpi) return;
+            layoutDpi = dpi;
+            LayoutCards();
+        }
+
+        public void ShowEntries(IReadOnlyList<Entry> result, string message, Func<Entry, string> describe,
+            Func<Entry, bool> isFavorite, bool immediateArt)
+        {
+            foreach (int i in visible.Keys.ToArray())
+                Release(i);
+            entries = result;
+            positions.Clear();
+            for (int i = 0; i < result.Count; i++) positions[result[i]] = i;
+            status = describe;
+            favorite = isFavorite;
+            empty.Text = message;
+            scroll.Value = 0;
+            LayoutCards();
+            if (immediateArt)
+                while (pending.Count > 0)
+                {
+                    Poster card = pending.Dequeue();
+                    ApplyArtwork(card, ReadArtwork(card.Game, card.Width));
+                }
+        }
+
+        public void SetSelected(Entry entry)
+        {
+            current = entry;
+            foreach (Poster card in visible.Values)
+            {
+                card.Chosen = card.Game == entry;
+                card.Fav = favorite(card.Game);
+                card.Invalidate();
+            }
+        }
+
+        public void MoveSelection(int columnDelta, int rowDelta, bool page = false)
+        {
+            if (entries.Count == 0) return;
+            int currentIndex = current != null && positions.TryGetValue(current, out int index) ? index : -1;
+            int rows = page ? Math.Max(1, viewport.Height / rowSize - 1) : 1;
+            int next = currentIndex < 0 ? 0 : currentIndex + columnDelta + rowDelta * rows * columns;
+            GoTo(Math.Max(0, Math.Min(next, entries.Count - 1)));
+        }
+
+        private void GoTo(int next)
+        {
+            int top = next / columns * rowSize;
+            if (top < scroll.Value) SetScroll(top);
+            else if (top + rowSize > scroll.Value + viewport.Height)
+                SetScroll(top + rowSize - viewport.Height);
+            Selected?.Invoke(entries[next]);
+            if (visible.TryGetValue(next, out Poster card)) card.Focus();
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            switch (keyData)
+            {
+                case Keys.Left: MoveSelection(-1, 0); return true;
+                case Keys.Right: MoveSelection(1, 0); return true;
+                case Keys.Up: MoveSelection(0, -1); return true;
+                case Keys.Down: MoveSelection(0, 1); return true;
+                case Keys.PageUp: MoveSelection(0, -1, true); return true;
+                case Keys.PageDown: MoveSelection(0, 1, true); return true;
+                case Keys.Home: if (entries.Count > 0) GoTo(0); return true;
+                case Keys.End: if (entries.Count > 0) GoTo(entries.Count - 1); return true;
+                case Keys.Enter: ActivateSelection?.Invoke(); return true;
+                default: return base.ProcessCmdKey(ref msg, keyData);
+            }
+        }
+
+        private void ScrollWheel(MouseEventArgs e)
+        {
+            if (e is HandledMouseEventArgs handled)
+            {
+                if (handled.Handled) return;
+                handled.Handled = true;
+            }
+            wheelRemainder += e.Delta;
+            int detents = wheelRemainder / 120;
+            wheelRemainder %= 120;
+            int lines = SystemInformation.MouseWheelScrollLines;
+            int distance = lines < 0 ? viewport.Height : Math.Max(1, rowSize / 3) * lines;
+            SetScroll(scroll.Value - detents * distance);
+        }
+
+        private void SetScroll(int target)
+        {
+            int bottom = Math.Max(0, scroll.Maximum - scroll.LargeChange + 1);
+            scroll.Value = Math.Max(0, Math.Min(target, bottom));
+        }
+
+        private void LayoutCards()
+        {
+            if (layingOut || IsDisposed || viewport.Width <= 0 || viewport.Height <= 0) return;
+            layingOut = true;
+            try
+            {
+                int dpi = layoutDpi > 0 ? layoutDpi : Dpi(this);
+                int gap = Px(Compact ? 5 : 12, dpi);
+                int available = Math.Max(1, viewport.ClientSize.Width - gap);
+                columns = Compact ? 1 : Math.Max(1, available / Px(140, dpi));
+                int width = Math.Max(1, (available - (columns - 1) * gap) / columns);
+                if (!Compact) width = Math.Min(width, Px(170, dpi));
+                int height = Compact ? Px(49, dpi) : (int)(width * 1.5) + Px(59, dpi);
+                rowSize = Math.Max(1, height + gap);
+                int totalHeight = ((entries.Count + columns - 1) / columns) * rowSize;
+                scroll.Enabled = totalHeight > viewport.Height;
+                scroll.LargeChange = Math.Max(1, viewport.Height);
+                scroll.SmallChange = Math.Max(1, rowSize / 3);
+                scroll.Maximum = Math.Max(0, totalHeight - 1);
+                SetScroll(scroll.Value);
+                int offset = scroll.Value;
+                int first = Math.Max(0, offset / rowSize * columns);
+                int last = Math.Min(entries.Count, ((offset + viewport.Height) / rowSize + 1) * columns);
+                empty.Visible = entries.Count == 0;
+                foreach (int i in visible.Keys.Where(i => i < first || i >= last).ToArray())
+                    Release(i);
+                pending.Clear();
+                for (int i = first; i < last; i++)
+                {
+                    if (!visible.TryGetValue(i, out Poster card))
+                    {
+                        card = spare.Count > 0 ? spare.Pop() : CreateCard(entries[i]);
+                        card.Bind(entries[i], status(entries[i]), Compact);
+                        card.Chosen = current == entries[i];
+                        card.Fav = favorite(entries[i]);
+                        visible.Add(i, card);
+                    }
+                    card.TabIndex = i;
+                    card.SetBounds(i % columns * (width + gap), i / columns * rowSize - offset, width, height);
+                    card.Visible = true;
+                    if (!Compact && !card.ArtworkLoaded) pending.Enqueue(card);
+                }
+                artwork.Enabled = pending.Count > 0;
+            }
+            finally { layingOut = false; }
+        }
+
+        private Poster CreateCard(Entry entry)
+        {
+            Poster card = new Poster(entry);
+            card.Click += (_, __) => Selected?.Invoke(card.Game);
+            card.MouseWheel += (_, e) => ScrollWheel(e);
+            viewport.Controls.Add(card);
+            return card;
+        }
+
+        private void Release(int i)
+        {
+            Poster card = visible[i];
+            visible.Remove(i);
+            if (card.Focused && !Disposing) Focus();
+            card.Visible = false;
+            card.ReleaseArtwork();
+            spare.Push(card);
+        }
+
+        private async Task ReadVisibleArtworkAsync()
+        {
+            if (reading || IsDisposed) return;
+            if (pending.Count == 0) { artwork.Stop(); return; }
+            Poster card = pending.Dequeue();
+            if (card.ArtworkLoaded) return;
+            int version = card.ArtworkVersion;
+            Entry game = card.Game;
+            int width = card.Width;
+            reading = true;
+            try
+            {
+                var sprites = await Task.Run(() => ReadArtwork(game, width));
+                if (!card.IsDisposed && card.ArtworkVersion == version) ApplyArtwork(card, sprites);
+                else { sprites.cover?.Dispose(); sprites.icon?.Dispose(); }
+            }
+            finally { reading = false; }
+        }
+
+        private static (Image cover, Image icon) ReadArtwork(Entry game, int width)
+        {
+            Image cover = null;
+            try
+            {
+                cover = PortraitArt(game);
+                if (cover == null)
+                    return (null, game.ownedOnly || IsAppsFolderEntry(game) ? null : LocalIcon(game));
+                int target = Math.Max(96, (width + 1) / 2 * 2);
+                if (cover.Width > target)
+                {
+                    Bitmap thumbnail = new Bitmap(target, target * 3 / 2);
+                    try
+                    {
+                        using Graphics graphics = Graphics.FromImage(thumbnail);
+                        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        graphics.DrawImage(cover, 0, 0, thumbnail.Width, thumbnail.Height);
+                    }
+                    catch { thumbnail.Dispose(); throw; }
+                    cover.Dispose();
+                    cover = thumbnail;
+                }
+                return (cover, null);
+            }
+            catch (Exception ex) when (ex is IOException || ex is ArgumentException ||
+                ex is ExternalException || ex is UnauthorizedAccessException)
+            {
+                cover?.Dispose();
+                return (null, null);
+            }
+        }
+
+        private static void ApplyArtwork(Poster card, (Image cover, Image icon) sprites)
+        {
+            card.Art = sprites.cover;
+            card.IconArt = sprites.icon;
+            card.ArtworkLoaded = true;
+            card.Invalidate();
+        }
+
+        public static string VerifyVirtualLayout()
+        {
+            Entry[] data = Enumerable.Range(1, 5000)
+                .Select(i => new Entry { id = "prueba-" + i, title = "Juego " + i, system = "PC" }).ToArray();
+            using LibraryShelf shelf = new LibraryShelf();
+            var measurements = new List<string>();
+            foreach (int dpi in new[] { 96, 144, 192, 288 })
+            {
+                shelf.layoutDpi = dpi;
+                shelf.Size = new Size(960, 550);
+                foreach (bool compact in new[] { false, true })
+                {
+                    shelf.Compact = compact;
+                    shelf.PerformLayout();
+                    shelf.ShowEntries(data, "", _ => "Prueba", _ => false, false);
+                    shelf.artwork.Stop();
+                    if (shelf.Cards.Count() == 0 || shelf.Cards.Count() > 40 || shelf.Entries.Count != 5000)
+                        throw new InvalidOperationException("La galería perdió fichas o creó demasiadas tarjetas.");
+                    if (shelf.Cards.Any(card => card.Right > shelf.viewport.ClientSize.Width))
+                        throw new InvalidOperationException("Una tarjeta desborda el ancho de la biblioteca.");
+                    int count = shelf.Cards.Count();
+                    shelf.GoTo(4999);
+                    shelf.artwork.Stop();
+                    if (!shelf.Cards.Any(card => card.Game == data[4999]))
+                        throw new InvalidOperationException("La última ficha no es alcanzable.");
+                    if (shelf.viewport.Controls.Count > 42)
+                        throw new InvalidOperationException("La galería acumuló controles al desplazarse.");
+                    measurements.Add(dpi + "/" + (compact ? "lista" : "portadas") + "=" + count);
+                }
+            }
+            var timings = new List<string>();
+            foreach (int total in new[] { 2000, 5000 })
+            {
+                var corpus = data.Take(total).Select(entry => (entry, text: Searchable(entry.title + " " + entry.system))).ToArray();
+                var filterTimes = new List<double>();
+                var scrollTimes = new List<double>();
+                long peak = 0;
+                using Process process = Process.GetCurrentProcess();
+                shelf.layoutDpi = 96;
+                shelf.Compact = false;
+                shelf.Selected += shelf.SetSelected;
+                for (int attempt = 0; attempt < 28; attempt++)
+                {
+                    string token = (attempt % 9 + 1).ToString(CultureInfo.InvariantCulture);
+                    var search = Stopwatch.StartNew();
+                    Entry[] filtered = corpus.Where(item => item.text.Contains("juego") && item.text.Contains(token))
+                        .Select(item => item.entry).ToArray();
+                    if (filtered.Length == 0)
+                        throw new InvalidOperationException("La búsqueda sintética quedó vacía.");
+                    shelf.ShowEntries(filtered, "", _ => "Prueba", _ => false, false);
+                    shelf.artwork.Stop();
+                    search.Stop();
+                    var scrollTime = Stopwatch.StartNew();
+                    shelf.GoTo(filtered.Length - 1);
+                    shelf.artwork.Stop();
+                    scrollTime.Stop();
+                    if (attempt < 4) continue;
+                    filterTimes.Add(search.Elapsed.TotalMilliseconds);
+                    scrollTimes.Add(scrollTime.Elapsed.TotalMilliseconds);
+                    process.Refresh();
+                    peak = Math.Max(peak, process.PrivateMemorySize64);
+                }
+                shelf.Selected -= shelf.SetSelected;
+                double P95(List<double> values) => values.OrderBy(x => x).ElementAt((int)Math.Ceiling(values.Count * .95) - 1);
+                timings.Add(String.Format(CultureInfo.InvariantCulture,
+                    "{0} fichas: p95 filtro + vista={1:F2} ms, p95 ir a última ficha={2:F2} ms, proceso privado máx.={3:F1} MiB",
+                    total, P95(filterTimes), P95(scrollTimes), peak / 1048576d));
+            }
+            return "5.000 fichas en un área de 960×550 px; tarjetas activas por DPI y vista: " +
+                string.Join(", ", measurements) + ". " + string.Join(" | ", timings) + ".";
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                artwork.Dispose();
+                foreach (Poster card in visible.Values) card.ReleaseArtwork();
+            }
+            base.Dispose(disposing);
+        }
+    }
+}
