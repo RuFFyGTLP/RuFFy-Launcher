@@ -736,6 +736,7 @@ internal partial class Program
 		{
 			Entry entry = requested ?? effective();
 			if (test || entry == null || !launchesInProgress.Add(entry.id)) return;
+			string selectionAtLaunch = effective()?.id;
 			updateDetails();
 			string reported = null;
 			try
@@ -746,7 +747,8 @@ internal partial class Program
 					if (!f.IsDisposed && effective()?.id == entry.id) dNote.Text = status;
 				}, () =>
 				{
-					if (!returnFocus || f.IsDisposed || f.Modal || !f.Enabled) return;
+					if (!returnFocus || !TryReturnToArcade(f)) return;
+					if (!String.Equals(effective()?.id, selectionAtLaunch, StringComparison.OrdinalIgnoreCase)) return;
 					Entry played = shelf.Entries.FirstOrDefault(x => GameGroupId(x) == GameGroupId(entry));
 					if (played != null)
 					{
@@ -760,7 +762,6 @@ internal partial class Program
 							updateDetails();
 						}
 					}
-					ReturnToArcade(f);
 				});
 			}
 			catch (Exception ex)

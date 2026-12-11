@@ -31,10 +31,11 @@ internal static class WindowFixture
             }
 
             Program.VerifyRealSessionWindows();
+            Program.VerifyReturnOnAlternateDesktop();
             Program.VerifyObservedSession(Path.GetDirectoryName(args[0]));
             Program.VerifyLiveDisplayChange();
             File.WriteAllText(args[0], "Verificados dos HWND superiores, identidad de sesión, minimización y cierre con ventanas ocultas por DWM y sin activarlas. " +
-                "Una sesión observada pasó de activa a cerrada, con la misma edición y duración persistida. Un formulario oculto se recolocó tras retirar un monitor simulado.");
+                "Una sesión observada pasó de activa a cerrada, con la misma edición y duración persistida. Un formulario oculto se recolocó tras retirar un monitor simulado. Se verificaron retorno concedido, denegado, foco previo y ventana bloqueada.");
             return 0;
         }
         catch (Exception error)
@@ -56,6 +57,110 @@ internal partial class Program
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr window, int command);
 
+    [DllImport("user32.dll")]
+    private static extern bool EnableWindow(IntPtr window, bool enabled);
+
+    private sealed class ReturnFixtureForm : Form
+    {
+        protected override bool ShowWithoutActivation => true;
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams parameters = base.CreateParams;
+                parameters.ExStyle |= 0x08000000; // WS_EX_NOACTIVATE
+                return parameters;
+            }
+        }
+    }
+
+    private static void CloakForFixture(IntPtr handle)
+    {
+        const int cloak = 13;
+        const int cloaked = 14;
+        const int cloakedByApp = 1;
+        int enabled = 1;
+        Marshal.ThrowExceptionForHR(DwmSetWindowAttribute(handle, cloak, ref enabled, sizeof(int)));
+        Marshal.ThrowExceptionForHR(DwmGetWindowAttribute(handle, cloaked, out int state, sizeof(int)));
+        if ((state & cloakedByApp) == 0)
+            throw new InvalidOperationException("DWM no oculta la ventana de prueba.");
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, uint flags, uint access, IntPtr security);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetThreadDesktop(IntPtr desktop);
+
+    [DllImport("user32.dll")]
+    private static extern bool CloseDesktop(IntPtr desktop);
+
+    internal static void VerifyReturnOnAlternateDesktop()
+    {
+        const uint desktopAccess = 0x000F01FF; // DESKTOP_ALL_ACCESS
+        IntPtr desktop = CreateDesktop("RuFFy-Retorno-" + Guid.NewGuid().ToString("N"),
+            IntPtr.Zero, IntPtr.Zero, 0, desktopAccess, IntPtr.Zero);
+        if (desktop == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        try
+        {
+            Exception failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    if (!SetThreadDesktop(desktop))
+                        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    VerifyReturnToArcade();
+                }
+                catch (Exception error) { failure = error; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            if (failure != null) throw new InvalidOperationException("Prueba de retorno en escritorio alternativo.", failure);
+        }
+        finally { CloseDesktop(desktop); }
+    }
+
+    private static void VerifyReturnToArcade()
+    {
+        using var form = new ReturnFixtureForm { ShowInTaskbar = false };
+        IntPtr handle = form.Handle;
+        form.Show();
+        if (!form.Visible)
+            throw new InvalidOperationException("El formulario de retorno no abrió en el escritorio alternativo.");
+
+        int requests = 0;
+        int notices = 0;
+        bool Activate(IntPtr window, bool allowed)
+        {
+            if (window != handle) throw new InvalidOperationException("El retorno apuntó a otra ventana.");
+            requests++;
+            return allowed;
+        }
+        void Notice(IntPtr window)
+        {
+            if (window != handle) throw new InvalidOperationException("El aviso apuntó a otra ventana.");
+            notices++;
+        }
+
+        if (TryReturnToArcade(form, () => handle, w => Activate(w, true), Notice) || requests != 0 || notices != 0)
+            throw new InvalidOperationException("Un Arcade que ya recibe el foco intentó recuperar la selección.");
+        if (TryReturnToArcade(form, () => IntPtr.Zero, w => Activate(w, false), Notice) || requests != 1 || notices != 1)
+            throw new InvalidOperationException("El retorno denegado debe avisar sin recuperar la selección.");
+        if (!TryReturnToArcade(form, () => IntPtr.Zero, w => Activate(w, true), Notice) || requests != 2 || notices != 1)
+            throw new InvalidOperationException("Un retorno concedido debe permitir recuperar la selección.");
+        EnableWindow(handle, false);
+        if (TryReturnToArcade(form, () => IntPtr.Zero, w => Activate(w, true), Notice) || requests != 2 || notices != 1)
+            throw new InvalidOperationException("Se intentó el retorno con la ventana bloqueada por Windows.");
+        EnableWindow(handle, true);
+        form.WindowState = FormWindowState.Minimized;
+        bool restored = TryReturnToArcade(form, () => handle, w => Activate(w, true), Notice);
+        if (!restored || form.WindowState != FormWindowState.Normal || requests != 2 || notices != 1)
+            throw new InvalidOperationException("Retorno minimizado de prueba: " + restored + ", " + form.WindowState +
+                ", solicitudes=" + requests + ", avisos=" + notices + ", foco=" + (GetForegroundWindow() == handle) + ".");
+    }
+
     private sealed class FixtureWindow : NativeWindow, IDisposable
     {
         internal FixtureWindow(string caption, IntPtr owner)
@@ -72,15 +177,8 @@ internal partial class Program
 
         internal void ShowCloaked()
         {
-            const int cloak = 13;
-            const int cloaked = 14;
-            const int cloakedByApp = 1;
             const int showNoActivate = 4;
-            int enabled = 1;
-            Marshal.ThrowExceptionForHR(DwmSetWindowAttribute(Handle, cloak, ref enabled, sizeof(int)));
-            Marshal.ThrowExceptionForHR(DwmGetWindowAttribute(Handle, cloaked, out int state, sizeof(int)));
-            if ((state & cloakedByApp) == 0)
-                throw new InvalidOperationException("DWM no oculta la ventana de prueba.");
+            CloakForFixture(Handle);
             ShowWindow(Handle, showNoActivate);
         }
 

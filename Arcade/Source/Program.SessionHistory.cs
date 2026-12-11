@@ -250,17 +250,28 @@ internal partial class Program
         FlashWindowEx(ref flash);
     }
 
-    private static void ReturnToArcade(Form window)
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowEnabled(IntPtr window);
+
+    private static bool TryReturnToArcade(Form window, Func<IntPtr> foreground = null,
+        Func<IntPtr, bool> activate = null, Action<IntPtr> attention = null)
     {
-        if (window.IsDisposed || !window.Visible || !window.IsHandleCreated || window.Modal || !window.Enabled) return;
+        if (window.IsDisposed || !window.Visible || !window.IsHandleCreated || window.Modal || !window.Enabled)
+            return false;
         IntPtr handle = window.Handle;
-        if (GetForegroundWindow() == handle || SetForegroundWindow(handle))
+        if (!IsWindowEnabled(handle)) return false;
+
+        bool minimized = window.WindowState == FormWindowState.Minimized;
+        bool alreadyActive = (foreground ?? GetForegroundWindow)() == handle;
+        if (alreadyActive && !minimized) return false;
+        if (!alreadyActive && !(activate ?? SetForegroundWindow)(handle))
         {
-            if (window.WindowState == FormWindowState.Minimized)
-                window.WindowState = FormWindowState.Normal;
+            (attention ?? RequestWindowAttention)(handle);
+            return false;
         }
-        else
-            RequestWindowAttention(handle);
+
+        if (minimized) window.WindowState = FormWindowState.Normal;
+        return true;
     }
 
     private static IReadOnlyList<RecentSessionInfo> RecentSessionEditions(IEnumerable<Entry> games, int limit = 50)

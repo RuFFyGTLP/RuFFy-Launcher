@@ -136,3 +136,7 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 ## Entrega 1.4.11 · 11 de diciembre de 2026
 
 - **58.** El menú lateral distingue entre selección y foco. En la galería y la lista, un trazo discontinuo con fondo opaco mantiene visible el foco independientemente del color de la portada. Pruebas WinForms fuera de pantalla comparan la ficha seleccionada con y sin foco sobre arte del color de la tinta y el menú lateral en ambas paletas. Falta la revisión interactiva con teclado en el monitor.
+
+## Entrega 1.4.12 · 11 de diciembre de 2026
+
+- **9.** El cierre conserva la selección si ya se está usando Arcade, si Windows bloquea la ventana, si se deniega el foco o si cambió la ficha desde el arranque. Cuando se concede el retorno, Arcade recupera la edición si sigue disponible en la vista. Ensayo con HWND real en escritorio alternativo y respuestas de activación controladas. Falta el traspaso de foco interactivo.
