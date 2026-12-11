@@ -174,6 +174,23 @@ internal partial class Program
                 "El alternativo mueve y confirma una sola vez tras soltar todos sus controles.");
         }
 
+        using (var window = new Form())
+        {
+            int confirmations = 0;
+            int favorites = 0;
+            int sections = 0;
+            using var navigation = new GamepadNavigation(window, (_, __) => { }, () => confirmations++,
+                () => favorites++, () => sections++, () => sections++);
+            navigation.Route(window, false, new[] { X(), WindowsPad() }, 0);
+            navigation.Route(window, false, new[] { X(0x5300), WindowsPad(1) }, 100);
+            navigation.Route(window, false, new[] { X(0x5300), WindowsPad(1) }, 165);
+            Require(confirmations == 1 && favorites == 0 && sections == 0,
+                "Confirmar descarta las demás acciones de la misma muestra al volver del selector.");
+            navigation.Route(window, false, new[] { X(), WindowsPad() }, 230);
+            navigation.Route(window, false, new[] { X(0x4000), WindowsPad() }, 295);
+            Require(favorites == 1, "Un favorito posterior a la confirmación sigue disponible.");
+        }
+
         using (var dialog = new Form())
         {
             var editions = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };

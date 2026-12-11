@@ -124,3 +124,7 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 
 - **59.** Arcade detecta cambios de monitores mientras está abierto y recoloca la ventana dentro del área utilizable. Un temporizador WinForms real probó la retirada simulada de un segundo monitor con la ventana normal y minimizada, siempre fuera del escritorio del usuario. Falta retirar físicamente un monitor.
 - **95.** El resumen incluido en la demo compara tiempos de tareas emparejadas y muestra finalización, ayuda y errores. Pasaron casos sintéticos con informes completos, parciales y duplicados. Faltan las sesiones con voluntarios.
+
+## Entrega 1.4.10 · 11 de diciembre de 2026
+
+- **52, 54 y 55.** Confirmar tiene prioridad sobre las demás acciones de la misma muestra. Si la confirmación abre el selector de ediciones, al volver no se cambia el favorito ni la sección con botones de aquella pulsación. La prueba con muestras XInput y WinMM concurrentes falla con la versión anterior y pasa con la corrección. Quedan los ensayos con hardware.

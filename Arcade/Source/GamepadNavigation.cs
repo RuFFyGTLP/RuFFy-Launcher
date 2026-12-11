@@ -461,7 +461,12 @@ internal sealed class GamepadNavigation : IDisposable
             case GamepadDirection.Left: move(-1, 0); break;
             case GamepadDirection.Right: move(1, 0); break;
         }
-        if ((input.commands & GamepadCommand.Play) != 0) play();
+        if ((input.commands & GamepadCommand.Play) != 0)
+        {
+            // Confirmation may open a modal window before returning.
+            play();
+            return;
+        }
         if ((input.commands & GamepadCommand.Favorite) != 0) favorite();
         if ((input.commands & GamepadCommand.Previous) != 0) previousCollection();
         if ((input.commands & GamepadCommand.Next) != 0) nextCollection();
