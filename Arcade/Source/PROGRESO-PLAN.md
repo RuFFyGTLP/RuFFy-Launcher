@@ -101,3 +101,9 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 - **58.** En alto contraste, la portada ausente tiene fondo uniforme y la insignia de favorito conserva su fondo opaco sobre el arte. Ensayo WinForms comprueba el dibujo real, el texto de selección en gris y el movimiento reducido sin abrir una ventana visible.
 - **59.** Arcade ajusta el tamaño mínimo al restaurar la ventana y comprueba su posición al conocer el DPI. Un formulario aislado verifica el borde del área útil y el retorno a la pantalla principal cuando falta la guardada.
 - **65.** El monitor observa un proceso sintético con una ventana Win32, confirma la identidad a partir del historial y lee el cierre normal con la misma edición y duración. El traspaso de foco interactivo sigue abierto en el punto 9.
+
+## Entrega 1.4.6 · 11 de diciembre de 2026
+
+- **17.** Se conserva la ficha de consola de la cuenta cuando Windows registra una edición jugable del mismo título. El AppID exacto permite reconocer una edición de PC existente y evita duplicarla. Se verificaron un homónimo, un TitleId compartido y el catálogo local.
+- **22 y 29.** Se elige una carpeta válida antes de activar un perfil propio. Cancelar conserva el plan activo y reactivar recupera el directorio individual anterior. Cuatro procesos sintéticos verifican escrituras separadas y ajustes distintos en los perfiles de Dolphin.
+- **51.** El modo sofá ocupa exactamente 1920×1080 a escala del 300 por cien. Prueba aislada verifica la selección de una ficha y la vuelta a la ventana normal. Sigue pendiente el recorrido físico con mando.

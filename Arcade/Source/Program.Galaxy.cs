@@ -18,7 +18,7 @@ using System.Windows.Forms;
 internal partial class Program
 {
 	private static Form Galaxy(List<Entry> games, string openingEntry = null, string openingCollection = null,
-		Func<Form, Entry, IEnumerable<Entry>, bool> showDiagnosis = null)
+		Func<Form, Entry, IEnumerable<Entry>, bool> showDiagnosis = null, Func<Form, Rectangle> sofaDisplayBounds = null)
 	{
 		bool demoCapture = Environment.GetCommandLineArgs().Contains("--captura-demo");
 		bool test = demoCapture || ArcadePerformanceEnabled || Environment.GetCommandLineArgs().Any(
@@ -1046,6 +1046,7 @@ internal partial class Program
 		Rectangle desktopBounds = f.Bounds;
 		FormWindowState desktopState = FormWindowState.Normal;
 		FormBorderStyle desktopBorder = f.FormBorderStyle;
+		Size desktopMinimumSize = f.MinimumSize;
 		var sofaFont = Typeface(13f, FontStyle.Bold);
 		Font originalPlayFont = play.Font;
 		Action fitWindow = null;
@@ -1057,8 +1058,10 @@ internal partial class Program
 				desktopState = f.WindowState;
 				desktopBounds = desktopState == FormWindowState.Normal ? f.Bounds : f.RestoreBounds;
 				desktopBorder = f.FormBorderStyle;
-				Rectangle display = Screen.FromControl(f).Bounds;
+				desktopMinimumSize = f.MinimumSize;
+				Rectangle display = sofaDisplayBounds?.Invoke(f) ?? Screen.FromControl(f).Bounds;
 				f.WindowState = FormWindowState.Normal;
+				f.MinimumSize = Size.Empty;
 				f.FormBorderStyle = FormBorderStyle.None;
 				f.Bounds = display;
 			}
@@ -1066,6 +1069,7 @@ internal partial class Program
 			{
 				f.WindowState = FormWindowState.Normal;
 				f.FormBorderStyle = desktopBorder;
+				f.MinimumSize = desktopMinimumSize;
 				f.Bounds = desktopBounds;
 				f.WindowState = desktopState;
 			}
@@ -1081,6 +1085,8 @@ internal partial class Program
 		{
 			ToolStripItem shortcut = navigationMenu.Items.Add(navigation.Text);
 			shortcut.Click += (_, __) => navigationActions[navigation]();
+			if (navigation == sofaToggle)
+				navigation.TextChanged += (_, __) => shortcut.Text = navigation.Text;
 		}
 		Button navigationShortcut = GButton("☰");
 		navigationShortcut.AccessibleName = "Colecciones, plataformas y configuración";

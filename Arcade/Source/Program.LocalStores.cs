@@ -85,7 +85,7 @@ internal partial class Program
         foreach (LocalStoreInstallation install in discovered)
         {
             Entry existing = games.FirstOrDefault(game => ExistingStoreIdentity(game, install));
-            Entry account = install.AccountId == null || ambiguousAccounts.Contains(install.AccountId) ? null :
+            Entry account = install.Source == XboxSource || install.AccountId == null || ambiguousAccounts.Contains(install.AccountId) ? null :
                 games.FirstOrDefault(game => game.ownedOnly &&
                     String.Equals(game.id, install.AccountId, StringComparison.OrdinalIgnoreCase));
             if (existing != null)
@@ -577,6 +577,35 @@ internal partial class Program
         }
         catch (Exception error) when (IsStoreReadError(error)) { }
         return results;
+    }
+
+    private static void VerifyXboxInstallationSeparation(string fixture)
+    {
+        string family = "ArcadePrueba.Pc_fixture";
+        string appId = family + "!Game";
+        string path = Path.Combine(fixture, "MicrosoftGame.config");
+        var registered = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { appId, "ArcadePrueba.Otro_fixture!Launcher" };
+        const string title = "Juego de prueba";
+        File.WriteAllText(path, "<Game><StoreId>TESTSTORE123</StoreId><TitleId>00000042</TitleId>" +
+            "<ExecutableList><Executable Id='Game'/><Executable Id='Launcher'/></ExecutableList></Game>");
+        LocalStoreInstallation match = ReadXboxConfig(path, family, title, registered).Single();
+        var console = new Entry { id = "galaxy-xboxone_66", title = title, system = "Xbox One", ownedOnly = true };
+        var similar = new Entry { id = "galaxy-xboxone_67", title = title + " II", system = "Xbox One", ownedOnly = true };
+        var games = new List<Entry> { console, similar };
+        MergeVerifiedStoreInstalls(games, new[] { match });
+        MergeVerifiedStoreInstalls(games, new[] { match });
+        Entry pc = games.Single(entry => !entry.ownedOnly);
+        if (games.Count != 3 || !console.ownedOnly || !similar.ownedOnly || console.exe != null || similar.exe != null ||
+            pc.system != "PC" || pc.id == console.id || pc.args.Single() != AppsFolderPrefix + appId ||
+            VerifiedStoreSource(pc) != XboxSource || VerifiedStoreGroupIdentity(console) != null ||
+            VerifiedStoreGroupIdentity(similar) != null || match.AccountId != console.id)
+            throw new InvalidOperationException("La ficha Xbox de consola se confundió con la instalación de PC o con un título similar.");
+
+        var explicitPc = new Entry { id = "pc-xbox-manual", title = title, exe = match.Executable, args = match.Arguments, system = "PC" };
+        var existing = new List<Entry> { console, similar, explicitPc };
+        MergeVerifiedStoreInstalls(existing, new[] { match });
+        if (existing.Count != 3 || VerifiedStoreSource(explicitPc) != XboxSource || !console.ownedOnly)
+            throw new InvalidOperationException("El AppID registrado duplicó una edición de PC existente.");
     }
 
     private static List<LocalStoreInstallation> ReadXboxInstallations()

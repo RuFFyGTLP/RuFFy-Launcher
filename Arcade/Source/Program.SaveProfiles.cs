@@ -22,10 +22,33 @@ internal partial class Program
         return Path.Combine(SaveProfilesRoot, "Motor-" + Convert.ToBase64String(Encoding.UTF8.GetBytes(game.id)).TrimEnd('=').Replace('/', '_').Replace('+', '-') + ".preferencia");
     }
 
-    private static SaveProfileStore GameSaveStore(Entry game)
+    private static SaveProfileStore GameSaveStore(Entry game) =>
+        GameSaveStore(game, File.Exists(GameSavePreference(game)));
+
+    private static SaveProfileStore GameSaveStore(Entry game, bool separate) =>
+        new SaveProfileStore(SaveProfilesRoot, isRunning: null, slot: separate ? game.id : null, identity: game.saveProfileIdentity);
+
+    private static void RequireStoppedForProfileChange(Entry game)
     {
-        return new SaveProfileStore(SaveProfilesRoot, isRunning: null, slot:
-            File.Exists(GameSavePreference(game)) ? game.id : null, identity: game.saveProfileIdentity);
+        if (LaunchMonitor.IsExecutableRunning(game.exe) ||
+            (game.saveProfileIdentity != null && LaunchMonitor.IsExecutableRunning(game.saveProfileIdentity)))
+            throw new InvalidOperationException("Cierra el motor antes de cambiar de perfil.");
+    }
+
+    private static void SetGameSaveProfile(Entry game, bool separate, string folder = null)
+    {
+        RequireStoppedForProfileChange(game);
+        string preference = GameSavePreference(game);
+        if (!separate)
+        {
+            File.Delete(preference);
+            return;
+        }
+
+        SaveProfileStore store = GameSaveStore(game, true);
+        if (folder == null) store.RequireLaunchFolder(game.exe);
+        else store.SetFolder(game.exe, folder);
+        using (File.Open(preference, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None)) { }
     }
 
     private static bool TryHoldSaveProfile(Entry game, out IDisposable lease)
@@ -162,21 +185,39 @@ internal partial class Program
                 }
             };
 
+            string PickSaveFolder(bool individual, string current)
+            {
+                using var picker = new FolderBrowserDialog
+                {
+                    Description = individual && ProfileArgument(game) == CemuProfileArgument
+                        ? "Selecciona el directorio mlc01 de Cemu. Contiene los datos de la consola y las partidas."
+                        : individual && ProfileArgument(game) == "--user"
+                        ? "Selecciona el directorio de usuario de Dolphin, que contiene las subcarpetas de guardado y configuración."
+                        : "Selecciona la carpeta que contiene las partidas de este perfil.",
+                    SelectedPath = current ?? GameSaveStore(game, individual).SuggestFolder(game.exe, individual) ?? "",
+                    ShowNewFolderButton = individual
+                };
+                return picker.ShowDialog(dialog) == DialogResult.OK ? picker.SelectedPath : null;
+            }
+
+            bool updatingProfileCheck = false;
             separate.CheckedChanged += (_, _) =>
             {
+                if (updatingProfileCheck) return;
                 try
                 {
-                    if (LaunchMonitor.IsExecutableRunning(game.exe) ||
-                        (game.saveProfileIdentity != null && LaunchMonitor.IsExecutableRunning(game.saveProfileIdentity)))
-                        throw new InvalidOperationException("Cierra el motor antes de cambiar de perfil.");
-                    string preference = GameSavePreference(game);
+                    RequireStoppedForProfileChange(game);
+                    string selected = null;
                     if (separate.Checked)
                     {
-                        Directory.CreateDirectory(SaveProfilesRoot);
-                        using (File.Open(preference, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None)) { }
+                        string previous = GameSaveStore(game, true).GetFolder(game.exe);
+                        if (!Directory.Exists(previous))
+                        {
+                            selected = PickSaveFolder(true, null);
+                            if (selected == null) return;
+                        }
                     }
-                    else
-                        File.Delete(preference);
+                    SetGameSaveProfile(game, separate.Checked, selected);
                     store = GameSaveStore(game);
                     reload();
                     feedback.Text = "Perfil activo actualizado.";
@@ -184,6 +225,12 @@ internal partial class Program
                 catch (Exception error)
                 {
                     feedback.Text = error.Message;
+                }
+                finally
+                {
+                    updatingProfileCheck = true;
+                    separate.Checked = File.Exists(GameSavePreference(game));
+                    updatingProfileCheck = false;
                 }
             };
             compare.Click += async (_, _) =>
@@ -246,26 +293,13 @@ internal partial class Program
             dialog.FormClosing += (_, e) => { e.Cancel = busy; };
             choose.Click += async (_, _) =>
             {
-                using (var picker = new FolderBrowserDialog
+                string selected = PickSaveFolder(separate.Checked, folder.Text.Length > 0 ? folder.Text : null);
+                if (selected == null) return;
+                await run(() =>
                 {
-                    Description = separate.Checked && ProfileArgument(game) == CemuProfileArgument
-                        ? "Selecciona el directorio mlc01 de Cemu. Contiene los datos de la consola y las partidas."
-                        : separate.Checked && ProfileArgument(game) == "--user"
-                        ? "Selecciona el directorio de usuario de Dolphin, que contiene las subcarpetas de guardado y configuración."
-                        : "Selecciona la carpeta que contiene las partidas de este perfil.",
-                    SelectedPath = folder.Text.Length > 0 ? folder.Text : store.SuggestFolder(game.exe, separate.Checked) ?? "",
-                    ShowNewFolderButton = false
-                })
-                {
-                    if (picker.ShowDialog(dialog) != DialogResult.OK)
-                        return;
-                    string selected = picker.SelectedPath;
-                    await run(() =>
-                    {
-                        store.SetFolder(game.exe, selected);
-                        return "Carpeta activa registrada para este perfil.";
-                    });
-                }
+                    store.SetFolder(game.exe, selected);
+                    return "Carpeta activa registrada para este perfil.";
+                });
             };
             backup.Click += async (_, _) => await run(() =>
             {

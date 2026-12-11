@@ -82,8 +82,13 @@ internal partial class Program
                 };
                 if (!Emulator(game) || Emulator(new Entry { id = "prueba-titulo", title = engine }) || Emulator(null))
                     throw new InvalidOperationException("La ficha no debe deducir el motor del título ni necesitar un ID reservado.");
+                string sharedArguments = Plan(game).Arguments;
+                bool rejectedUnconfigured = false;
+                try { SetGameSaveProfile(game, true); }
+                catch (InvalidOperationException) { rejectedUnconfigured = true; }
+                if (!rejectedUnconfigured || File.Exists(GameSavePreference(game)) || Plan(game).Arguments != sharedArguments)
+                    throw new InvalidOperationException("El perfil sin carpeta alteró el arranque compartido.");
                 Directory.CreateDirectory(folder);
-                File.WriteAllText(GameSavePreference(game), "");
                 string expectedSettings;
                 if (engine == "Dolphin")
                 {
@@ -101,16 +106,22 @@ internal partial class Program
                     File.WriteAllText(Path.Combine(folder, "mlc-inicial.txt"), expectedSettings);
                 }
 
-                SaveProfileStore store = GameSaveStore(game);
                 if (lastFolder != null)
                 {
                     bool rejected = false;
-                    try { store.SetFolder(executable, lastFolder); }
+                    try { SetGameSaveProfile(game, true, lastFolder); }
                     catch (InvalidOperationException) { rejected = true; }
-                    if (!rejected)
+                    if (!rejected || File.Exists(GameSavePreference(game)) || Plan(game).Arguments != sharedArguments)
                         throw new InvalidOperationException("Dos perfiles pudieron apuntar a la misma carpeta.");
                 }
-                store.SetFolder(executable, folder);
+                SetGameSaveProfile(game, true, folder);
+                string individualArguments = Plan(game).Arguments;
+                SetGameSaveProfile(game, false);
+                if (Plan(game).Arguments != sharedArguments)
+                    throw new InvalidOperationException("Desactivar el perfil modificó el plan de arranque compartido.");
+                SetGameSaveProfile(game, true);
+                if (Plan(game).Arguments != individualArguments)
+                    throw new InvalidOperationException("Volver al perfil propio perdió su carpeta anterior.");
                 ProcessStartInfo plan = Plan(game);
                 plan.CreateNoWindow = true;
                 string marker = Path.Combine(folder, "sesion.txt");
@@ -143,6 +154,7 @@ internal partial class Program
         verified.Add("Dolphin sintético leyó controles y vídeo diferentes en los dos perfiles.");
         verified.Add("Cemu sintético separó datos mlc; esta prueba no atribuye controles o vídeo por perfil a Cemu.");
         verified.Add("Se rechazaron carpetas compartidas y parámetros duplicados.");
+        verified.Add("Un perfil incompleto deja activo el arranque compartido. Volver al perfil individual recupera su carpeta.");
         verified.Add("Dolphin y Cemu se detectaron por ejecutable, también en fichas con ID libre.");
         File.WriteAllLines(Path.Combine(Home, "Motores-aislados.txt"), verified);
     }

@@ -132,20 +132,47 @@ internal partial class Program
                 "La segunda colección recupera su propia vista y filtra la ficha correcta.");
         }
 
-        using (Form form = Galaxy(library, openingEntry: "prueba-niebla"))
+        var sofaViewport = new Rectangle(0, 0, 1920, 1080);
+        using (Form form = Galaxy(library, sofaDisplayBounds: _ => sofaViewport))
         {
+            _ = form.Handle;
+            LibraryShelf shelf = ControlsUnder(form).OfType<LibraryShelf>().Single();
             var play = ControlsUnder(form).OfType<Button>().Single(x => x.Text == "Configurar ruta");
             Button sofa = ControlsUnder(form).OfType<Button>().Single(x => x.Text == "Modo sofá");
+            Button narrowExit = ControlsUnder(form).OfType<Button>().Single(x => x.AccessibleName == "Salir del modo sofá");
+            const int visibleState = 2; // The declared WinForms flag is independent of the hidden root.
+            var getState = typeof(Control).GetMethod("GetState", nonPublic);
+            bool DeclaredVisible(Control control) => (bool)getState.Invoke(control, new object[] { visibleState });
             Rectangle before = form.Bounds;
             FormBorderStyle border = form.FormBorderStyle;
+            Size minimum = form.MinimumSize;
             float regularPlayFont = play.Font.Size;
             Click(sofa);
             Require(!form.Visible && form.FormBorderStyle == FormBorderStyle.None &&
-                form.Bounds == Screen.FromControl(form).Bounds && play.Font.Size > regularPlayFont &&
-                sofa.Text == "Salir del modo sofá", "El modo sofá entra en pantalla completa y ofrece una salida.");
+                form.Bounds == sofaViewport && play.Font.Size > regularPlayFont &&
+                sofa.Text == "Salir del modo sofá", $"El modo sofá entra en pantalla completa a 1920 × 1080 con acción principal ampliada. DPI={Dpi(form)}, límites={form.Bounds}, marco={form.FormBorderStyle}, fuente={play.Font.Size}.");
+            bool narrow = form.ClientSize.Width < Px(760, Dpi(form));
+            Button exit = narrow ? narrowExit : sofa;
+            bool exitDeclaredVisible = true;
+            for (Control ancestor = exit; ancestor != form; ancestor = ancestor.Parent)
+                exitDeclaredVisible &= DeclaredVisible(ancestor);
+            Rectangle exitOnForm = form.RectangleToClient(exit.RectangleToScreen(exit.ClientRectangle));
+            Require(exitDeclaredVisible && exitOnForm.Width > 0 && exitOnForm.Height > 0 && form.ClientRectangle.Contains(exitOnForm),
+                "La salida queda dentro del área de 1080p.");
+            Poster poster = shelf.Cards.Single(x => x.Game.id == "prueba-niebla");
+            Click(poster);
+            Require(poster.Chosen && play.Enabled && ControlsUnder(form).OfType<Label>().Any(label => label.Text == "Niebla"),
+                "Al seleccionar la ficha desde la galería del modo sofá, se muestran sus detalles y su acción.");
+            Click(exit);
+            Require(!form.Visible && form.FormBorderStyle == border && form.Bounds == before && form.MinimumSize == minimum &&
+                sofa.Text == "Modo sofá" && !DeclaredVisible(narrowExit) && play.Font.Size == regularPlayFont &&
+                shelf.Cards.Any(x => x.Game.id == "prueba-niebla" && x.Chosen),
+                "Salir restaura el escritorio, la geometría y la tipografía, y conserva la selección.");
             Click(sofa);
-            Require(form.FormBorderStyle == border && form.Bounds == before && sofa.Text == "Modo sofá",
-                "Salir del modo sofá restaura el marco y la geometría.");
+            var escape = new KeyEventArgs(Keys.Escape);
+            typeof(Control).GetMethod("OnKeyDown", nonPublic).Invoke(form, new object[] { escape });
+            Require(escape.Handled && !form.Visible && form.Bounds == before && form.MinimumSize == minimum &&
+                sofa.Text == "Modo sofá", "Escape también restaura la ventana normal.");
         }
 
         File.WriteAllText(WindowPlacementPath, SteamJson().Serialize(new

@@ -22,19 +22,19 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 14 | Detectar desconexiones y reconexiones de discos. | Parcial | Cinco transiciones comprueban la conexión sin carpeta, disponibilidad, cambio de letra y desconexión. Queda conectar físicamente una segunda unidad. |
 | 15 | Adaptador de Epic con acceso verificable. | Parcial | Manifiesto y accesos exactos comprobados con fixtures. Fortnite real requiere verificar un acceso del cliente. |
 | 16 | Detectar instalaciones directas de GOG. | Parcial | Fixture de producto GOG e ID real de Cyberpunk detectados. Queda un lanzamiento directo y otro mediante cliente en la misma revisión. |
-| 17 | Asociar instalaciones Xbox y Microsoft Store. | Parcial | Cruce exacto TitleId y AppID, con casos reales de registro y rechazo de homónimos. Queda launch real. |
+| 17 | Asociar instalaciones Xbox y Microsoft Store. | Evidencia técnica | El AppID registrado identifica la edición de PC. Se conservan las fichas de consola, incluso con el mismo TitleId, y se evita duplicar una edición de PC ya registrada. Comprobados un registro homónimo y el catálogo local. |
 | 18 | Resolver accesos para EA y Ubisoft. | Parcial | Validación de ejecutable EA/Ubisoft, ID exacto y ausencia del cliente. Queda launch desde ambos clientes. |
 | 19 | Añadir accesos de juego por asistente. | Evidencia técnica | Fixture WinForms con un .lnk real verifica argumentos, carpeta de trabajo, borrador si falta el destino y recuperación con el mismo ID. |
 | 20 | Recargar cambios desde la propia biblioteca. | Evidencia técnica | Prueba de recarga conserva selección, consulta y filtro mientras incorpora la ficha nueva. |
 | 21 | Catálogo de motores configurados. | Evidencia técnica | Cambio de binario con vista previa de dos fichas, comparación de versiones y conservación de copia. Verifica VerifyMotorReplacement. |
-| 22 | Perfiles múltiples para un mismo motor. | Parcial | Fixture usa dos perfiles por motor mediante los planes reales. Dolphin usa --user y el Cemu instalado reconoce -mlc. La ejecución con juegos y motores reales sigue pendiente. |
+| 22 | Perfiles múltiples para un mismo motor. | Parcial | Cuatro procesos sintéticos escriben por separado desde los planes reales. Cancelar o rechazar una carpeta conserva el perfil compartido. La ejecución con juegos y motores reales sigue pendiente. |
 | 23 | Detección asistida de carpetas de guardado. | Evidencia técnica | Fixture de sugerencia Dolphin. El selector permite elegir cuando hay varios candidatos. |
 | 24 | Copias incrementales verificadas. | Evidencia técnica | Tres instantáneas de dos archivos reutilizan objetos y preservan ambas versiones. |
 | 25 | Política de conservación configurable. | Evidencia técnica | Simulación de conservación protege copias fijadas y conserva datos compartidos por otras copias. |
 | 26 | Comparar partidas antes de restaurar. | Evidencia técnica | Fixture verifica diferencias de archivos añadidos, cambiados y retirados y restaura la copia. |
 | 27 | Exportar e importar una copia portátil. | Evidencia técnica | Importación en otro perfil de prueba y de manifiesto verificado. El ZIP alterado se rechaza. |
 | 28 | Marcar versiones conocidas de un emulador. | Evidencia técnica | Registro de versión y huella ligado a un perfil. Fixture detecta el cambio de binario. |
-| 29 | Configurar controles y vídeo por juego cuando el motor lo permita. | Parcial | Dos procesos sintéticos Dolphin leen controles y vídeo diferentes desde sus directorios de usuario. Cemu separa dos carpetas mlc01. Queda el ensayo con motores y juegos reales. |
+| 29 | Configurar controles y vídeo por juego cuando el motor lo permita. | Parcial | Dos procesos sintéticos Dolphin leen controles y vídeo diferentes desde sus directorios de usuario. Cemu separa dos carpetas mlc01. Al reactivar un perfil propio se recupera su carpeta válida. Queda el ensayo con motores y juegos reales. |
 | 30 | Ficha de compatibilidad personal. | Evidencia técnica | Ficha de compatibilidad registra estado, fecha, huella y evidencia de sesión cuando existe. |
 | 31 | Identidad estable ante cambios de título. | Evidencia técnica | Título de origen, ID y ajustes manuales separados. Material de prueba del acceso estable. |
 | 32 | Cola de posibles duplicados. | Evidencia técnica | Cola con causa y confianza. Fixture incluye demo y edición, y conserva descartes independientes. |
@@ -56,7 +56,7 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 48 | Menú de acciones rápidas en búsqueda. | Evidencia técnica | Fixture WinForms verifica F3, selección y favorito, y abre la edición preferida de un proceso sintético. Se conserva la consulta y se registra el cierre. |
 | 49 | Marcadores personales de progreso. | Evidencia técnica | Fecha UTC y estado personal. El fixture conserva la fecha en no-op y evita revivir estados previos. |
 | 50 | Exportar una colección. | Evidencia técnica | Fixture compara orden exacto y campos elegidos en CSV y JSON. |
-| 51 | Vista de sofá dedicada. | Parcial | Fixture confirma la salida directa en disposición estrecha a 1920×1080 y 300 por cien. Queda el recorrido completo en un televisor con mando. |
+| 51 | Vista de sofá dedicada. | Evidencia técnica | WinForms aislado a 1920×1080 y escala del 300 por cien entra a pantalla completa, selecciona una ficha y vuelve a la ventana de escritorio. Las pruebas de mando físico siguen abiertas en los puntos 52 a 55. |
 | 52 | Navegación por mando en diálogos. | Parcial | Navegación de diálogos y grupos visibles verificada con entradas sintéticas, con protección frente al lanzamiento desde un encabezado. Queda mando físico. |
 | 53 | Asignaciones de mando configurables. | Evidencia técnica | Tres procesos independientes guardan, recargan y restauran acciones y mando preferido. El enrutador utiliza las acciones reasignadas con entradas sintéticas. La comprobación física sigue en los puntos 52, 54 y 55. |
 | 54 | Gestionar varios mandos. | Parcial | Fixture verifica selección, desconexión y neutral antes de aceptar otro mando. Queda prueba física con dos mandos. |

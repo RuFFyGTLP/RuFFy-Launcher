@@ -623,6 +623,11 @@ internal partial class Program
 				if (Reason(missingApp) == "")
 					throw new Exception("La validación aceptó una aplicación que no figura en Windows.");
 
+				string storeFixture = Path.Combine(Home, "Prueba-tiendas-" + Guid.NewGuid().ToString("N"));
+				Directory.CreateDirectory(storeFixture);
+				try { VerifyXboxInstallationSeparation(storeFixture); }
+				finally { Directory.Delete(storeFixture, recursive: true); }
+				report.Add("Xbox=AppID exacto de PC y fichas de consola independientes");
 				report.Add("FichasBiblioteca=" + list.Count);
 				report.Add("GruposBiblioteca=" + list.Select(GameGroupId).Distinct().Count());
 				using (Form form = Galaxy(list))
