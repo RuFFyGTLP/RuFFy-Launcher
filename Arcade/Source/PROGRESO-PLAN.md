@@ -87,3 +87,10 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 - **22 y 29.** Cuatro procesos sintéticos prueban dos perfiles por motor. Para Cemu se utiliza el argumento que coincide con el binario local y con la configuración del analizador de argumentos de Cemu 2.0. [Código de opciones de Cemu 2.0](https://github.com/cemu-project/Cemu/blob/v2.0/src/config/LaunchSettings.cpp)
 - **51–55 y 58.** La selección de navegación se reconoce sin depender del color, el contraste del botón principal se corrige y el mando simulado navega por agrupaciones visibles. Sin mando conectado durante el sondeo XInput y WinMM.
 - **92.** El ZIP de demostración incluye una comprobación que usa los ejecutables ya empaquetados en una copia temporal. La prueba genera un informe local sin cuentas ni rutas de usuario. La ejecución en otra máquina sigue pendiente.
+
+## Entrega 1.4.4 · 11 de diciembre de 2026
+
+- **9 y 65.** Arcade restaura su ventana si Windows ya la tiene en primer plano pero sigue minimizada. Prueba Win32 con dos ventanas ocultas para identificación, minimización y cierre. Falta comprobar el traspaso en una sesión interactiva.
+- **14.** La biblioteca se actualiza al detectar una unidad cuyo volumen está accesible aunque todavía falte la carpeta registrada. Prueba de cinco transiciones, incluido el cambio de letra. Falta la prueba con un dispositivo físico.
+- **57.** MSAA recibe el estado seleccionado de la ficha y su restablecimiento al reciclarla. Falta la prueba de Narrador.
+- **91, 92, 95 y 99.** La demo extraída pasa el flujo automatizado. El piloto crea dos recorridos sintéticos y guarda su informe incremental. Se verificaron seis registros con respuestas simuladas. Quedan la prueba en otro PC, las sesiones con voluntarios y la medición del soporte.

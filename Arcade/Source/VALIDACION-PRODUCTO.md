@@ -20,6 +20,12 @@ La propuesta para el piloto es diagnosticar y reparar una ficha con un recorrido
 - Usar un identificador de prueba y guardar tiempos y resultados. La hoja de incidencias queda local para que la persona revise los datos antes de compartirlos.
 - Exigir una señal consistente en al menos dos tareas antes de dar por validado el público. Si la mayoría necesita ayuda para entender la reparación, corregir el flujo y repetir antes de plantear contratación.
 
+### Piloto acompañado con biblioteca sintética
+
+Desde una copia recién extraída de la demo, ejecutar `.Piloto-Arcade.ps1 -DemoPath .`. El script prepara dos carpetas temporales con los mismos tres títulos y alterna el orden entre el Explorador de Windows y Arcade. El acompañante abre ambas vistas antes de iniciar el cronómetro y devuelve cada vista a su posición inicial entre tareas.
+
+En Windows se repara el destino desde las propiedades del acceso directo y se consulta `Sesiones.txt` para resolver la última sesión. En Arcade se usa el diagnóstico de la ficha y Recientes. En ambas vistas, se verifica el destino sin lanzar el proceso. El informe local guarda el tiempo total de cada tarea, finalización declarada, ayuda y errores. Un valor vacío representa una respuesta sin registrar. El acompañante contrasta el resultado en pantalla y registra aparte incidencias cualitativas, con acuerdo de la persona. Este piloto usa una línea base normalizada de Windows. Si procede, se repite con la herramienta habitual de cada participante.
+
 ### Línea base sintética
 
 Tres ejecuciones de `Arcade\Probar-Demo-Arcade.ps1` sobre 1.4.0, en el mismo PC y con una carpeta nueva en cada ejecución. El primer filtro incluye dibujo de controles. La reparación incluye escritura de la ruta y recarga del catálogo. La selección de Recientes se mide después de registrar el cierre.

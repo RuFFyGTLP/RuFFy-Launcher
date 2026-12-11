@@ -336,11 +336,14 @@ internal partial class Program
         card.Bind(card.Game, "Instalado", true);
         card.SetPresentation(true, true);
         if (!card.AccessibilityObject.Name.Contains("Planeta de prueba. PC. Instalado. Seleccionado. Favorito") ||
-            card.AccessibilityObject.Role != AccessibleRole.PushButton)
+            card.AccessibilityObject.Role != AccessibleRole.PushButton ||
+            card.AccessibilityObject.DefaultAction != "Seleccionar ficha" ||
+            (card.AccessibilityObject.State & AccessibleStates.Selected) == 0)
             throw new InvalidOperationException("La ficha no anuncia su título, plataforma, estado y acción.");
         card.Bind(new Entry { id = "segunda", title = "Segunda ficha", system = "Switch" }, "No instalado", false);
         if (!card.AccessibilityObject.Name.StartsWith("Segunda ficha. Switch. No instalado", StringComparison.Ordinal) ||
-            card.AccessibilityObject.Name.Contains("Planeta de prueba"))
-            throw new InvalidOperationException("Una ficha reciclada conservó la descripción anterior.");
+            card.AccessibilityObject.Name.Contains("Planeta de prueba") ||
+            (card.AccessibilityObject.State & AccessibleStates.Selected) != 0)
+            throw new InvalidOperationException("Una ficha reciclada conservó el nombre o la selección anterior.");
     }
 }

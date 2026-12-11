@@ -51,6 +51,7 @@ internal partial class Program
 
 		public void Bind(Entry entry, string state, bool isCompact)
 		{
+			bool selectionChanged = Chosen;
 			ReleaseArtwork();
 			Game = entry;
 			Text = entry.id == "tp-dolphin" ? "Zelda: Twilight Princess" : entry.title;
@@ -58,26 +59,45 @@ internal partial class Program
 			compact = isCompact;
 			Chosen = false;
 			Fav = false;
-			AnnouncePresentation();
+			AnnouncePresentation(selectionChanged);
 			Invalidate();
 		}
 
 		public void SetPresentation(bool chosen, bool favorite)
 		{
 			if (Chosen == chosen && Fav == favorite) return;
+			bool selectionChanged = Chosen != chosen;
 			Chosen = chosen;
 			Fav = favorite;
-			AnnouncePresentation();
+			AnnouncePresentation(selectionChanged);
 			Invalidate();
 		}
 
-		private void AnnouncePresentation()
+		protected override AccessibleObject CreateAccessibilityInstance() => new PosterAccessibleObject(this);
+
+		private sealed class PosterAccessibleObject : ButtonBase.ButtonBaseAccessibleObject
+		{
+			private readonly Poster poster;
+
+			public PosterAccessibleObject(Poster poster) : base(poster)
+			{
+				this.poster = poster;
+			}
+
+			public override AccessibleStates State => poster.Chosen ? base.State | AccessibleStates.Selected : base.State;
+		}
+
+		private void AnnouncePresentation(bool selectionChanged)
 		{
 			string name = PosterAccessibilityText(Text, Game.system, availability, Chosen, Fav);
-			if (String.Equals(AccessibleName, name, StringComparison.Ordinal)) return;
-			AccessibleName = name;
-			if (IsHandleCreated)
-				AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
+			if (!String.Equals(AccessibleName, name, StringComparison.Ordinal))
+			{
+				AccessibleName = name;
+				if (IsHandleCreated)
+					AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
+			}
+			if (selectionChanged && IsHandleCreated)
+				AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
 		}
 
 		private string VisualState => (Chosen ? "Seleccionado · " : "") + availability;

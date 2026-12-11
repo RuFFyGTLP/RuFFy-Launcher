@@ -14,12 +14,12 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 6 | Diagnóstico de dependencias locales. | Evidencia técnica | El requisito ausente se identifica por nombre. Diagnóstico de lanzamiento y demo reproducible. |
 | 7 | Previsualización del plan de arranque. | Evidencia técnica | Diagnóstico muestra una vista del mismo plan que se usa al lanzar. Construir el plan no crea procesos. |
 | 8 | Reintento desde el diagnóstico. | Evidencia técnica | Fixture WinForms de dos ediciones agrupadas: cancelar conserva las rutas y reintentar arranca la edición reparada con un clic, aunque la otra sea la preferida. |
-| 9 | Recuperar el foco al terminar. | Parcial | El cierre observado conserva la edición. Si Windows permite volver, recupera el foco. En caso contrario, señala la barra de tareas. Falta prueba con dos ventanas visibles. |
+| 9 | Recuperar el foco al terminar. | Parcial | El cierre observado conserva la edición. Si Windows permite volver, recupera el foco. En caso contrario, señala la barra de tareas. Verificada la identificación y minimización con dos ventanas Win32 ocultas. Falta el traspaso de foco entre ventanas visibles. |
 | 10 | Informe local por intento. | Evidencia técnica | Historial exporta intento con campos saneados. Fixture excluye rutas, nombres y credenciales ficticias. |
 | 11 | Registrar y gestionar varias raíces de juegos locales. | Evidencia técnica | Alta, retirada y conservación de fichas en el fixture de bibliotecas portátiles. |
 | 12 | Reubicar una biblioteca completa. | Evidencia técnica | Previsualización de reubicación y restauración byte a byte. Las fichas ajenas no cambian. |
 | 13 | Identificar unidades por volumen. | Evidencia técnica | Detección Win32 y fixture de dos discos que intercambian letras. |
-| 14 | Detectar desconexiones y reconexiones de discos. | Parcial | Fixture distingue volumen ausente y carpeta ausente. Queda conectar físicamente una segunda unidad. |
+| 14 | Detectar desconexiones y reconexiones de discos. | Parcial | Cinco transiciones comprueban la conexión sin carpeta, disponibilidad, cambio de letra y desconexión. Queda conectar físicamente una segunda unidad. |
 | 15 | Adaptador de Epic con acceso verificable. | Parcial | Manifiesto y accesos exactos comprobados con fixtures. Fortnite real requiere verificar un acceso del cliente. |
 | 16 | Detectar instalaciones directas de GOG. | Parcial | Fixture de producto GOG e ID real de Cyberpunk detectados. Queda un lanzamiento directo y otro mediante cliente en la misma revisión. |
 | 17 | Asociar instalaciones Xbox y Microsoft Store. | Parcial | Cruce exacto TitleId y AppID, con casos reales de registro y rechazo de homónimos. Queda launch real. |
@@ -62,7 +62,7 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 54 | Gestionar varios mandos. | Parcial | Fixture verifica selección, desconexión y neutral antes de aceptar otro mando. Queda prueba física con dos mandos. |
 | 55 | Soporte para mandos adicionales. | Verificación externa | Proveedores XInput y WinMM comprobados con entrada sintética. Falta un modelo representativo conectado. |
 | 56 | Atajos configurables de teclado. | Evidencia técnica | Fixture STA verifica reasignación y rechaza conflictos y combinaciones reservadas. |
-| 57 | Recorrido con lector de pantalla. | Verificación externa | Fichas recicladas exponen nombre, estado y acción. Falta ensayo con Narrador operativo. |
+| 57 | Recorrido con lector de pantalla. | Verificación externa | Sondeo MSAA nativo confirma nombre, rol, acción y estado seleccionado, incluido el restablecimiento al reutilizar la ficha. Falta ensayo con Narrador operativo. |
 | 58 | Contraste y preferencias de movimiento. | Parcial | Fixture comprueba selección independiente del color, contraste del botón, movimiento y vuelta a la paleta normal. Queda revisión visual en el monitor. |
 | 59 | Recordar ventana y monitor. | Parcial | Se guardan tamaño y pantalla. Fixture recoloca ventana fuera de área. Queda retirar un monitor real. |
 | 60 | Primer inicio guiado. | Evidencia técnica | Fixture verifica asistente repetible, omisión y apertura del catálogo vacío. El botón de primera ficha solo se activa cuando corresponde. |
@@ -70,7 +70,7 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 62 | Continuar jugando por edición. | Evidencia técnica | Probar-Demo-Arcade verifica que Recientes conserva la edición exacta tras una sesión. |
 | 63 | Historial de juego navegable. | Evidencia técnica | Historial filtrable por estado, fecha, origen y título con compatibilidad TSV anterior. |
 | 64 | Tiempo jugado con procedencia. | Evidencia técnica | Fixture de 17 casos verifica importación por GUID, corrección manual y precedencia sin duplicar tiempos. |
-| 65 | Sesión activa visible. | Parcial | Historial muestra edición y duración para todas las sesiones observadas activas y ofrece filtro. Se verifica la propiedad de HWND mediante PID y hora antes de intentar enfocar. Queda activar una ventana real. |
+| 65 | Sesión activa visible. | Parcial | Historial muestra edición y duración para todas las sesiones observadas activas y ofrece filtro. Dos ventanas Win32 ocultas verifican identidad por PID y hora, minimización y cierre. Queda comprobar la activación en sesión interactiva. |
 | 66 | Última partida por perfil. | Evidencia técnica | Fixture verifica modificación de una carpeta y copia reciente, con separación por perfil. |
 | 67 | Acceso directo a una ficha o colección. | Evidencia técnica | Se creó un .lnk de Windows y se comprobó su apertura por ID después de cambiar el nombre de la ficha. También pasó el acceso a colección. |
 | 68 | Cola personal de próximos juegos. | Evidencia técnica | Fixture comprueba deduplicación, orden, destino obsoleto y respaldo. |
@@ -96,11 +96,11 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 88 | Revisión local de datos sensibles. | Evidencia técnica | Matriz de persistencia y pruebas con secretos ficticios, diagnóstico local, exportación y rechazo de paquete sensible. |
 | 89 | Panel de estado y ayuda. | Evidencia técnica | Estado y ayuda reúne versión, fuentes, integridad, copias, rutas pendientes y acciones. |
 | 90 | Guía breve y matriz de compatibilidad. | Evidencia técnica | Guía fechada con plataformas, tipo de lanzamiento y mando, y separación de ensayos pendientes. |
-| 91 | Definir el primer público con evidencia. | Verificación externa | Hipótesis provisional y evidencia de alternativas. Falta contraste con participantes voluntarios. |
+| 91 | Definir el primer público con evidencia. | Verificación externa | Hipótesis provisional y piloto acompañado preparado. Falta contraste con participantes voluntarios. |
 | 92 | Probar el flujo completo en otro PC. | Verificación externa | El paquete incluye verificador sin compilación. Prueba local pasó desde la propia demo y emitió un informe sin rutas ni cuentas. Falta ejecutarlo en un segundo PC Windows y contrastar un juego autorizado. |
 | 93 | Preparar una biblioteca de demostración. | Evidencia técnica | Crear-Demo-Arcade genera tres fichas, proceso y portadas propias. Prueba verifica aislamiento de tiendas. |
 | 94 | Crear guiones de prueba por perfil de usuario. | Evidencia técnica | Cuatro guiones reproducibles para escritorio, sofá, Steam y emulación. |
-| 95 | Medir el valor en sesiones de prueba. | Verificación externa | Hay tiempos automatizados locales para búsqueda, reparación y Recientes. Falta una comparación con participantes. |
+| 95 | Medir el valor en sesiones de prueba. | Verificación externa | La demo incluye un piloto con orden alterno para búsqueda, reparación y Recientes que registra tiempos, ayuda y errores. Falta la comparación con participantes. |
 | 96 | Recoger incidencias con datos mínimos. | Evidencia técnica | Incidencia local con versión, pasos, resultado y vista previa antes de copiar. |
 | 97 | Delimitar una edición compartible. | Evidencia técnica | Paquete de demo limpio con binarios, portadas originales y marcador neutro. Inventario revisado. |
 | 98 | Preparar material de presentación verificable. | Evidencia técnica | Guion de presentación, captura reproducible y caso verificado de reparación y continuidad. |

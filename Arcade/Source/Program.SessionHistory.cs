@@ -253,14 +253,14 @@ internal partial class Program
     private static void ReturnToArcade(Form window)
     {
         if (window.IsDisposed || !window.Visible || !window.IsHandleCreated || window.Modal || !window.Enabled) return;
-        if (GetForegroundWindow() == window.Handle) return;
-        if (SetForegroundWindow(window.Handle))
+        IntPtr handle = window.Handle;
+        if (GetForegroundWindow() == handle || SetForegroundWindow(handle))
         {
             if (window.WindowState == FormWindowState.Minimized)
                 window.WindowState = FormWindowState.Normal;
         }
         else
-            RequestWindowAttention(window.Handle);
+            RequestWindowAttention(handle);
     }
 
     private static IReadOnlyList<RecentSessionInfo> RecentSessionEditions(IEnumerable<Entry> games, int limit = 50)

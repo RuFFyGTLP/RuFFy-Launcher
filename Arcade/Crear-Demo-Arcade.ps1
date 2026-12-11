@@ -84,6 +84,7 @@ foreach ($entry in $entries) {
  $index++
 }
 [IO.File]::Copy((Join-Path $PSScriptRoot 'Probar-Demo-Arcade.ps1'), (Join-Path $root 'Probar-Demo-Arcade.ps1'))
+[IO.File]::Copy((Join-Path $PSScriptRoot 'Piloto-Arcade.ps1'), (Join-Path $root 'Piloto-Arcade.ps1'))
 @'
 RuFFy Arcade · Demostración local
 
@@ -92,6 +93,8 @@ Abre RuFFy Arcade.exe para explorar la biblioteca sintética.
 Para comprobar búsqueda, reparación y continuidad en otra instalación de Windows, abre PowerShell en esta carpeta y ejecuta:
 
 .\Probar-Demo-Arcade.ps1 -DemoPath . -Informe .\Informe-demo.json
+
+Para el piloto acompañado, ejecuta .\Piloto-Arcade.ps1 -DemoPath .
 
 La prueba prepara una copia temporal antes de cambiar rutas y arranca solo el ejecutable sintético incluido.
 '@ | Set-Content -LiteralPath (Join-Path $root 'LEEME.txt') -Encoding UTF8

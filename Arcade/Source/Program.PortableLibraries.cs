@@ -79,6 +79,16 @@ internal sealed class PortableLibraryMap
             : null;
     }
 
+    public string AvailabilityFingerprint()
+    {
+        return String.Join("|", roots.Select(root =>
+        {
+            string anchor = AnchorFolder(root);
+            return root.Id + ":" + root.Enabled + ":" + anchor + ":" +
+                (anchor != null && directoryExists(anchor));
+        }));
+    }
+
     public static bool Contains(string root, string path)
     {
         if (String.IsNullOrWhiteSpace(root) || String.IsNullOrWhiteSpace(path))
@@ -305,18 +315,11 @@ internal partial class Program
 
     private static System.Windows.Forms.Timer PortableLibraryMonitor(Action onChanged)
     {
-        string Fingerprint()
-        {
-            PortableLibraryMap map = PortableLibraries();
-            return String.Join("|", portableRoots.Select(root =>
-                root.Id + ":" + root.Enabled + ":" + (map.MountedFolder(root) ?? "")));
-        }
-
-        string previous = Fingerprint();
+        string previous = PortableLibraries().AvailabilityFingerprint();
         var timer = new System.Windows.Forms.Timer { Interval = 2000 };
         timer.Tick += (_, _) =>
         {
-            string next = Fingerprint();
+            string next = PortableLibraries().AvailabilityFingerprint();
             if (next != previous)
             {
                 previous = next;
