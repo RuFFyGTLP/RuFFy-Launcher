@@ -66,6 +66,9 @@ internal partial class Program
 			KeyPreview = true,
 			Name = "GalaxyShell"
 		};
+		Icon arcadeIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+		f.Icon = arcadeIcon;
+		f.Disposed += (_, _) => arcadeIcon?.Dispose();
 		TableLayoutPanel tableLayoutPanel = new TableLayoutPanel();
 		tableLayoutPanel.Dock = DockStyle.Fill;
 		tableLayoutPanel.ColumnCount = 2;
