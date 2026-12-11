@@ -33,3 +33,18 @@ La próxima entrega debe continuar con **18, 32–33 y 36–40**, además de cer
 | 82–84 | Modo portátil, instalador opcional y Acerca de con recibo verificado. Pasan dos traslados sucesivos, ciclo de instalación y reversión de ejecutable y recibo. | Instalación opcional fuera del entorno de prueba, cuando corresponda. |
 
 Siguiente bloque de código propuesto · **46–48, 51–60, 66–70 y 71–80**. Los puntos parciales y los que aún no figuran en este registro siguen abiertos. La validación en otro PC, con mando físico y con usuarios permanece pendiente.
+
+## Entrega 1.3.0 · 11 de diciembre de 2026
+
+| Puntos | Implementación y evidencia | Por comprobar o completar |
+|---|---|---|
+| 46–48 | Vista por colección recordada, agrupación por plataforma/saga/estado y acciones de búsqueda con F3. La agrupación se abre con F4. | Recorrido visual con dos colecciones y varios grupos abiertos. |
+| 51–55 | Modo sofá con F11, navegación de diálogos propios, mapeo y selección persistente de mando, detección XInput y WinMM. Pasan fixtures de controles y cambio de dispositivo sin pulsaciones heredadas. | El sondeo no encontró mando. Falta prueba física, incluido un modelo WinMM. |
+| 59 | Tamaño y monitor guardados, con recolocación dentro del área utilizable. Pasan dos casos de monitor ausente o ventana fuera de pantalla. | Prueba visual desconectando un monitor físico. |
+| 67–68 | Accesos locales por ID y cola de juegos con arrastre o teclado. El fixture verifica orden y persistencia de la cola. | Probar el acceso creado desde la interfaz tras cambiar el nombre del juego. |
+| 71–74, 78 | Medición WinForms fuera de pantalla, índice incremental, miniaturas limitadas en disco y cancelación de lecturas al cambiar de vista. Pruebas independientes de frío/caliente, reindexación de una sola ficha y estrés con 10.000. | Medición visual de apertura con la app visible y revisión de discos lentos. |
+| 75 | Cancelación de la previsualización del escaneo y de la sincronización de Galaxy antes de guardar. La cancelación de Galaxy conserva caché e informe. | El progreso por plataforma se muestra después de importar. Falta actualización en directo por fuente. |
+| 77 | Apertura con la última copia legible. Restauración ignora copias dañadas y conserva el catálogo corrupto como evidencia. Verificado por hashes en una copia aislada. | Extender recuperación a los demás archivos de datos. |
+| 85–87 | Inspección por SHA-256 o firma CMS con lista de confianza explícita, actualización asistida y migraciones recuperables. Pasan rechazo de paquete alterado, migraciones de dos esquemas previos y reversión tras una interrupción. | La firma positiva necesita un firmante real de confianza. |
+
+Siguiente bloque · **56–58, 60, 66, 69–70, 76, 79–80 y 88–100**. También permanecen los casos parciales de las tres entregas.

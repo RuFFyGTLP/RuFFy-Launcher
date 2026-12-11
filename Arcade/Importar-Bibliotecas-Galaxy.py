@@ -95,13 +95,25 @@ def load_previous(cache):
     return games, successes, cache_utc
 
 
-def read_database(database):
+class ImportCancelled(Exception):
+    pass
+
+
+def ensure_running(cancel_file):
+    if cancel_file is not None and cancel_file.exists():
+        raise ImportCancelled()
+
+
+def read_database(database, cancel_file=None):
     games = empty_library()
     rejected = {group: set() for group in PLATFORMS}
     # Una sola lectura SQLite conserva un snapshot y ve el WAL confirmado.
     # mode=ro evita crear o modificar la base principal.
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=5)) as connection:
+        if cancel_file is not None:
+            connection.set_progress_handler(lambda: int(cancel_file.exists()), 2500)
         for key, owned, dlc, blob in connection.execute(QUERY):
+            ensure_running(cancel_file)
             if owned != 1 or not isinstance(key, str):
                 continue
             group = key.partition("_")[0]
@@ -122,18 +134,20 @@ def read_database(database):
     return games, rejected
 
 
-def synchronize(database, cache, report):
+def synchronize(database, cache, report, cancel_file=None):
     old, successes, cache_utc = empty_library(), {}, None
     now = datetime.now(timezone.utc).isoformat()
     result = {"version": 1, "attemptUtc": now, "status": "error", "sources": {}}
     try:
+        ensure_running(cancel_file)
         old, successes, cache_utc = load_previous(cache)
-        fresh, rejected = read_database(database)
+        fresh, rejected = read_database(database, cancel_file)
         if not any(fresh.values()):
             raise ValueError("Galaxy no devuelve fichas válidas. Se conserva la última copia.")
 
         updated = dict(successes)
         for group in PLATFORMS:
+            ensure_running(cancel_file)
             results = fresh[group]
             missed = (rejected[group] & old[group].keys()) - results.keys()
             source = {"status": "empty", "lastSuccessUtc": successes.get(group)}
@@ -159,6 +173,7 @@ def synchronize(database, cache, report):
 
         changed = any(source["status"] == "current" for source in result["sources"].values())
         games = [game for entries in fresh.values() for game in entries.values()]
+        ensure_running(cancel_file)
         if changed or fresh != old:
             write_json(cache, {
                 "cacheUtc": now if changed else cache_utc,
@@ -170,6 +185,7 @@ def synchronize(database, cache, report):
             else "ok"
         )
     except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, AttributeError) as error:
+        ensure_running(cancel_file)
         result["message"] = str(error)
         result["sources"] = {
             group: {
@@ -193,6 +209,7 @@ def main():
     parser.add_argument("--database", type=Path, default=default_database)
     parser.add_argument("--cache", type=Path, default=HOME / "Galaxy-bibliotecas-locales.json")
     parser.add_argument("--status", type=Path)
+    parser.add_argument("--cancel-file", type=Path)
     args = parser.parse_args()
     database = args.database.resolve()
     cache = args.cache.resolve()
@@ -205,7 +222,9 @@ def main():
         parser.error("La base, la caché, el estado y el bloqueo necesitan rutas distintas.")
     try:
         with cache_lock(cache):
-            result = synchronize(database, cache, report)
+            result = synchronize(database, cache, report, args.cancel_file)
+    except ImportCancelled:
+        result = {"version": 1, "status": "cancelled", "message": "Actualización cancelada antes de guardar."}
     except OSError as error:
         result = {
             "version": 1,
@@ -215,7 +234,7 @@ def main():
             "sources": {},
         }
     print(json.dumps(result, ensure_ascii=True))
-    return {"ok": 0, "partial": 2, "error": 1}[result["status"]]
+    return {"ok": 0, "partial": 2, "error": 1, "cancelled": 3}[result["status"]]
 
 
 if __name__ == "__main__":

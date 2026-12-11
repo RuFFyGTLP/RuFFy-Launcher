@@ -1,26 +1,111 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text;
+using System.Web.Script.Serialization;
 
 internal sealed class ArcadeSearch
 {
     private readonly Dictionary<string, Document> documents;
+    private const int CacheVersion = 1;
+    private const int MaximumIndexBytes = 24 * 1024 * 1024;
+    public int ReindexedDocuments { get; }
+    public int ReusedDocuments { get; }
 
     private sealed class Document
     {
-        public string Title;
-        public string[] Aliases;
-        public string Other;
+        public string Stamp { get; set; }
+        public string Title { get; set; }
+        public string[] Aliases { get; set; }
+        public string Other { get; set; }
     }
 
-    public ArcadeSearch(IEnumerable<Entry> entries, Func<string, string> normalize, Func<Entry, string> extras)
+    private sealed class IndexSnapshot
     {
-        documents = entries.ToDictionary(entry => entry.id, entry => new Document
+        public int Version { get; set; }
+        public Dictionary<string, Document> Documents { get; set; }
+    }
+
+    public ArcadeSearch(IEnumerable<Entry> entries, Func<string, string> normalize,
+        Func<Entry, string> extras, string cachePath = null)
+    {
+        Dictionary<string, Document> previous = ReadIndex(cachePath);
+        documents = new Dictionary<string, Document>(StringComparer.OrdinalIgnoreCase);
+        foreach (Entry entry in entries)
         {
-            Title = normalize(entry.title),
-            Aliases = (entry.aliases ?? Array.Empty<string>()).Select(normalize).Where(alias => alias.Length != 0).ToArray(),
-            Other = normalize(extras(entry))
-        }, StringComparer.OrdinalIgnoreCase);
+            string title = entry.title ?? "";
+            string other = extras(entry) ?? "";
+            string[] aliases = entry.aliases ?? Array.Empty<string>();
+            string stamp = cachePath == null ? null : ContentStamp(title, other, aliases);
+            if (previous.TryGetValue(entry.id, out Document cached) && cached?.Stamp == stamp &&
+                cached.Title != null && cached.Other != null && cached.Aliases != null && cached.Aliases.All(alias => alias != null))
+            {
+                documents.Add(entry.id, cached);
+                ReusedDocuments++;
+                continue;
+            }
+
+            documents.Add(entry.id, new Document
+            {
+                Stamp = stamp,
+                Title = normalize(title),
+                Aliases = aliases.Select(alias => normalize(alias ?? "")).Where(alias => alias.Length != 0).ToArray(),
+                Other = normalize(other)
+            });
+            ReindexedDocuments++;
+        }
+
+        if (cachePath != null && (ReindexedDocuments != 0 || previous.Count != documents.Count))
+            SaveIndex(cachePath);
+    }
+
+    private static string ContentStamp(string title, string other, string[] aliases)
+    {
+        var buffer = new StringBuilder();
+        void Write(string text)
+        {
+            text ??= "";
+            buffer.Append(text.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(text);
+        }
+        Write(title);
+        Write(other);
+        foreach (string alias in aliases) Write(alias);
+        return ThumbnailCache.Hash(buffer.ToString());
+    }
+
+    private static JavaScriptSerializer IndexJson()
+    {
+        return new JavaScriptSerializer { MaxJsonLength = MaximumIndexBytes };
+    }
+
+    private static Dictionary<string, Document> ReadIndex(string path)
+    {
+        try
+        {
+            if (path != null && File.Exists(path) && new FileInfo(path).Length <= MaximumIndexBytes)
+            {
+                IndexSnapshot snapshot = IndexJson().Deserialize<IndexSnapshot>(File.ReadAllText(path));
+                if (snapshot?.Version == CacheVersion && snapshot.Documents != null)
+                    return new Dictionary<string, Document>(snapshot.Documents, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+        catch (Exception error) when (error is IOException || error is ArgumentException ||
+            error is InvalidOperationException || error is UnauthorizedAccessException) { }
+        return new Dictionary<string, Document>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private void SaveIndex(string path)
+    {
+        try
+        {
+            string content = IndexJson().Serialize(new IndexSnapshot { Version = CacheVersion, Documents = documents });
+            if (Encoding.UTF8.GetByteCount(content) <= MaximumIndexBytes)
+                LibraryUserState.Update(path, _ => content);
+        }
+        catch (Exception error) when (error is IOException || error is ArgumentException ||
+            error is InvalidOperationException || error is UnauthorizedAccessException) { }
     }
 
     public int Rank(Entry entry, string query, string[] words)

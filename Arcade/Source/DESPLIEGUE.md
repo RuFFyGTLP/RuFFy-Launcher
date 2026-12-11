@@ -26,3 +26,16 @@ La actualización cambia el binario y guarda el ejecutable anterior. La desinsta
 ## Comprobar la versión instalada
 
 **Gestionar plataformas → Acerca de Arcade** muestra la versión del ejecutable, el modo y el estado de los archivos de biblioteca. La fecha de compilación procede de un recibo que incorpora la huella SHA-256 del binario. Cuando el recibo falta o no corresponde al ejecutable activo, Arcade muestra la versión real y explica el estado del recibo.
+
+## Revisar un paquete antes de actualizar
+
+En **Gestionar plataformas → Actualizar Arcade**, selecciona la carpeta del paquete y aporta una huella SHA-256 obtenida por separado o una lista de certificados de confianza. La vista previa muestra la versión, las notas del recibo y los cambios de configuración. Tras la confirmación, el ayudante espera a que se cierre Arcade y comprueba que siguen siendo el paquete y el plan revisados.
+
+```powershell
+.\Compilar-Arcade.ps1 -ReleaseNotesFile '.\Cambios.txt'
+.\Compilar-Arcade.ps1 -Inspect -PackagePath 'D:\Paquete-Arcade' -ExpectedSha256 'HUELLA_DE_64_HEX'
+```
+
+La verificación por certificado utiliza la firma CMS separada `Release.json.p7s`. La lista que se pasa con `-TrustFile` contiene una huella SHA-256 por línea del certificado DER del firmante. Arcade verifica la firma y la vigencia sin conexión y acepta el certificado únicamente si aparece en esa lista. El proyecto no distribuye una lista de confianza predeterminada.
+
+Si una interrupción deja una migración pendiente, Arcade recupera la configuración cuando vuelve a abrirse. También se puede ejecutar `.\Compilar-Arcade.ps1 -RecoverMigration` con Arcade cerrado. Se conserva un respaldo de los archivos migrados y el resultado del último intento queda en `Actualizacion-resultado.json`.

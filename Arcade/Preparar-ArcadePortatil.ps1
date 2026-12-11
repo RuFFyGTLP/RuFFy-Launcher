@@ -75,6 +75,8 @@ try{
   'Compilar-Arcade.ps1','Preparar-ArcadePortatil.ps1','Instalar-ArcadeLocal.ps1',
   'Juegos-manuales.json','Metadatos-manuales.json','Ediciones-equivalentes.json','Favoritos.txt',
   'Colecciones.json','Preferencias.txt','Ediciones.json','Rutas-manuales.json',
+  'Relaciones-juegos.json','Progreso-juegos.json','Cola-proximos.json','Vistas-colecciones.json',
+  'Mandos.json','Ventana.json','Miniaturas-limite.json',
   'Bibliotecas-locales.json','Bibliotecas-Steam.json')
  if($IncludeAccountCache){$files+=@('Steam-biblioteca-local.json','Galaxy-bibliotecas-locales.json','Galaxy-sincronizacion.json')}
  foreach($file in $files){
@@ -84,7 +86,7 @@ try{
    [IO.File]::Copy($path,(Join-Path $stage $file))
   }
  }
- $folders=@('Portadas','Portadas-Verticales')
+ $folders=@('Portadas','Portadas-Verticales','Portadas-Manuales')
  if($IncludeBundledGames){$folders+='Games'}
  foreach($folder in $folders){
   $path=Join-Path $sourcePath $folder

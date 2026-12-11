@@ -16,9 +16,10 @@ using System.Windows.Forms;
 
 internal partial class Program
 {
-	private static Form Galaxy(List<Entry> games)
+	private static Form Galaxy(List<Entry> games, string openingEntry = null, string openingCollection = null)
 	{
-		bool test = Environment.GetCommandLineArgs().Any((string z) => z == "--check" || z == "--render-preview" || z == "--render-real-preview");
+		bool test = ArcadePerformanceEnabled || Environment.GetCommandLineArgs().Any(
+			z => z == "--check" || z == "--render-preview" || z == "--render-real-preview");
 		Dictionary<string, string> local = games.ToDictionary((Entry x) => x.id, (Entry x) => Reason(x));
 		Dictionary<string, string> canonicalIds = games.ToDictionary(x => x.id, GameGroupId, StringComparer.OrdinalIgnoreCase);
 		Func<string, string> canonical = id => canonicalIds.TryGetValue(id, out string groupId) ? groupId : id;
@@ -27,7 +28,7 @@ internal partial class Program
 		Dictionary<string, string> states = games.ToDictionary(x => x.id, EffectiveState);
 		ArcadeSearch Index(IEnumerable<Entry> entries) => new ArcadeSearch(entries, Searchable,
 			x => x.system + " " + x.engine + " " + Source(x) + " " + x.genre + " " + x.series + " " +
-				String.Join(" ", x.tags ?? Array.Empty<string>()));
+				String.Join(" ", x.tags ?? Array.Empty<string>()), test ? null : SearchIndexPath);
 		ArcadeSearch searchIndex = Index(games);
 		HashSet<string> covers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		foreach (string folder in new[] { "Portadas", "Portadas-Verticales" })
@@ -139,7 +140,7 @@ internal partial class Program
 		rail.Controls.Add(nav);
 		Panel panel2 = new Panel();
 		panel2.Dock = DockStyle.Bottom;
-		panel2.Height = 115;
+		panel2.Height = 151;
 		panel2.BackColor = GSide;
 		Panel panel3 = panel2;
 		rail.Controls.Add(panel3);
@@ -149,6 +150,11 @@ internal partial class Program
 		button.FlatAppearance.BorderSize = 0;
 		button.BackColor = GSide;
 		panel3.Controls.Add(button);
+		var sofaToggle = GButton("Modo sofá");
+		sofaToggle.Dock = DockStyle.Bottom;
+		sofaToggle.Height = 37;
+		sofaToggle.FlatAppearance.BorderSize = 0;
+		panel3.Controls.Add(sofaToggle);
 		Button button2 = GButton("Gestionar plataformas");
 		button2.Dock = DockStyle.Top;
 		button2.Height = 37;
@@ -162,7 +168,7 @@ internal partial class Program
 		rail.SizeChanged += delegate
 		{
 			int dpi = Dpi(rail);
-			nav.Height = Math.Max(Px(40, dpi), rail.ClientSize.Height - Px(199, dpi));
+			nav.Height = Math.Max(Px(40, dpi), rail.ClientSize.Height - Px(235, dpi));
 			nav.Width = Math.Max(0, rail.ClientSize.Width - Px(20, dpi));
 			int width = Math.Max(0, nav.Width - Math.Max(SystemInformation.VerticalScrollBarWidth, Px(17, dpi)) - Px(4, dpi));
 			foreach (Control child in nav.Controls) child.Width = width;
@@ -250,7 +256,11 @@ internal partial class Program
 		density.Margin = new Padding(3, 0, 0, 12);
 		tableLayoutPanel6.Controls.Add(density, 4, 0);
 		LibraryShelf shelf = new LibraryShelf { Dock = DockStyle.Fill, Margin = Padding.Empty, Compact = compactHome };
-		tableLayoutPanel4.Controls.Add(shelf, 0, 2);
+		var grouped = new GroupedLibraryView { Visible = false };
+		var shelfHost = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+		shelfHost.Controls.Add(shelf);
+		shelfHost.Controls.Add(grouped);
+		tableLayoutPanel4.Controls.Add(shelfHost, 0, 2);
 		TableLayoutPanel tableLayoutPanel7 = new TableLayoutPanel();
 		tableLayoutPanel7.Dock = DockStyle.Fill;
 		tableLayoutPanel7.BackColor = GPanel;
@@ -303,14 +313,48 @@ internal partial class Program
 			? new Dictionary<string, PlayProgressMark>() : ReadPlayProgressIndex(games);
 		PlayProgressMark ProgressFor(Entry entry) => playProgress.TryGetValue(GameGroupId(entry), out PlayProgressMark mark) ? mark : null;
 		GameCollection personalCollection = null;
+		int grouping = 0;
+		bool reloading = false;
+		bool compactByWindow = false;
+		void SavePersonalView()
+		{
+			if (test || personalCollection == null) return;
+			try
+			{
+				SaveCollectionView(personalCollection.Id, new CollectionViewPreference
+				{
+					Search = input.Text, System = filter.SelectedItem as string, Order = order.SelectedIndex,
+					Compact = compactHome, Group = grouping
+				});
+			}
+			catch (Exception error) { dNote.Text = error.Message; }
+		}
+		void RestorePersonalView()
+		{
+			if (test || personalCollection == null) return;
+			try
+			{
+				var views = ReadCollectionViews(LibraryUserState.Read(CollectionViewsPath));
+				if (!views.TryGetValue(personalCollection.Id, out CollectionViewPreference view))
+					view = new CollectionViewPreference();
+				reloading = true;
+				input.Text = view.Search ?? "";
+				filter.SelectedIndex = Math.Max(0, filter.Items.IndexOf(view.System ?? ""));
+				order.SelectedIndex = Math.Max(0, Math.Min(order.Items.Count - 1, view.Order));
+				compactHome = view.Compact;
+				shelf.Compact = compactHome || compactByWindow;
+				density.Text = shelf.Compact ? "Portadas" : "Lista";
+				grouping = Math.Max(0, Math.Min(3, view.Group));
+			}
+			catch (Exception error) { dNote.Text = error.Message; }
+			finally { reloading = false; }
+		}
 		const int recentMode = 8;
 		var recentOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 		var launchesInProgress = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-		bool reloading = false;
 		Entry[] choices = Array.Empty<Entry>();
 		int mode = 0;
 		bool narrowLayout = false;
-		bool compactByWindow = false;
 		string sourceFilter = null;
 		string[] query = Array.Empty<string>();
 		List<Button> buttons = new List<Button>();
@@ -331,7 +375,7 @@ internal partial class Program
 			if (progress != null && progress.Status != PlayProgressStatus.None)
 				dSub.Text += "   ·   " + PlayProgressLabel(progress.Status) + " " + progress.ChangedUtc.LocalDateTime.ToString("d");
 			string reason = entry != null ? Reason(entry) : null;
-			dNote.Text = !string.IsNullOrEmpty(reason) ? reason : entry?.note ?? userStateError ?? "";
+			dNote.Text = catalogRecoveryMessage ?? (!string.IsNullOrEmpty(reason) ? reason : entry?.note ?? userStateError ?? "");
 			star.Enabled = selected != null;
 			star.Text = selected != null && favorites.Contains(GameGroupId(selected)) ? "★ Favorito" : "☆ Favorito";
 			bool launchInProgress = entry != null && launchesInProgress.Contains(entry.id);
@@ -368,6 +412,8 @@ internal partial class Program
 		};
 		shelf.Selected += select;
 		shelf.ActivateSelection += () => play.PerformClick();
+		grouped.Pick += select;
+		grouped.ActivateSelection += () => play.PerformClick();
 		launchChoice.SelectedIndexChanged += delegate
 		{
 			if (choosingEdition || effective() == null) return;
@@ -446,15 +492,23 @@ internal partial class Program
 			count.Text = list.Count + (suggestions && list.Count > 0 ? " sugerencias" : " juegos");
 			Entry next = selected == null ? null : list.FirstOrDefault(x => GameGroupId(x) == GameGroupId(selected));
 			select(next ?? list.FirstOrDefault());
+			shelf.Visible = grouping == 0;
+			grouped.Visible = grouping != 0;
+			if (grouping != 0)
+			{
+				grouped.ShowGroups(list, x => grouping == 1 ? Source(x) : grouping == 2
+					? (String.IsNullOrWhiteSpace(x.series) ? "Sin saga" : x.series) : states[x.id], selected);
+			}
 		};
 		density.Click += delegate
 		{
 			bool compact = !shelf.Compact;
 			try
 			{
-				if (!test) SaveLibraryPreferences(prefPath, null, compact);
+				if (!test && personalCollection == null) SaveLibraryPreferences(prefPath, null, compact);
 				shelf.Compact = compact;
 				compactHome = compact;
+				SavePersonalView();
 				density.Text = compact ? "Portadas" : "Lista";
 				render();
 			}
@@ -478,6 +532,7 @@ internal partial class Program
 			b.BackColor = ((num2 == 0) ? GPanel : GSide);
 			Action navigate = delegate
 			{
+				SavePersonalView();
 				mode = n;
 				personalCollection = null;
 				sourceFilter = null;
@@ -497,17 +552,38 @@ internal partial class Program
 		var personal = new RailItem("Mis colecciones", "＋", -1, GAccent);
 		Action openCollections = () =>
 		{
+			SavePersonalView();
 			personalCollection = ShowCollections(f, games, effective(), personalCollection,
 				entry => favorites.Contains(GameGroupId(entry)), EffectiveState, playProgress);
 			mode = 0;
 			sourceFilter = null;
 			title.Text = personalCollection?.Name ?? names[0];
+			RestorePersonalView();
 			render();
 		};
 		personal.Click += (_, __) => openCollections();
 		navigationActions.Add(personal, openCollections);
 		buttons.Add(personal);
 		nav.Controls.Add(personal);
+		var upcoming = new RailItem("Próximos juegos", "☷", -1, GAccent);
+		Action openUpcoming = () =>
+		{
+			SavePersonalView();
+			if (!ShowUpcomingQueue(f, games, effective())) return;
+			personalCollection = new GameCollection
+			{
+				Id = "cola-personal", Name = "Próximos juegos", Members = ReadUpcomingQueue(games)
+			};
+			mode = 0;
+			sourceFilter = null;
+			title.Text = personalCollection.Name;
+			RestorePersonalView();
+			render();
+		};
+		upcoming.Click += (_, __) => openUpcoming();
+		navigationActions.Add(upcoming, openUpcoming);
+		buttons.Add(upcoming);
+		nav.Controls.Add(upcoming);
 		Label label4 = GLabel("PLATAFORMAS", 7f, GFog, bold: true);
 		label4.Width = 185;
 		label4.Height = 27;
@@ -536,6 +612,7 @@ internal partial class Program
 			nav.Controls.Add(b2);
 			Action navigate = delegate
 			{
+				SavePersonalView();
 				mode = 0;
 				personalCollection = null;
 				sourceFilter = platform;
@@ -551,6 +628,10 @@ internal partial class Program
 			b2.Click += (_, __) => navigate();
 			navigationActions.Add(b2, navigate);
 		}
+		if (!String.IsNullOrWhiteSpace(openingCollection))
+			initialHome = "coleccion-" + openingCollection;
+		else if (!String.IsNullOrWhiteSpace(openingEntry))
+			initialHome = "todos";
 		if (initialHome == "instalados")
 		{
 			mode = 1;
@@ -567,7 +648,11 @@ internal partial class Program
 			{
 				personalCollection = ReadCollections(LibraryUserState.Read(CollectionsPath))
 					.FirstOrDefault(x => initialHome == "coleccion-" + x.Id);
-				if (personalCollection != null) title.Text = personalCollection.Name;
+				if (personalCollection != null)
+				{
+					title.Text = personalCollection.Name;
+					RestorePersonalView();
+				}
 			}
 			catch (Exception error) { userStateError = error.Message; }
 		}
@@ -701,6 +786,7 @@ internal partial class Program
 			catch (Exception error) { dNote.Text = "No se pudo recargar la biblioteca. " + error.Message; }
 		};
 		var portableMonitor = test ? null : PortableLibraryMonitor(reloadLibrary);
+		GamepadNavigation gamepad = null;
 		Action openPlatforms = () =>
 		{
 			if (test) return;
@@ -745,7 +831,7 @@ internal partial class Program
 			Form dialog = new Form
 			{
 				Text = "Configuración",
-				ClientSize = new Size(424, 235),
+				ClientSize = new Size(424, 272),
 				FormBorderStyle = FormBorderStyle.FixedDialog,
 				MaximizeBox = false,
 				MinimizeBox = false,
@@ -820,6 +906,10 @@ internal partial class Program
 				};
 				dialog.AcceptButton = button4;
 				dialog.Controls.AddRange(new Control[2] { button3, button4 });
+				Button controllerSettings = GButton("Configurar mando");
+				controllerSettings.SetBounds(18, 220, 184, 34);
+				controllerSettings.Click += (_, _) => ShowGamepadSettings(dialog, gamepad);
+				dialog.Controls.Add(controllerSettings);
 				dialog.ShowDialog(f);
 			}
 			finally
@@ -846,10 +936,72 @@ internal partial class Program
 		};
 		order.SelectedIndexChanged += delegate
 		{
-			render();
+			if (!reloading) render();
 		};
 		ContextMenuStrip navigationMenu = new ContextMenuStrip();
-		foreach (Button navigation in buttons.Concat(new[] { moreFilters, button2, button }))
+		var groupingMenu = new ContextMenuStrip();
+		foreach (string groupingLabel in new[] { "Galería", "Agrupar por plataforma", "Agrupar por saga", "Agrupar por estado" })
+		{
+			int group = groupingMenu.Items.Count;
+			groupingMenu.Items.Add(groupingLabel).Click += (_, __) =>
+			{
+				grouping = group;
+				SavePersonalView();
+				render();
+			};
+		}
+		moreFilters.ContextMenuStrip = groupingMenu;
+		var quickActions = new ContextMenuStrip();
+		quickActions.Items.Add("Seleccionar ficha").Click += (_, __) =>
+		{
+			if (grouping == 0) shelf.Reveal(selected);
+			else grouped.FocusGame(selected);
+		};
+		quickActions.Items.Add("Jugar edición preferida").Click += (_, __) =>
+		{
+			if (choices.Length == 0) return;
+			Entry preferred = PreferEdition(choices);
+			launchChoice.SelectedIndex = Array.IndexOf(choices, preferred);
+			play.PerformClick();
+		};
+		quickActions.Items.Add("Alternar favorito").Click += (_, __) => changeFavorite();
+		quickActions.Opening += (_, e) => { if (effective() == null) e.Cancel = true; };
+		bool sofaMode = false;
+		Rectangle desktopBounds = f.Bounds;
+		FormWindowState desktopState = FormWindowState.Normal;
+		FormBorderStyle desktopBorder = f.FormBorderStyle;
+		var sofaFont = Typeface(13f, FontStyle.Bold);
+		Font originalPlayFont = play.Font;
+		Action fitWindow = null;
+		Action toggleSofa = () =>
+		{
+			sofaMode = !sofaMode;
+			if (sofaMode)
+			{
+				desktopState = f.WindowState;
+				desktopBounds = desktopState == FormWindowState.Normal ? f.Bounds : f.RestoreBounds;
+				desktopBorder = f.FormBorderStyle;
+				Rectangle display = Screen.FromControl(f).Bounds;
+				f.WindowState = FormWindowState.Normal;
+				f.FormBorderStyle = FormBorderStyle.None;
+				f.Bounds = display;
+			}
+			else
+			{
+				f.WindowState = FormWindowState.Normal;
+				f.FormBorderStyle = desktopBorder;
+				f.Bounds = desktopBounds;
+				f.WindowState = desktopState;
+			}
+			sofaToggle.Text = sofaMode ? "Salir del modo sofá" : "Modo sofá";
+			play.Font = sofaMode ? sofaFont : originalPlayFont;
+			fitWindow?.Invoke();
+			if (grouping == 0) shelf.Focus();
+			else grouped.Focus();
+		};
+		sofaToggle.Click += (_, _) => toggleSofa();
+		navigationActions.Add(sofaToggle, toggleSofa);
+		foreach (Button navigation in buttons.Concat(new[] { moreFilters, sofaToggle, button2, button }))
 		{
 			ToolStripItem shortcut = navigationMenu.Items.Add(navigation.Text);
 			shortcut.Click += (_, __) => navigationActions[navigation]();
@@ -861,7 +1013,7 @@ internal partial class Program
 		rail.Controls.Add(navigationShortcut);
 		Font normalTitleFont = title.Font;
 		Font narrowTitleFont = Typeface(15f, FontStyle.Bold);
-		Action fitWindow = delegate
+		fitWindow = delegate
 		{
 			int dpi = Dpi(f);
 			shelf.SetLayoutDpi(dpi);
@@ -878,7 +1030,7 @@ internal partial class Program
 					: new Padding(px(24), px(16), px(24), px(12));
 				tableLayoutPanel4.RowStyles[0].Height = px(narrow ? 33 : 66);
 				tableLayoutPanel4.RowStyles[1].Height = px(narrow ? 53 : 48);
-				tableLayoutPanel4.RowStyles[3].Height = px(narrow ? 84 : 116);
+				tableLayoutPanel4.RowStyles[3].Height = px(narrow ? 84 : sofaMode ? 150 : 116);
 				title.Font = narrow ? narrowTitleFont : normalTitleFont;
 				foreach (Control control in new Control[] { label, value, label2, value2, nav, panel3 })
 					control.Visible = !narrow;
@@ -886,8 +1038,8 @@ internal partial class Program
 				navigationShortcut.SetBounds(px(3), px(5), px(41), px(34));
 				tableLayoutPanel8.ColumnStyles[1].Width = px(narrow ? 74 : 109);
 				tableLayoutPanel8.ColumnStyles[2].Width = px(narrow ? 102 : 145);
-				tableLayoutPanel8.RowStyles[0].Height = px(narrow ? 23 : 28);
-				tableLayoutPanel8.RowStyles[1].Height = px(narrow ? 20 : 27);
+				tableLayoutPanel8.RowStyles[0].Height = px(narrow ? 23 : sofaMode ? 36 : 28);
+				tableLayoutPanel8.RowStyles[1].Height = px(narrow ? 20 : sofaMode ? 36 : 27);
 				tableLayoutPanel6.RowCount = narrow ? 2 : 1;
 				if (tableLayoutPanel6.RowStyles.Count == 1)
 					tableLayoutPanel6.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
@@ -931,11 +1083,12 @@ internal partial class Program
 		{
 			CueBanner(input.Handle, 5377, new IntPtr(1), "Buscar juego o plataforma…");
 		}
+		bool restoredPlacement = !test && RestoreWindowPlacement(f);
 		f.Shown += delegate
 		{
 			Rectangle work = Screen.FromControl(f).WorkingArea;
 			f.MinimumSize = new Size(Math.Min(Px(750, Dpi(f)), work.Width), Math.Min(Px(470, Dpi(f)), work.Height));
-			if (Dpi(f) >= 144 || f.Width > work.Width || f.Height > work.Height)
+			if (!restoredPlacement && (Dpi(f) >= 144 || f.Width > work.Width || f.Height > work.Height))
 			{
 				f.WindowState = FormWindowState.Maximized;
 			}
@@ -948,10 +1101,11 @@ internal partial class Program
 			if (f.IsHandleCreated && (narrowLayout != (f.ClientSize.Width < Px(760, dpi))
 				|| compactByWindow != (f.ClientSize.Height < Px(395, dpi)))) fitWindow();
 		};
-		GamepadNavigation gamepad = test ? null : new GamepadNavigation(f,
+		gamepad = test ? null : new GamepadNavigation(f,
 			(dx, dy) => shelf.MoveSelection(dx, dy), () => play.PerformClick(), changeFavorite,
 			() => navigationActions[buttons[(Array.IndexOf(names, title.Text) + 1) % names.Length]](),
-			() => navigationActions[buttons[(Math.Max(0, Array.IndexOf(names, title.Text)) + names.Length - 1) % names.Length]]());
+			() => navigationActions[buttons[(Math.Max(0, Array.IndexOf(names, title.Text)) + names.Length - 1) % names.Length]](),
+			ReadGamepadSettings());
 		f.KeyDown += delegate(object s, KeyEventArgs e)
 		{
 			if (e.Control && e.KeyCode == Keys.F)
@@ -964,9 +1118,24 @@ internal partial class Program
 				openFilters();
 				e.SuppressKeyPress = true;
 			}
+			else if (e.KeyCode == Keys.F3 && e.Modifiers == Keys.None)
+			{
+				quickActions.Show(input, new Point(0, input.Height));
+				e.SuppressKeyPress = true;
+			}
+			else if (e.KeyCode == Keys.F4 && e.Modifiers == Keys.None && Form.ActiveForm == f)
+			{
+				groupingMenu.Show(input, new Point(0, input.Height));
+				e.SuppressKeyPress = true;
+			}
+			else if (e.Modifiers == Keys.None && (e.KeyCode == Keys.F11 || (sofaMode && e.KeyCode == Keys.Escape)))
+			{
+				toggleSofa();
+				e.SuppressKeyPress = true;
+			}
 		};
 		ToolTip hint = new ToolTip();
-		hint.SetToolTip(input, "Buscar por nombre, plataforma o lanzador (Ctrl+F)");
+		hint.SetToolTip(input, "Buscar (Ctrl+F) · Acciones (F3) · Agrupar (F4)");
 		hint.SetToolTip(star, "Favorito · mando X");
 		hint.SetToolTip(shelf, "Flechas para moverte · Intro o A para jugar · LB/RB para cambiar de colección");
 		f.Disposed += delegate
@@ -976,7 +1145,21 @@ internal partial class Program
 			gamepad?.Dispose();
 			portableMonitor?.Dispose();
 			navigationMenu.Dispose();
+			groupingMenu.Dispose();
+			quickActions.Dispose();
+			sofaFont.Dispose();
 			narrowTitleFont.Dispose();
+		};
+		f.FormClosing += (_, _) =>
+		{
+			SavePersonalView();
+			if (test) return;
+			try
+			{
+				Rectangle normal = sofaMode ? desktopBounds : f.WindowState == FormWindowState.Normal ? f.Bounds : f.RestoreBounds;
+				SaveWindowPlacement(normal, sofaMode ? desktopState : f.WindowState);
+			}
+			catch (Exception error) { dNote.Text = error.Message; }
 		};
 		f.AutoScaleDimensions = new SizeF(96f, 96f);
 		f.AutoScaleMode = AutoScaleMode.Dpi;
@@ -985,11 +1168,35 @@ internal partial class Program
 		f.PerformLayout();
 		fitWindow();
 		render();
+		if (ArcadePerformanceEnabled)
+		{
+			MeasureArcadeViewAndFilter(f, shelf, input);
+			return f;
+		}
+		if (!test && !String.IsNullOrWhiteSpace(openingEntry))
+		{
+			Entry requested = games.FirstOrDefault(entry => String.Equals(entry.id, openingEntry, StringComparison.OrdinalIgnoreCase));
+			Entry found = requested == null ? null : shelf.Entries.FirstOrDefault(x => GameGroupId(x) == GameGroupId(requested));
+			if (found == null) dNote.Text = "El juego del acceso directo no está en la vista actual.";
+			else
+			{
+				shelf.Reveal(found);
+				int edition = Array.FindIndex(choices, entry => entry.id == requested.id);
+				if (edition >= 0)
+				{
+					choosingEdition = true;
+					try { launchChoice.SelectedIndex = edition; }
+					finally { choosingEdition = false; }
+					updateDetails();
+				}
+			}
+		}
 		if (Environment.GetCommandLineArgs().Contains("--check"))
 		{
 			VerifySteamImport();
 			ArcadeSearch.Verify();
 			VerifyCoverCrop();
+			VerifyWindowPlacement();
 			Entry[] playableGames = games.Where(x => !IsAuxiliaryContent(x) && !x.hidden).ToArray();
 			if (shelf.Entries.Count != playableGames.Where(x => !pairedDemo(x)).Select(GameGroupId).Distinct().Count())
 			{

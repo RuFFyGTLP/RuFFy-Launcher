@@ -166,10 +166,17 @@ internal sealed class SettingsTransferStore
             ["Juegos-manuales.json"] = "catalogo",
             ["Metadatos-manuales.json"] = "catalogo",
             ["Ediciones-equivalentes.json"] = "catalogo",
+            ["Relaciones-juegos.json"] = "catalogo",
             ["Favoritos.txt"] = "favoritos",
             ["Colecciones.json"] = "colecciones",
+            ["Progreso-juegos.json"] = "colecciones",
+            ["Cola-proximos.json"] = "colecciones",
+            ["Vistas-colecciones.json"] = "colecciones",
             ["Preferencias.txt"] = "preferencias",
             ["Ediciones.json"] = "preferencias",
+            ["Mandos.json"] = "preferencias",
+            ["Ventana.json"] = "preferencias",
+            ["Miniaturas-limite.json"] = "preferencias",
             ["Rutas-manuales.json"] = "rutas",
             ["Bibliotecas-locales.json"] = "rutas",
             ["Bibliotecas-Steam.json"] = "rutas"
@@ -442,8 +449,10 @@ internal sealed class SettingsTransferStore
             throw new InvalidDataException("El archivo " + name + " contiene un posible secreto. Corrige el ajuste antes de transferirlo.");
         if (!name.EndsWith(".json", StringComparison.Ordinal)) return;
         object data = Json().DeserializeObject(contents);
+        if (name == "Miniaturas-limite.json" && data is int limit && limit >= 0)
+            return;
         bool expectsArray = name == "Juegos-manuales.json" || name == "Bibliotecas-locales.json" ||
-            name == "Bibliotecas-Steam.json" || name == "Colecciones.json";
+            name == "Bibliotecas-Steam.json" || name == "Colecciones.json" || name == "Cola-proximos.json";
         if (expectsArray ? !(data is object[]) : !(data is Dictionary<string, object>))
             throw new InvalidDataException("El archivo " + name + " no tiene la estructura esperada.");
     }

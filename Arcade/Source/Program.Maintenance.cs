@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -53,7 +54,7 @@ internal partial class Program
     private static string PowerShellPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
 
-    private static async Task<int> RunLibraryToolAsync(string executable, string arguments)
+    private static async Task<int> RunLibraryToolAsync(string executable, string arguments, CancellationToken cancellation = default)
     {
         using (var process = Process.Start(new ProcessStartInfo(executable, arguments)
         {
@@ -68,7 +69,20 @@ internal partial class Program
                 throw new IOException("Windows no pudo ejecutar la herramienta de biblioteca.");
             Task<string> errorTask = process.StandardError.ReadToEndAsync();
             Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
-            if (!await Task.Run(() => process.WaitForExit(90000)))
+            bool finished = await Task.Run(() =>
+            {
+                var elapsed = Stopwatch.StartNew();
+                while (!process.WaitForExit(150) && elapsed.Elapsed < TimeSpan.FromSeconds(90))
+                {
+                    if (!cancellation.IsCancellationRequested) continue;
+                    try { process.Kill(); } catch (InvalidOperationException) { }
+                    process.WaitForExit();
+                    cancellation.ThrowIfCancellationRequested();
+                }
+                return process.HasExited;
+            });
+            cancellation.ThrowIfCancellationRequested();
+            if (!finished)
             {
                 try { process.Kill(); } catch (InvalidOperationException) { }
                 throw new TimeoutException("La herramienta agotó el tiempo de espera. Vuelve a revisar el estado.");
@@ -81,7 +95,8 @@ internal partial class Program
         }
     }
 
-    private static async Task<ScanReport> ScanLibraryAsync(string action, string plan = null, string[] ids = null)
+    private static async Task<ScanReport> ScanLibraryAsync(string action, string plan = null, string[] ids = null,
+        CancellationToken cancellation = default)
     {
         string prefix = Path.Combine(Path.GetTempPath(), "RuffyArcade-" + Guid.NewGuid().ToString("N"));
         string resultPath = prefix + "-result.json";
@@ -100,7 +115,7 @@ internal partial class Program
                 arguments += " -SelectionFile " + Quote(selectionPath) + " -ExpectedPlan " + Quote(plan);
             }
 
-            if (await RunLibraryToolAsync(PowerShellPath, arguments) != 0 || !File.Exists(resultPath))
+            if (await RunLibraryToolAsync(PowerShellPath, arguments, cancellation) != 0 || !File.Exists(resultPath))
                 throw new IOException("El detector no devolvió un resultado válido.");
             return SteamJson().Deserialize<ScanReport>(File.ReadAllText(resultPath));
         }
@@ -192,13 +207,20 @@ internal partial class Program
                 Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both,
                 WordWrap = false, AccessibleName = "Informe de plataformas"
             };
-            var status = GLabel("Selecciona Buscar instalaciones para previsualizar cambios.", 9f, GFog);
+            var status = GLabel(catalogRecoveryMessage ?? "Selecciona Buscar instalaciones para previsualizar cambios.", 9f, GFog);
             status.Dock = DockStyle.Fill;
             status.AutoSize = true;
             layout.Controls.Add(buttons, 0, 0);
             layout.Controls.Add(changes, 0, 1);
             layout.Controls.Add(details, 0, 2);
-            layout.Controls.Add(status, 0, 3);
+            var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true };
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 115));
+            var cancel = GButton("Cancelar");
+            cancel.Dock = DockStyle.Fill;
+            footer.Controls.Add(status, 0, 0);
+            footer.Controls.Add(cancel, 1, 0);
+            layout.Controls.Add(footer, 0, 3);
             dialog.Controls.Add(layout);
 
             Button AddButton(string label)
@@ -227,14 +249,29 @@ internal partial class Program
             var batch = AddButton("Editar por lotes");
             var about = AddButton("Acerca de Arcade");
             var auxiliary = AddButton("Complementos y herramientas");
+            var thumbnails = AddButton("Miniaturas");
+            var update = AddButton("Instalar actualización");
             ScanReport preview = null;
             bool busy = false;
+            Action requestCancel = null;
+            cancel.Click += (_, _) =>
+            {
+                if (requestCancel == null) return;
+                try
+                {
+                    requestCancel();
+                    cancel.Enabled = false;
+                    status.Text = "Cancelando…";
+                }
+                catch (Exception error) { status.Text = error.Message; }
+            };
 
             void UpdateControls()
             {
                 buttons.Enabled = !busy;
                 changes.Enabled = !busy;
                 apply.Enabled = !busy && preview?.changes?.Count > 0;
+                cancel.Enabled = busy && requestCancel != null;
             }
 
             void ShowSync()
@@ -249,10 +286,12 @@ internal partial class Program
                 status.Text = message;
                 UpdateControls();
                 try { await work(); }
+                catch (OperationCanceledException) { status.Text = "Operación cancelada. El catálogo no cambió."; }
                 catch (Exception error) { status.Text = error.Message; }
                 finally
                 {
                     busy = false;
+                    requestCancel = null;
                     if (!dialog.IsDisposed) UpdateControls();
                 }
             }
@@ -262,7 +301,12 @@ internal partial class Program
             {
                 preview = null;
                 changes.Items.Clear();
-                preview = await ScanLibraryAsync("-ScanOnly");
+                using (var cancellation = new CancellationTokenSource())
+                {
+                    requestCancel = cancellation.Cancel;
+                    UpdateControls();
+                    preview = await ScanLibraryAsync("-ScanOnly", cancellation: cancellation.Token);
+                }
                 foreach (ScanChange change in preview.changes ?? new List<ScanChange>())
                     changes.Items.Add(change, true);
                 details.Lines = (preview.observations ?? new List<string>()).ToArray();
@@ -308,13 +352,22 @@ internal partial class Program
             galaxy.Click += async (_, _) => await Run("Leyendo bibliotecas de Galaxy…", async () =>
             {
                 int code;
+                string signal = Path.Combine(Path.GetTempPath(), "RuffyArcade-cancel-" + Guid.NewGuid().ToString("N"));
+                requestCancel = () => File.WriteAllText(signal, "");
+                UpdateControls();
                 try
                 {
-                    code = await RunLibraryToolAsync("python.exe", "-I " + Quote(Path.Combine(Home, "Importar-Bibliotecas-Galaxy.py")));
+                    code = await RunLibraryToolAsync("python.exe", "-I " + Quote(Path.Combine(Home, "Importar-Bibliotecas-Galaxy.py")) +
+                        " --cancel-file " + Quote(signal));
                 }
-                finally { ShowSync(); }
+                finally
+                {
+                    if (File.Exists(signal)) File.Delete(signal);
+                    ShowSync();
+                }
                 status.Text = code == 0 ? "Galaxy actualizado. Las fichas se cargarán al cerrar este panel." :
                     code == 2 ? "Sincronización parcial. Consulta el estado de cada plataforma." :
+                    code == 3 ? "Actualización cancelada antes de guardar. Se conserva la última copia." :
                     "Galaxy no pudo actualizar las fichas. Se conserva la última copia.";
             });
             steam.Click += (_, _) => SteamDialog(dialog);
@@ -334,6 +387,8 @@ internal partial class Program
             batch.Click += (_, _) => ShowMetadataBatch(dialog, games);
             about.Click += (_, _) => ShowArcadeAbout(dialog);
             auxiliary.Click += (_, _) => ShowAuxiliaryContent(dialog, games, entry => ShowLaunchDiagnosis(dialog, entry));
+            thumbnails.Click += (_, _) => ShowThumbnailOptions(dialog);
+            update.Click += (_, _) => ShowArcadeUpdate(dialog);
             history.Click += (_, _) => ShowSessionHistory(dialog, games);
 
             try { ShowSync(); }

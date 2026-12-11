@@ -40,7 +40,8 @@ function Read-Catalog([string]$text){
  if(!$text.TrimStart().StartsWith('[')){throw 'El catálogo debe ser una lista JSON.'}
  $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
  foreach($entry in (ConvertFrom-Json -InputObject $text)){
-  if($entry.id -isnot [string] -or !$entry.id.Trim() -or !$seen.Add($entry.id)){
+  if($entry.id -isnot [string] -or !$entry.id.Trim() -or !$seen.Add($entry.id) -or
+     $entry.title -isnot [string] -or !$entry.title.Trim()){
    throw 'El catálogo contiene una ficha sin identificador válido o con un identificador repetido.'
   }
   $entry
@@ -95,12 +96,21 @@ try {
  $source=if($exists){[IO.File]::ReadAllText($out)}elseif(!$RestoreLast){[IO.File]::ReadAllText($base)}
  $sourceStamp=if($exists){'catalog:'+ (Get-Hash $source)}else{'missing'}
  if($RestoreLast){
-  $previous=Get-ChildItem -LiteralPath $homePath -File -Filter 'Catalogo.backup-*.json' | Sort-Object Name -Descending | Select-Object -First 1
-  if(!$previous){throw 'No existe una copia anterior del catálogo.'}
-  $saved=[IO.File]::ReadAllText($previous.FullName)
-  $restored=@(Read-Catalog $saved)
-  $backup=Save-Catalog ([IO.File]::ReadAllBytes($previous.FullName)) $sourceStamp
-  Write-Result ([ordered]@{mode='restore';catalogCount=$restored.Count;changes=@();observations=@();backup=$backup;restoredFrom=$previous.Name;message="Catálogo restaurado desde $($previous.Name)."})
+  $previous=$null
+  $skipped=[Collections.Generic.List[string]]::new()
+  foreach($candidate in (Get-ChildItem -LiteralPath $homePath -File -Filter 'Catalogo.backup-*.json' | Sort-Object Name -Descending)){
+   try {
+    $bytes=[IO.File]::ReadAllBytes($candidate.FullName)
+    $reader=[IO.StreamReader]::new([IO.MemoryStream]::new($bytes),[Text.Encoding]::UTF8,$true)
+    try { $restored=@(Read-Catalog ($reader.ReadToEnd())) } finally { $reader.Dispose() }
+    if(!$restored.Count){throw 'Catálogo vacío.'}
+    $previous=$candidate
+    break
+   } catch { $skipped.Add("Copia ilegible: $($candidate.Name)") }
+  }
+  if(!$previous){throw 'No existe una copia anterior legible del catálogo.'}
+  $backup=Save-Catalog $bytes $sourceStamp
+  Write-Result ([ordered]@{mode='restore';catalogCount=$restored.Count;changes=@();observations=$skipped.ToArray();backup=$backup;restoredFrom=$previous.Name;message="Catálogo restaurado desde $($previous.Name)."})
   return
  }
  foreach($entry in (Read-Catalog $source)){$ids.Add($entry.id,$list.Count);$list.Add($entry)}

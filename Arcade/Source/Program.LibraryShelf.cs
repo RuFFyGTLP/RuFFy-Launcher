@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Diagnostics;
 using System.Globalization;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -17,10 +17,11 @@ internal partial class Program
         private readonly Panel viewport = new Panel { Dock = DockStyle.Fill };
         private readonly VScrollBar scroll = new VScrollBar { Dock = DockStyle.Right, TabStop = false };
         private readonly Label empty = GLabel("", 13f, GFog);
-        private readonly Timer artwork = new Timer { Interval = 24 };
+        private readonly System.Windows.Forms.Timer artwork = new System.Windows.Forms.Timer { Interval = 24 };
         private readonly Dictionary<int, Poster> visible = new Dictionary<int, Poster>();
         private readonly Stack<Poster> spare = new Stack<Poster>();
         private readonly Queue<Poster> pending = new Queue<Poster>();
+        private readonly Dictionary<Poster, int> artworkWidths = new Dictionary<Poster, int>();
         private IReadOnlyList<Entry> entries = Array.Empty<Entry>();
         private readonly Dictionary<Entry, int> positions = new Dictionary<Entry, int>();
         private Func<Entry, string> status = _ => "";
@@ -31,6 +32,9 @@ internal partial class Program
         private int wheelRemainder;
         private bool layingOut;
         private bool reading;
+        private Poster loadingCard;
+        private int loadingWidth;
+        private CancellationTokenSource loadingCancellation;
 
         public event Action<Entry> Selected;
         public event Action ActivateSelection;
@@ -89,7 +93,7 @@ internal partial class Program
                 while (pending.Count > 0)
                 {
                     Poster card = pending.Dequeue();
-                    ApplyArtwork(card, ReadArtwork(card.Game, card.Width));
+                    ApplyArtwork(card, ReadArtwork(card.Game, card.Width, CancellationToken.None, ArcadePerformanceEnabled), card.Width);
                 }
         }
 
@@ -174,6 +178,8 @@ internal partial class Program
                 int width = Math.Max(1, (available - (columns - 1) * gap) / columns);
                 if (!Compact) width = Math.Min(width, Px(170, dpi));
                 int height = Compact ? Px(49, dpi) : (int)(width * 1.5) + Px(59, dpi);
+                if (loadingCancellation != null && (Compact || ThumbnailWidth(width) != loadingWidth))
+                    loadingCancellation.Cancel();
                 rowSize = Math.Max(1, height + gap);
                 int totalHeight = ((entries.Count + columns - 1) / columns) * rowSize;
                 scroll.Enabled = totalHeight > viewport.Height;
@@ -198,6 +204,12 @@ internal partial class Program
                         card.Fav = favorite(entries[i]);
                         visible.Add(i, card);
                     }
+                    if (artworkWidths.TryGetValue(card, out int artWidth) &&
+                        (Compact || artWidth != ThumbnailWidth(width)))
+                    {
+                        card.ReleaseArtwork();
+                        artworkWidths.Remove(card);
+                    }
                     card.TabIndex = i;
                     card.SetBounds(i % columns * (width + gap), i / columns * rowSize - offset, width, height);
                     card.Visible = true;
@@ -221,9 +233,12 @@ internal partial class Program
         {
             Poster card = visible[i];
             visible.Remove(i);
+            if (ReferenceEquals(card, loadingCard))
+                loadingCancellation?.Cancel();
             if (card.Focused && !Disposing) Focus();
             card.Visible = false;
             card.ReleaseArtwork();
+            artworkWidths.Remove(card);
             spare.Push(card);
         }
 
@@ -236,37 +251,37 @@ internal partial class Program
             int version = card.ArtworkVersion;
             Entry game = card.Game;
             int width = card.Width;
+            using var cancellation = new CancellationTokenSource();
+            loadingCard = card;
+            loadingWidth = ThumbnailWidth(width);
+            loadingCancellation = cancellation;
             reading = true;
             try
             {
-                var sprites = await Task.Run(() => ReadArtwork(game, width));
-                if (!card.IsDisposed && card.ArtworkVersion == version) ApplyArtwork(card, sprites);
+                var sprites = await Task.Run(() => ReadArtwork(game, width, cancellation.Token), cancellation.Token);
+                if (!cancellation.IsCancellationRequested && !card.IsDisposed && card.ArtworkVersion == version)
+                    ApplyArtwork(card, sprites, width);
                 else { sprites.cover?.Dispose(); sprites.icon?.Dispose(); }
             }
-            finally { reading = false; }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+            finally
+            {
+                loadingCancellation = null;
+                loadingCard = null;
+                reading = false;
+            }
         }
 
-        private static (Image cover, Image icon) ReadArtwork(Entry game, int width)
+        private static (Image cover, Image icon) ReadArtwork(Entry game, int width, CancellationToken token, bool persist = true)
         {
             Image cover = null;
             try
             {
-                cover = PortraitArt(game);
+                cover = CachedPosterArt(game, width, token, persist);
                 if (cover == null)
-                    return (null, game.ownedOnly || IsAppsFolderEntry(game) ? null : LocalIcon(game));
-                int target = Math.Max(96, (width + 1) / 2 * 2);
-                if (cover.Width > target)
                 {
-                    Bitmap thumbnail = new Bitmap(target, target * 3 / 2);
-                    try
-                    {
-                        using Graphics graphics = Graphics.FromImage(thumbnail);
-                        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                        graphics.DrawImage(cover, 0, 0, thumbnail.Width, thumbnail.Height);
-                    }
-                    catch { thumbnail.Dispose(); throw; }
-                    cover.Dispose();
-                    cover = thumbnail;
+                    token.ThrowIfCancellationRequested();
+                    return (null, game.ownedOnly || IsAppsFolderEntry(game) ? null : LocalIcon(game));
                 }
                 return (cover, null);
             }
@@ -278,17 +293,18 @@ internal partial class Program
             }
         }
 
-        private static void ApplyArtwork(Poster card, (Image cover, Image icon) sprites)
+        private void ApplyArtwork(Poster card, (Image cover, Image icon) sprites, int width)
         {
             card.Art = sprites.cover;
             card.IconArt = sprites.icon;
             card.ArtworkLoaded = true;
+            artworkWidths[card] = ThumbnailWidth(width);
             card.Invalidate();
         }
 
         public static string VerifyVirtualLayout()
         {
-            Entry[] data = Enumerable.Range(1, 5000)
+            Entry[] data = Enumerable.Range(1, 10000)
                 .Select(i => new Entry { id = "prueba-" + i, title = "Juego " + i, system = "PC" }).ToArray();
             using LibraryShelf shelf = new LibraryShelf();
             var measurements = new List<string>();
@@ -302,14 +318,14 @@ internal partial class Program
                     shelf.PerformLayout();
                     shelf.ShowEntries(data, "", _ => "Prueba", _ => false, false);
                     shelf.artwork.Stop();
-                    if (shelf.Cards.Count() == 0 || shelf.Cards.Count() > 40 || shelf.Entries.Count != 5000)
+                    if (shelf.Cards.Count() == 0 || shelf.Cards.Count() > 40 || shelf.Entries.Count != data.Length)
                         throw new InvalidOperationException("La galería perdió fichas o creó demasiadas tarjetas.");
                     if (shelf.Cards.Any(card => card.Right > shelf.viewport.ClientSize.Width))
                         throw new InvalidOperationException("Una tarjeta desborda el ancho de la biblioteca.");
                     int count = shelf.Cards.Count();
-                    shelf.GoTo(4999);
+                    shelf.GoTo(data.Length - 1);
                     shelf.artwork.Stop();
-                    if (!shelf.Cards.Any(card => card.Game == data[4999]))
+                    if (!shelf.Cards.Any(card => card.Game == data[data.Length - 1]))
                         throw new InvalidOperationException("La última ficha no es alcanzable.");
                     if (shelf.viewport.Controls.Count > 42)
                         throw new InvalidOperationException("La galería acumuló controles al desplazarse.");
@@ -317,7 +333,7 @@ internal partial class Program
                 }
             }
             var timings = new List<string>();
-            foreach (int total in new[] { 2000, 5000 })
+            foreach (int total in new[] { 2000, 5000, 10000 })
             {
                 var corpus = data.Take(total).Select(entry => (entry, text: Searchable(entry.title + " " + entry.system))).ToArray();
                 var filterTimes = new List<double>();
@@ -350,11 +366,14 @@ internal partial class Program
                 }
                 shelf.Selected -= shelf.SetSelected;
                 double P95(List<double> values) => values.OrderBy(x => x).ElementAt((int)Math.Ceiling(values.Count * .95) - 1);
+                if (total == 10000 && (P95(filterTimes) > 150 || P95(scrollTimes) > 150 ||
+                    peak > 256L * 1024 * 1024 || shelf.viewport.Controls.Count > 42))
+                    throw new InvalidOperationException("La prueba de 10.000 fichas excedió el presupuesto de 150 ms, 256 MiB o 42 controles.");
                 timings.Add(String.Format(CultureInfo.InvariantCulture,
                     "{0} fichas: p95 filtro + vista={1:F2} ms, p95 ir a última ficha={2:F2} ms, proceso privado máx.={3:F1} MiB",
                     total, P95(filterTimes), P95(scrollTimes), peak / 1048576d));
             }
-            return "5.000 fichas en un área de 960×550 px; tarjetas activas por DPI y vista: " +
+            return "10.000 fichas en un área de 960×550 px; tarjetas activas por DPI y vista: " +
                 string.Join(", ", measurements) + ". " + string.Join(" | ", timings) + ".";
         }
 
@@ -362,6 +381,7 @@ internal partial class Program
         {
             if (disposing)
             {
+                loadingCancellation?.Cancel();
                 artwork.Dispose();
                 foreach (Poster card in visible.Values) card.ReleaseArtwork();
             }

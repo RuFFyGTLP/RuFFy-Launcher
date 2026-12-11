@@ -234,6 +234,15 @@ internal partial class Program
                     members.Where(byGroup.ContainsKey).Select(id => byGroup[id]);
                 ShowCollectionExport(dialog, name.Text.Trim(), rows, isFavorite, state, progress);
             });
+            AddButton("Crear acceso…", (_, _) =>
+            {
+                try
+                {
+                    if (SelectedId() == null) throw new InvalidOperationException("Guarda la colección antes de crear su acceso.");
+                    CreateArcadeShortcut(dialog, name.Text.Trim(), SelectedId(), true);
+                }
+                catch (Exception error) { status.Text = error.Message; }
+            });
             AddButton("Ver toda la biblioteca", (_, _) => { result = null; dialog.Close(); });
             selection.SelectedIndexChanged += (_, _) => LoadSelection();
             foreach (CheckBox check in new[] { smart, installs, favorite }) check.CheckedChanged += (_, _) => Preview();

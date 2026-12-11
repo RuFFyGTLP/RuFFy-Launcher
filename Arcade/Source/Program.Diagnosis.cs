@@ -105,6 +105,11 @@ internal partial class Program
             Add("Editar portada", (_, _) => ShowCoverEditor(dialog, entry));
             if (games != null)
                 Add("Progreso personal", (_, _) => ShowPlayProgressEditor(dialog, entry, games));
+            Add("Crear acceso…", (_, _) =>
+            {
+                try { CreateArcadeShortcut(dialog, entry.title, entry.id, false); }
+                catch (Exception error) { details.Text = error.Message; }
+            });
 
             void RefreshDetails()
             {

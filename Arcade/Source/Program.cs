@@ -545,6 +545,8 @@ internal partial class Program
 		bool flag = argv.Contains("--check");
 		try
 		{
+			BeginArcadePerformance(argv);
+			RecoverArcadeMigration();
 			List<Entry> list = ReadCatalog();
 			Application.EnableVisualStyles();
 			if (flag)
@@ -608,6 +610,12 @@ internal partial class Program
 			MergeVerifiedStoreInstalls(list);
 			ApplyManualMetadata(list);
 			ReloadRelationshipGroups(list);
+			MarkArcadeCatalogReady(list.Count);
+			if (ArcadePerformanceEnabled)
+			{
+				using (Galaxy(list)) { }
+				return 0;
+			}
 			if (argv.Contains("--render-real-preview"))
 			{
 				using (Galaxy(list))
@@ -615,12 +623,12 @@ internal partial class Program
 				}
 				return 0;
 			}
-			Application.Run(Galaxy(list));
+			Application.Run(Galaxy(list, RequestedOption(argv, "--entry"), RequestedOption(argv, "--collection")));
 			return 0;
 		}
 		catch (Exception ex)
 		{
-			if (flag || argv.Contains("--render-real-preview"))
+			if (flag || argv.Contains("--render-real-preview") || argv.Contains("--medir-rendimiento"))
 			{
 				File.WriteAllText(Path.Combine(Home, "COMPROBACION-ERROR.txt"), ex.Message, Encoding.UTF8);
 			}
@@ -632,13 +640,42 @@ internal partial class Program
 		}
 	}
 
-	private static List<Entry> ReadCatalog()
+	private static string catalogRecoveryMessage;
+
+	private static List<Entry> ParseCatalog(string path)
 	{
-		var entries = SteamJson().Deserialize<List<Entry>>(File.ReadAllText(Path.Combine(Home, "Catalogo.json"), Encoding.UTF8));
+		var entries = SteamJson().Deserialize<List<Entry>>(File.ReadAllText(path, Encoding.UTF8));
 		if (entries == null || entries.Count == 0 ||
 			entries.Any(e => e == null || String.IsNullOrWhiteSpace(e.id) || String.IsNullOrWhiteSpace(e.title)) ||
 			entries.Select(e => e.id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != entries.Count)
 			throw new InvalidDataException("Catálogo defectuoso.");
+		return entries;
+	}
+
+	private static List<Entry> ReadCatalog()
+	{
+		List<Entry> entries;
+		catalogRecoveryMessage = null;
+		try { entries = ParseCatalog(Path.Combine(Home, "Catalogo.json")); }
+		catch (Exception original) when (original is IOException || original is InvalidOperationException ||
+			original is ArgumentException || original is UnauthorizedAccessException)
+		{
+			entries = null;
+			foreach (string backup in Directory.EnumerateFiles(Home, "Catalogo.backup-*.json").OrderByDescending(Path.GetFileName))
+			{
+				try
+				{
+					entries = ParseCatalog(backup);
+					catalogRecoveryMessage = "Catalogo.json necesita revisión. Arcade abrió la copia " +
+						Path.GetFileName(backup) + ". Gestionar plataformas permite restaurarla.";
+					break;
+				}
+				catch (Exception error) when (error is IOException || error is InvalidOperationException ||
+					error is ArgumentException || error is UnauthorizedAccessException) { }
+			}
+			if (entries == null)
+				throw new InvalidDataException("Catalogo.json no se pudo abrir y no hay una copia legible.", original);
+		}
 		MergeManualGames(entries);
 		ApplyManualRoutes(entries);
 		ApplyPortableArcadePaths(entries);
@@ -771,10 +808,12 @@ internal partial class Program
 		return list2;
 	}
 
-	private static Image LocalArt(Entry x)
+	private static Image LocalArt(Entry x, System.Threading.CancellationToken cancellation = default)
 	{
+		cancellation.ThrowIfCancellationRequested();
 		foreach (string item in ArtworkCandidates(x))
 		{
+			cancellation.ThrowIfCancellationRequested();
 			Image image = SafeLoad(item);
 			if (image != null)
 			{
@@ -804,10 +843,11 @@ internal partial class Program
 		return Color.FromArgb(num / 9, num2 / 9, num3 / 9);
 	}
 
-	private static Image PortraitArt(Entry x)
+	private static Image PortraitArt(Entry x, System.Threading.CancellationToken cancellation = default)
 	{
+		cancellation.ThrowIfCancellationRequested();
 		Bitmap bitmap = (SafeLoad(ManualCoverPath(x)) as Bitmap) ??
-			(SafeLoad(Path.Combine(Home, "Portadas-Verticales", x.id + ".jpg")) as Bitmap) ?? (LocalArt(x) as Bitmap);
+			(SafeLoad(Path.Combine(Home, "Portadas-Verticales", x.id + ".jpg")) as Bitmap) ?? (LocalArt(x, cancellation) as Bitmap);
 		if (bitmap == null)
 		{
 			return null;
