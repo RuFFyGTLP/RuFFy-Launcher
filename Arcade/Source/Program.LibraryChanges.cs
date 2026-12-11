@@ -225,7 +225,8 @@ internal partial class Program
         "Bibliotecas-locales.json", "Bibliotecas-Steam.json", "Steam-biblioteca-local.json", "Galaxy-bibliotecas-locales.json"
     };
 
-    private static string LibraryFingerprint(string home, IReadOnlyList<Entry> games)
+    private static string LibraryFingerprint(string home, IReadOnlyList<Entry> games,
+        IEnumerable<LocalStoreInstallation> epicInstallations = null)
     {
         var stamps = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         void Stamp(string path)
@@ -268,6 +269,13 @@ internal partial class Program
         string epic = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
             @"Epic\EpicGamesLauncher\Data\Manifests");
         foreach (string file in StoreFiles(epic, "*.item")) Stamp(file);
+        foreach (LocalStoreInstallation install in epicInstallations ?? ReadEpicInstallations())
+        {
+            Stamp(install.Executable);
+            stamps.Add("epic|" + install.Identity + "|" + install.Shortcut);
+            if (install.Shortcut != null)
+                Stamp(install.Shortcut);
+        }
         foreach (var install in ReadGogInstallations()) Stamp(install.Executable);
         try
         {

@@ -25,6 +25,7 @@ internal sealed class LocalStoreInstallation
     public string EpicNamespace;
     public string EpicItem;
     public string EpicApp;
+    public bool EpicAppIsUnique;
     public string Shortcut;
     public string GogId;
     public string XboxAppId;
@@ -191,7 +192,7 @@ internal partial class Program
         LocalStoreInstallation current = ReadEpicManifest(install.Manifest);
         if (current == null || !String.Equals(current.Identity, install.Identity, StringComparison.OrdinalIgnoreCase))
             return "Epic ya no ofrece un manifiesto local válido para este juego. Revisa su instalación desde el cliente.";
-        if (!TryReadEpicShortcut(install.Shortcut, current, out _) || !IsEpicProtocolRegistered())
+        if (!TryReadEpicShortcut(install.Shortcut, current, install.EpicAppIsUnique, out _) || !IsEpicProtocolRegistered())
             return "Instalación de Epic detectada. Abre el cliente para jugar o crea un acceso de escritorio desde Epic y vuelve a comprobar.";
         return "";
     }
@@ -205,7 +206,7 @@ internal partial class Program
         LocalStoreInstallation install = StoreAttachment(entry).Installation;
         LocalStoreInstallation current = ReadEpicManifest(install.Manifest);
         if (current == null || !String.Equals(current.Identity, install.Identity, StringComparison.OrdinalIgnoreCase) ||
-            !TryReadEpicShortcut(install.Shortcut, current, out string uri) || !IsEpicProtocolRegistered())
+            !TryReadEpicShortcut(install.Shortcut, current, IsCurrentEpicAppUnique(current), out string uri) || !IsEpicProtocolRegistered())
             throw new InvalidOperationException("El acceso de juego de Epic dejó de ser verificable. Abre el cliente.");
 
         plan = new ProcessStartInfo(uri)
@@ -352,7 +353,7 @@ internal partial class Program
         }
     }
 
-    private static bool TryReadEpicShortcut(string path, LocalStoreInstallation install, out string uri)
+    private static bool TryReadEpicShortcut(string path, LocalStoreInstallation install, bool allowAppName, out string uri)
     {
         uri = null;
         try
@@ -383,7 +384,7 @@ internal partial class Program
                 string identity = Uri.UnescapeDataString(parts[0]);
                 string complete = install.EpicNamespace + ":" + install.EpicItem + ":" + install.EpicApp;
                 if (!String.Equals(identity, complete, StringComparison.OrdinalIgnoreCase) &&
-                    !String.Equals(identity, install.EpicApp, StringComparison.OrdinalIgnoreCase))
+                    (!allowAppName || !String.Equals(identity, install.EpicApp, StringComparison.OrdinalIgnoreCase)))
                     return false;
                 uri = raw;
                 return true;
@@ -391,6 +392,15 @@ internal partial class Program
         }
         catch (Exception error) when (IsStoreReadError(error)) { }
         return false;
+    }
+
+    private static bool IsCurrentEpicAppUnique(LocalStoreInstallation install)
+    {
+        string[] identities = StoreFiles(Path.GetDirectoryName(install.Manifest), "*.item")
+            .Select(ReadEpicManifest).Where(other => other != null &&
+                String.Equals(other.EpicApp, install.EpicApp, StringComparison.OrdinalIgnoreCase))
+            .Select(other => other.Identity).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
+        return identities.Length == 1 && String.Equals(identities[0], install.Identity, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsEpicProtocolRegistered()
@@ -437,12 +447,24 @@ internal partial class Program
     {
         string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
             "Epic", "EpicGamesLauncher", "Data", "Manifests");
-        LocalStoreInstallation[] installs = StoreFiles(folder, "*.item").Select(ReadEpicManifest)
-            .Where(install => install != null).ToArray();
-        string[] shortcuts = installs.Length == 0 ? Array.Empty<string>() : EpicShortcuts().ToArray();
+        return ReadEpicInstallations(StoreFiles(folder, "*.item"), EpicShortcuts);
+    }
+
+    private static IEnumerable<LocalStoreInstallation> ReadEpicInstallations(IEnumerable<string> manifests,
+        Func<IEnumerable<string>> findShortcuts)
+    {
+        LocalStoreInstallation[] installs = manifests.Select(ReadEpicManifest).Where(install => install != null).ToArray();
+        if (installs.Length == 0)
+            yield break;
+
+        var ambiguousApps = new HashSet<string>(installs.GroupBy(install => install.EpicApp, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Select(install => install.Identity).Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any())
+            .Select(group => group.Key), StringComparer.OrdinalIgnoreCase);
+        string[] shortcuts = findShortcuts().OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
         foreach (LocalStoreInstallation install in installs)
         {
-            install.Shortcut = shortcuts.FirstOrDefault(path => TryReadEpicShortcut(path, install, out _));
+            install.EpicAppIsUnique = !ambiguousApps.Contains(install.EpicApp);
+            install.Shortcut = shortcuts.FirstOrDefault(path => TryReadEpicShortcut(path, install, install.EpicAppIsUnique, out _));
             yield return install;
         }
     }
@@ -587,6 +609,55 @@ internal partial class Program
         }
         catch (Exception error) when (IsStoreReadError(error)) { }
         return results;
+    }
+
+    private static void VerifyEpicShortcutChanges(string fixture)
+    {
+        string gamePath = Path.Combine(fixture, "EpicPrueba.exe");
+        string first = Path.Combine(fixture, "primero.item");
+        string second = Path.Combine(fixture, "segundo.item");
+        string shortcut = Path.Combine(fixture, "Epic Prueba.url");
+        File.WriteAllText(gamePath, "Fixture de detección. No se ejecuta.");
+
+        void Manifest(string path, string catalog) => File.WriteAllText(path, SteamJson().Serialize(new
+        {
+            AppName = "ArcadePrueba", CatalogItemId = catalog, CatalogNamespace = "arcade",
+            DisplayName = "Epic Prueba", InstallLocation = fixture, LaunchExecutable = Path.GetFileName(gamePath),
+            bIsExecutable = true, bIsApplication = true
+        }));
+
+        void Shortcut(string id) => File.WriteAllText(shortcut, "[InternetShortcut]\r\nURL=" +
+            EpicProtocol + "://apps/" + id + "?action=launch&silent=true\r\n");
+        LocalStoreInstallation[] Detect() => ReadEpicInstallations(Directory.GetFiles(fixture, "*.item"),
+            () => Directory.GetFiles(fixture, "*.url")).ToArray();
+        string Snapshot() => LibraryFingerprint(fixture, Array.Empty<Entry>(), Detect());
+
+        Manifest(first, "producto-1");
+        string missing = Snapshot();
+        Shortcut("ArcadePrueba");
+        string appeared = Snapshot();
+        if (appeared == missing || Detect().Single().Shortcut != shortcut)
+            throw new InvalidOperationException("Crear el acceso de Epic no cambió la biblioteca.");
+
+        Manifest(second, "producto-2");
+        if (Detect().Any(install => install.Shortcut != null) || IsCurrentEpicAppUnique(ReadEpicManifest(first)))
+            throw new InvalidOperationException("Un acceso corto de Epic identificó dos productos distintos.");
+        Shortcut("arcade%3Aproducto-2%3AArcadePrueba");
+        LocalStoreInstallation verified = Detect().Single(install => install.Shortcut != null);
+        string exact = Snapshot();
+        if (verified.EpicItem != "producto-2" || exact == missing)
+            throw new InvalidOperationException("El acceso completo de Epic no identificó su producto exacto.");
+
+        Shortcut("arcade%3Aproducto-3%3AArcadePrueba");
+        if (Detect().Any(install => install.Shortcut != null) || Snapshot() == exact)
+            throw new InvalidOperationException("Un cambio de acceso Epic conservó una asociación inválida.");
+        File.Delete(second);
+        Shortcut("ArcadePrueba");
+        if (Detect().Single().Shortcut != shortcut || !IsCurrentEpicAppUnique(ReadEpicManifest(first)))
+            throw new InvalidOperationException("No se recuperó el acceso corto único al retirar el segundo manifiesto.");
+        File.Delete(shortcut);
+        if (Snapshot() != missing)
+            throw new InvalidOperationException("La retirada del acceso de Epic no recuperó el diagnóstico inicial.");
     }
 
     private static void VerifyGogLaunchEditions(string fixture)

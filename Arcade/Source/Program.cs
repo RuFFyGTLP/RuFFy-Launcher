@@ -631,10 +631,12 @@ internal partial class Program
 				Directory.CreateDirectory(storeFixture);
 				try
 				{
+					VerifyEpicShortcutChanges(storeFixture);
 					VerifyGogLaunchEditions(storeFixture);
 					VerifyXboxInstallationSeparation(storeFixture);
 				}
 				finally { Directory.Delete(storeFixture, recursive: true); }
+				report.Add("Epic=aparición y retirada de acceso y rechazo de referencias ambiguas");
 				report.Add("Xbox=AppID exacto de PC y fichas de consola independientes");
 				report.Add("GOG=variantes directa y de Galaxy vinculadas por producto exacto");
 				var gogEntries = list.Where(entry => !entry.ownedOnly && VerifiedStoreSource(entry) == GogSource).ToArray();

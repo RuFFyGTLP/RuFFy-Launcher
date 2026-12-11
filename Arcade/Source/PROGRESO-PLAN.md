@@ -113,3 +113,8 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 - **14.** El plan de arranque renueva los datos del volumen y construye el proceso con la misma ficha que acaba de validar. Ensayo con Windows y archivos temporales verifica renombrado, aviso del temporizador, retorno de carpeta y rechazo de un volumen que solo estaba en caché.
 - **16.** Una ruta de Galaxy deja disponible la ruta directa del mismo producto, que se vuelve a verificar antes del arranque. La comprobación de Windows confirmó un plan directo y otro de Galaxy para Cyberpunk 2077. Quedan por ejecutar los juegos.
 - **52 y 54.** El mando puede cambiar de edición desde una ficha y cancelar sin alterar la selección. Ajustes muestra el mando que está en uso. El ensayo aislado confirma el selector modal y el cambio entre muestras XInput y WinMM sin arrastrar pulsaciones. Queda el ensayo con dos mandos físicos.
+
+## Entrega 1.4.8 · 11 de diciembre de 2026
+
+- **15.** Arcade detecta cambios en los accesos de Epic con la biblioteca abierta y exige el identificador completo cuando el nombre interno es ambiguo. Ensayo con manifiestos y accesos sintéticos verifica alta, sustitución y retirada.
+- **18.** Una entrada antigua del registro ya no puede ocultar un cliente válido de EA o Ubisoft desde otra vista. El ensayo aislado cubre el ID exacto, la apertura del cliente como alternativa y el diagnóstico si el cliente falta.

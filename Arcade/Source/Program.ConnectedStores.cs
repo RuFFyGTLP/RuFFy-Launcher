@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 internal partial class Program
@@ -48,20 +47,15 @@ internal partial class Program
         return entry.id.Substring((store == ConnectedStore.Ea ? "galaxy-origin_" : "galaxy-uplay_").Length);
     }
 
-    private static string ConnectedRegistryValue(string path, string value)
+    private static string ConnectedRegistryValue(RegistryView view, string path, string value)
     {
-        foreach (RegistryView view in StoreClientViews)
+        try
         {
-            try
-            {
-                using RegistryKey machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
-                using RegistryKey record = machine.OpenSubKey(path);
-                if (record?.GetValue(value) is string text && !String.IsNullOrWhiteSpace(text))
-                    return text;
-            }
-            catch (Exception error) when (IsStoreReadError(error)) { }
+            using RegistryKey machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+            using RegistryKey record = machine.OpenSubKey(path);
+            return record?.GetValue(value) as string;
         }
-        return null;
+        catch (Exception error) when (IsStoreReadError(error)) { return null; }
     }
 
     private static string ValidateConnectedClientPath(string path, string file)
@@ -77,28 +71,39 @@ internal partial class Program
         catch (Exception error) when (IsStoreReadError(error)) { return null; }
     }
 
-    private static ConnectedClient ReadConnectedClient(ConnectedStore store, Func<string, string, string> registry)
+    private static ConnectedClient ReadConnectedClient(ConnectedStore store, Func<RegistryView, string, string, string> registry)
     {
         string name = ConnectedStoreName(store);
-        string source = store == ConnectedStore.Ea ? registry(EaRegistry, "DesktopAppPath") :
-            registry(UbisoftRegistry, "InstallDir");
-        string path = store == ConnectedStore.Ea ? source :
-            StorePath(source) is string root ? Path.Combine(root, "UbisoftConnect.exe") : null;
-        if (String.IsNullOrWhiteSpace(source))
+        bool ea = store == ConnectedStore.Ea;
+        string[] sources = StoreClientViews.Select(view => ea
+            ? registry(view, EaRegistry, "DesktopAppPath") : registry(view, UbisoftRegistry, "InstallDir"))
+            .Where(value => !String.IsNullOrWhiteSpace(value)).ToArray();
+        if (sources.Length == 0)
             return new ConnectedClient { Diagnostic = name + " no figura como instalado. Instala el cliente o repáralo desde Windows." };
 
-        string executable = ValidateConnectedClientPath(path, store == ConnectedStore.Ea ? "EADesktop.exe" : "UbisoftConnect.exe");
-        if (executable == null)
+        string[] clients = sources.Select(source => ea
+            ? ValidateConnectedClientPath(source, "EADesktop.exe")
+            : StorePath(source) is string root
+                ? ValidateConnectedClientPath(Path.Combine(root, "UbisoftConnect.exe"), "UbisoftConnect.exe") : null)
+            .Where(path => path != null).ToArray();
+        if (clients.Length == 0)
             return new ConnectedClient { Diagnostic = "El registro de " + name +
                 " existe, pero falta un ejecutable del cliente verificable. Repara su instalación." };
 
-        string handler = store == ConnectedStore.Ea
-            ? ValidateConnectedClientPath(registry(EaRegistry, "LauncherAppPath"), "EALauncher.exe") : executable;
-        if (handler != null && !String.Equals(Path.GetDirectoryName(executable), Path.GetDirectoryName(handler),
-            StringComparison.OrdinalIgnoreCase))
-            handler = null;
+        if (!ea)
+            return new ConnectedClient { Executable = clients[0], Handler = clients[0] };
 
-        return new ConnectedClient { Executable = executable, Handler = handler };
+        string[] handlers = StoreClientViews.Select(view =>
+            ValidateConnectedClientPath(registry(view, EaRegistry, "LauncherAppPath"), "EALauncher.exe"))
+            .Where(path => path != null).ToArray();
+        foreach (string executable in clients)
+        {
+            string handler = handlers.FirstOrDefault(path => String.Equals(Path.GetDirectoryName(executable),
+                Path.GetDirectoryName(path), StringComparison.OrdinalIgnoreCase));
+            if (handler != null)
+                return new ConnectedClient { Executable = executable, Handler = handler };
+        }
+        return new ConnectedClient { Executable = clients[0] };
     }
 
     private static bool TryValidateConnectedShortcut(string raw, ConnectedStore store, string gameId, out string protocol)
@@ -196,8 +201,8 @@ internal partial class Program
             UInt32.TryParse(gameId, NumberStyles.None, CultureInfo.InvariantCulture, out uint product) && product != 0)
         {
             string key = UbisoftRegistry + @"\Installs\" + product.ToString(CultureInfo.InvariantCulture);
-            string folder = StorePath(ConnectedRegistryValue(key, "InstallDir"));
-            return Directory.Exists(folder) ? folder : null;
+            return StoreClientViews.Select(view => StorePath(ConnectedRegistryValue(view, key, "InstallDir")))
+                .FirstOrDefault(Directory.Exists);
         }
 
         if (store != ConnectedStore.Ea)
@@ -230,15 +235,16 @@ internal partial class Program
         return null;
     }
 
-    private static string ConnectedGameShortcut(ConnectedStore store, string id, ConnectedClient client)
+    private static string ConnectedGameShortcut(ConnectedStore store, string id, ConnectedClient client,
+        IEnumerable<string> shortcuts, Func<string, ConnectedClient, bool> protocolMatches)
     {
         if (client.Handler == null)
             return null;
 
-        foreach (string path in EpicShortcuts())
+        foreach (string path in shortcuts)
         {
             string uri = ReadConnectedShortcut(path, store, id, out string protocol);
-            if (uri != null && ConnectedProtocolMatches(protocol, client))
+            if (uri != null && protocolMatches(protocol, client))
                 return uri;
         }
         return null;
@@ -272,33 +278,40 @@ internal partial class Program
             return false;
 
         ConnectedClient client = ReadConnectedClient(store, ConnectedRegistryValue);
+        plan = BuildConnectedStoreAction(entry, store, client, EpicShortcuts(), ConnectedProtocolMatches,
+            ConnectedInstallationFolder, out message, out observedFolder);
+        return true;
+    }
+
+    private static ProcessStartInfo BuildConnectedStoreAction(Entry entry, ConnectedStore store, ConnectedClient client,
+        IEnumerable<string> shortcuts, Func<string, ConnectedClient, bool> protocolMatches,
+        Func<ConnectedStore, string, string> installationFolder, out string message, out string observedFolder)
+    {
+        observedFolder = null;
         if (client.Executable == null)
         {
             message = client.Diagnostic;
-            return true;
+            return null;
         }
 
         string id = ConnectedStoreGameId(entry, store);
-        string shortcut = AuxiliaryLaunchIssue(entry) == null ? ConnectedGameShortcut(store, id, client) : null;
+        string auxiliaryIssue = AuxiliaryLaunchIssue(entry);
+        string shortcut = auxiliaryIssue == null ? ConnectedGameShortcut(store, id, client, shortcuts, protocolMatches) : null;
         if (shortcut != null)
         {
-            observedFolder = ConnectedInstallationFolder(store, id);
-            plan = new ProcessStartInfo(client.Handler, Quote(shortcut))
+            observedFolder = installationFolder(store, id);
+            message = "Acceso de juego verificado en " + ConnectedStoreName(store) + ".";
+            return new ProcessStartInfo(client.Handler, Quote(shortcut))
             {
                 WorkingDirectory = Path.GetDirectoryName(client.Handler), UseShellExecute = false
             };
-            message = "Acceso de juego verificado en " + ConnectedStoreName(store) + ".";
         }
-        else
+
+        message = "Cliente de " + ConnectedStoreName(store) + " localizado. " +
+            (auxiliaryIssue ?? "Elige el juego dentro del cliente: no se encontró un acceso local con su identidad.");
+        return new ProcessStartInfo(client.Executable)
         {
-            plan = new ProcessStartInfo(client.Executable)
-            {
-                WorkingDirectory = Path.GetDirectoryName(client.Executable), UseShellExecute = false
-            };
-            message = "Cliente de " + ConnectedStoreName(store) + " localizado. " +
-                (AuxiliaryLaunchIssue(entry) ??
-                    "Elige el juego dentro del cliente: no se encontró un acceso local con su identidad.");
-        }
-        return true;
+            WorkingDirectory = Path.GetDirectoryName(client.Executable), UseShellExecute = false
+        };
     }
 }
