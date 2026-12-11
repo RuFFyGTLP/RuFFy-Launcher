@@ -31,6 +31,51 @@ internal partial class Program
         LibraryUserState.Update(GamepadSettingsPath, _ => SteamJson().Serialize(settings));
     }
 
+    private static Form BuildGamepadEditionPicker(Entry[] editions, int current, Action<int> choose)
+    {
+        var dialog = new Form
+        {
+            Text = "Elegir edición",
+            StartPosition = FormStartPosition.CenterParent,
+            ClientSize = new Size(460, 270),
+            MinimumSize = new Size(360, 220),
+            AutoScaleMode = AutoScaleMode.Dpi,
+            BackColor = GSide,
+            ForeColor = GInk,
+            Font = Typeface(11f, FontStyle.Regular)
+        };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12) };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var label = GLabel("Selecciona una edición y pulsa Continuar.", 10f, GInk);
+        label.AutoSize = true;
+        var list = new ListBox { Dock = DockStyle.Fill, AccessibleName = "Ediciones disponibles", IntegralHeight = false, HorizontalScrollbar = true };
+        list.Items.AddRange(editions.Select(entry => (object)(entry.title + " · " + Source(entry) +
+            (String.IsNullOrWhiteSpace(entry.engine) ? "" : " · " + entry.engine))).ToArray());
+        list.SelectedIndex = current < 0 ? 0 : current;
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        var accept = GButton("Continuar", primary: true);
+        var cancel = GButton("Cancelar");
+        accept.AutoSize = cancel.AutoSize = true;
+        cancel.DialogResult = DialogResult.Cancel;
+        accept.Click += (_, __) =>
+        {
+            choose(list.SelectedIndex);
+            dialog.DialogResult = DialogResult.OK;
+        };
+        actions.Controls.Add(accept);
+        actions.Controls.Add(cancel);
+        layout.Controls.Add(label, 0, 0);
+        layout.Controls.Add(list, 0, 1);
+        layout.Controls.Add(actions, 0, 2);
+        dialog.Controls.Add(layout);
+        dialog.AcceptButton = accept;
+        dialog.CancelButton = cancel;
+        dialog.ActiveControl = list;
+        return dialog;
+    }
+
     private static bool ShowGamepadSettings(Form parent, GamepadNavigation navigation)
     {
         if (navigation == null)
@@ -110,9 +155,9 @@ internal partial class Program
                 if (device.SelectedIndex != selection)
                     device.SelectedIndex = selection;
 
-                GamepadSample activeDevice = connected.FirstOrDefault(sample => sample.Id == preferred) ??
-                    connected.FirstOrDefault(sample => sample.Id == navigation.ActiveDevice?.Id) ?? connected.FirstOrDefault();
-                active.Text = activeDevice == null ? "Ningún mando conectado" : "Mando que usará Arcade · " + activeDevice.Name;
+                GamepadSample activeDevice = connected.FirstOrDefault(sample => sample.Id == navigation.ActiveDevice?.Id);
+                active.Text = activeDevice != null ? "Mando activo · " + activeDevice.Name :
+                    connected.Count == 0 ? "Ningún mando conectado" : "Ningún mando activo";
             }
 
             void Fill(GamepadSettings values)

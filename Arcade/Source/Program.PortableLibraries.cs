@@ -300,17 +300,23 @@ internal partial class Program
         return portableOriginals.TryGetValue(game, out Entry original) ? original : game;
     }
 
-    private static Entry ResolvePortableRoute(Entry game)
+    private static Entry ResolvePortableRoute(Entry game) => ResolvePortableRoute(game, PortableLibraries());
+
+    private static Entry ResolvePortableRoute(Entry game, PortableLibraryMap map)
     {
         Entry original = OriginalPortableRoute(game);
-        Entry result = PortableLibraries().Resolve(original);
+        Entry result = map.Resolve(original);
         if (result != original)
             portableOriginals.Add(result, original);
         return result;
     }
 
-    private static string PortableRouteIssue(Entry game) => PortableLibraries().Issue(OriginalPortableRoute(game));
-    private static bool IsPortableRoot(string exe) => PortableLibraries().IsTrusted(exe);
+    private static PortableLibraryMap PortableLibrariesForLaunch()
+    {
+        PortableLibraryMap current = PortableLibraries();
+        return portableRoots.Length == 0 ? current : PortableLibraries(force: true);
+    }
+
     private static void RefreshPortableVolumes() => PortableLibraries(true);
 
     private static System.Windows.Forms.Timer PortableLibraryMonitor(Action onChanged)

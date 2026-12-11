@@ -84,14 +84,20 @@ internal partial class Program
 
         foreach (LocalStoreInstallation install in discovered)
         {
-            Entry existing = games.FirstOrDefault(game => ExistingStoreIdentity(game, install));
+            Entry gogClient = install.Source == GogSource ? games.FirstOrDefault(game => !game.ownedOnly &&
+                IsGogClientEntry(game) && (game.args ?? Array.Empty<string>()).Contains(
+                    "/gameId=" + install.GogId, StringComparer.OrdinalIgnoreCase)) : null;
+            if (gogClient != null)
+                AttachStore(gogClient, install, false);
+            Entry existing = games.FirstOrDefault(game => game != gogClient &&
+                ExistingStoreIdentity(game, install));
             Entry account = install.Source == XboxSource || install.AccountId == null || ambiguousAccounts.Contains(install.AccountId) ? null :
                 games.FirstOrDefault(game => game.ownedOnly &&
                     String.Equals(game.id, install.AccountId, StringComparison.OrdinalIgnoreCase));
             if (existing != null)
             {
                 AttachStore(existing, install, UsesVerifiedRoute(existing) ||
-                    (install.Source == EpicSource && String.IsNullOrWhiteSpace(existing.exe)));
+                    (install.Source == EpicSource && String.IsNullOrWhiteSpace(existing.exe)), gogClient?.id);
                 if (account != null)
                     AttachStore(account, install, false, existing.id);
                 continue;
@@ -120,7 +126,7 @@ internal partial class Program
             else
                 games.Add(entry);
 
-            AttachStore(entry, install, true);
+            AttachStore(entry, install, true, gogClient?.id);
         }
     }
 
@@ -134,8 +140,7 @@ internal partial class Program
             return IsAppsFolderEntry(entry) && String.Equals(entry.args[0],
                 AppsFolderPrefix + install.XboxAppId, StringComparison.OrdinalIgnoreCase);
         if (install.Source == GogSource)
-            return String.Equals(Path.GetFileName(entry.exe), "GalaxyClient.exe", StringComparison.OrdinalIgnoreCase) &&
-                (entry.args ?? Array.Empty<string>()).Contains("/gameId=" + install.GogId, StringComparer.OrdinalIgnoreCase);
+            return false;
         return (entry.id == "fortnite" && String.Equals(install.EpicApp, "Fortnite", StringComparison.OrdinalIgnoreCase) &&
             String.Equals(install.EpicNamespace, "fn", StringComparison.OrdinalIgnoreCase));
     }
@@ -162,9 +167,11 @@ internal partial class Program
     private static bool IsVerifiedEpicInstallation(Entry entry) => !entry.ownedOnly && VerifiedStoreSource(entry) == EpicSource;
     private static bool UsesEpicShortcut(Entry entry) =>
         UsesVerifiedRoute(entry) && IsVerifiedEpicInstallation(entry) && String.IsNullOrWhiteSpace(entry.exe);
+    private static bool IsGogClientEntry(Entry entry) =>
+        String.Equals(Path.GetFileName(entry.exe), "GalaxyClient.exe", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsVerifiedStoreDelegated(Entry entry) =>
-        UsesEpicShortcut(entry) || (VerifiedStoreSource(entry) == GogSource &&
-            String.Equals(Path.GetFileName(entry.exe), "GalaxyClient.exe", StringComparison.OrdinalIgnoreCase));
+        UsesEpicShortcut(entry) || (VerifiedStoreSource(entry) == GogSource && IsGogClientEntry(entry));
 
     private static string VerifiedStoreObservationFolder(Entry entry)
     {
@@ -174,6 +181,9 @@ internal partial class Program
 
     private static string VerifiedStoreIssue(Entry entry)
     {
+        if (UsesVerifiedRoute(entry) && VerifiedStoreSource(entry) == GogSource &&
+            !IsVerifiedStoreExecutable(entry, entry.exe))
+            return "El registro de GOG ya no confirma la ruta directa. Revisa la instalación y vuelve a detectar.";
         if (!UsesEpicShortcut(entry))
             return null;
 
@@ -577,6 +587,53 @@ internal partial class Program
         }
         catch (Exception error) when (IsStoreReadError(error)) { }
         return results;
+    }
+
+    private static void VerifyGogLaunchEditions(string fixture)
+    {
+        const string product = "1234567890";
+        string gamePath = Path.Combine(fixture, "GogPrueba.exe");
+        File.WriteAllText(gamePath, "Fixture de detección. No se ejecuta.");
+        var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["gameID"] = product, ["gameName"] = "Prueba de GOG", ["path"] = fixture, ["exe"] = gamePath
+        };
+        LocalStoreInstallation installation = ReadGogRegistration(product,
+            field => fields.TryGetValue(field, out string value) ? value : null);
+        if (installation == null)
+            throw new InvalidOperationException("No se detectó la instalación directa del registro de GOG.");
+        var account = new Entry { id = "galaxy-gog_" + product, title = "Prueba de GOG", ownedOnly = true };
+        var client = new Entry
+        {
+            id = "gog-con-cliente", title = account.title, exe = Path.Combine(fixture, "GalaxyClient.exe"),
+            args = new[] { "/gameId=" + product }
+        };
+        var other = new Entry
+        {
+            id = "gog-otro", title = account.title, exe = client.exe, args = new[] { "/gameId=1234567891" }
+        };
+
+        var games = new List<Entry> { account, client, other };
+        MergeVerifiedStoreInstalls(games, new[] { installation });
+        MergeVerifiedStoreInstalls(games, new[] { installation });
+        if (games.Count != 3 || account.ownedOnly || account.exe != gamePath || !UsesVerifiedRoute(account) ||
+            IsVerifiedStoreDelegated(account) || !IsVerifiedStoreDelegated(client) ||
+            VerifiedStoreObservationFolder(client) != fixture || VerifiedStoreGroupIdentity(account) != client.id ||
+            VerifiedStoreSource(other) != null)
+            throw new InvalidOperationException("Se perdió una ruta de GOG, su ficha de cuenta o el ID exacto de la variante.");
+
+        const string offlineProduct = "1234567892";
+        fields["gameID"] = offlineProduct;
+        fields["gameName"] = "Prueba de GOG sin cliente";
+        LocalStoreInstallation offline = ReadGogRegistration(offlineProduct,
+            field => fields.TryGetValue(field, out string value) ? value : null);
+        if (offline == null)
+            throw new InvalidOperationException("No se detectó la segunda instalación directa de GOG.");
+        MergeVerifiedStoreInstalls(games, new[] { offline });
+        Entry offlineGame = games.Single(entry => entry.id == "local-gog-" + offlineProduct);
+        if (offlineGame.exe != gamePath || offlineGame.ownedOnly || IsVerifiedStoreDelegated(offlineGame) ||
+            VerifiedStoreGroupIdentity(offlineGame) != null)
+            throw new InvalidOperationException("La instalación sin cliente heredó una ruta o relación ajena.");
     }
 
     private static void VerifyXboxInstallationSeparation(string fixture)

@@ -107,3 +107,9 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 - **17.** Se conserva la ficha de consola de la cuenta cuando Windows registra una edición jugable del mismo título. El AppID exacto permite reconocer una edición de PC existente y evita duplicarla. Se verificaron un homónimo, un TitleId compartido y el catálogo local.
 - **22 y 29.** Se elige una carpeta válida antes de activar un perfil propio. Cancelar conserva el plan activo y reactivar recupera el directorio individual anterior. Cuatro procesos sintéticos verifican escrituras separadas y ajustes distintos en los perfiles de Dolphin.
 - **51.** El modo sofá ocupa exactamente 1920×1080 a escala del 300 por cien. Prueba aislada verifica la selección de una ficha y la vuelta a la ventana normal. Sigue pendiente el recorrido físico con mando.
+
+## Entrega 1.4.7 · 11 de diciembre de 2026
+
+- **14.** El plan de arranque renueva los datos del volumen y construye el proceso con la misma ficha que acaba de validar. Ensayo con Windows y archivos temporales verifica renombrado, aviso del temporizador, retorno de carpeta y rechazo de un volumen que solo estaba en caché.
+- **16.** Una ruta de Galaxy deja disponible la ruta directa del mismo producto, que se vuelve a verificar antes del arranque. La comprobación de Windows confirmó un plan directo y otro de Galaxy para Cyberpunk 2077. Quedan por ejecutar los juegos.
+- **52 y 54.** El mando puede cambiar de edición desde una ficha y cancelar sin alterar la selección. Ajustes muestra el mando que está en uso. El ensayo aislado confirma el selector modal y el cambio entre muestras XInput y WinMM sin arrastrar pulsaciones. Queda el ensayo con dos mandos físicos.

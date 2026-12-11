@@ -14,10 +14,47 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 
 internal static class GamepadContrastFixture
 {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, uint flags, uint access, IntPtr security);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetThreadDesktop(IntPtr desktop);
+    [DllImport("user32.dll")]
+    private static extern bool CloseDesktop(IntPtr desktop);
+
+    internal static void RunOnHiddenDesktop(Action run)
+    {
+        const uint desktopAccess = 0x000F01FF; // DESKTOP_ALL_ACCESS
+        IntPtr desktop = CreateDesktop("RuFFy-Mando-" + Guid.NewGuid().ToString("N"), IntPtr.Zero,
+            IntPtr.Zero, 0, desktopAccess, IntPtr.Zero);
+        if (desktop == IntPtr.Zero)
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        try
+        {
+            Exception failure = null;
+            var isolatedUi = new Thread(() =>
+            {
+                try
+                {
+                    if (!SetThreadDesktop(desktop))
+                        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    run();
+                }
+                catch (Exception error) { failure = error; }
+            });
+            isolatedUi.SetApartmentState(ApartmentState.STA);
+            isolatedUi.Start();
+            isolatedUi.Join();
+            if (failure != null) throw new InvalidOperationException("Prueba en escritorio aislado.", failure);
+        }
+        finally { CloseDesktop(desktop); }
+    }
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -117,6 +154,26 @@ internal partial class Program
         Require(router.Accept(new[] { X(0x2000), WindowsPad() }, 600).commands == GamepadCommand.None &&
             router.Active.Id == "xinput:0", "La reconexión del mando preferido también exige neutralidad.");
 
+        using (var window = new Form())
+        {
+            int moves = 0;
+            int confirmations = 0;
+            using var navigation = new GamepadNavigation(window, (_, __) => moves++, () => confirmations++,
+                () => { }, () => { }, () => { }, new GamepadSettings { PreferredDevice = "xinput:0" });
+            navigation.Route(window, false, new[] { X(), WindowsPad() }, 0);
+            navigation.Route(window, false, new[] { X(0x1002), WindowsPad(1, 18000) }, 100);
+            navigation.Route(window, false, new[] { WindowsPad(1, 18000) }, 200);
+            navigation.Route(window, false, new[] { WindowsPad(1) }, 300);
+            navigation.Route(window, false, new[] { WindowsPad(pov: 18000) }, 500);
+            Require(navigation.ActiveDevice.Id == "winmm:1" && moves == 1 && confirmations == 1,
+                "Al desaparecer el mando preferido, el alternativo queda activo sin repetir pulsaciones parciales ni movimientos.");
+            navigation.Route(window, false, new[] { WindowsPad() }, 600);
+            navigation.Route(window, false, new[] { WindowsPad(1, 18000) }, 700);
+            navigation.Route(window, false, new[] { WindowsPad(1, 18000) }, 765);
+            Require(moves == 2 && confirmations == 2,
+                "El alternativo mueve y confirma una sola vez tras soltar todos sus controles.");
+        }
+
         using (var dialog = new Form())
         {
             var editions = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
@@ -135,6 +192,51 @@ internal partial class Program
 
         Entry first = new Entry { id = "prueba-zeta", title = "Órbita Zeta", system = "PC", series = "Órbita", engine = "", exe = "" };
         Entry second = new Entry { id = "prueba-alfa", title = "Órbita Alfa", system = "PC", series = "Órbita", engine = "", exe = "" };
+        GamepadContrastFixture.RunOnHiddenDesktop(() =>
+        {
+            using var owner = new Form();
+            int selected = 0;
+            int mainConfirmations = 0;
+            using var navigation = new GamepadNavigation(owner, (_, __) => { }, () => mainConfirmations++,
+                () => { }, () => { }, () => { });
+            navigation.Route(owner, false, new[] { X() }, 0);
+            navigation.Route(owner, false, new[] { X(0x1000) }, 100);
+            DialogResult Choose(bool cancel)
+            {
+                using Form dialog = BuildGamepadEditionPicker(new[] { first, second }, selected, index => selected = index);
+                dialog.Shown += (_, __) =>
+                {
+                    try
+                    {
+                        if (!GamepadDialogNavigation.IsOwnedModal(dialog, owner))
+                            throw new InvalidOperationException("Arcade no reconoce el selector como diálogo modal propio.");
+                        navigation.Route(dialog, true, new[] { X(0x1000) }, 150);
+                        navigation.Route(dialog, true, new[] { X() }, 215);
+                        navigation.Route(dialog, true, new[] { X(cancel ? (ushort)1 : (ushort)2) }, 280);
+                        navigation.Route(dialog, true, new[] { X() }, 345);
+                        if (!cancel)
+                        {
+                            navigation.Route(dialog, true, new[] { X(8) }, 410);
+                            navigation.Route(dialog, true, new[] { X() }, 475);
+                        }
+                        navigation.Route(dialog, true, new[] { X(cancel ? (ushort)0x2000 : (ushort)0x1000) }, 540);
+                        if (dialog.DialogResult == DialogResult.None)
+                            throw new InvalidOperationException("Confirmar o cancelar con el mando no cerró el selector.");
+                    }
+                    catch (Exception error)
+                    {
+                        dialog.DialogResult = DialogResult.Abort;
+                        File.WriteAllText(Path.Combine(fixture, "Error-selector-mando.txt"), error.ToString());
+                    }
+                };
+                return dialog.ShowDialog(owner);
+            }
+            Require(Choose(false) == DialogResult.OK && selected == 1 && mainConfirmations == 1,
+                "Una pulsación nueva selecciona y confirma otra edición en el selector real, sin reutilizar la pulsación que lo abrió.");
+            navigation.Route(owner, false, new[] { X(0x1000) }, 600);
+            Require(mainConfirmations == 1 && Choose(true) == DialogResult.Cancel && selected == 1,
+                "Volver al juego con Confirmar mantenido no ejecuta la ficha y Atrás conserva la edición seleccionada.");
+        });
         using (var grouped = new GroupedLibraryView())
         {
             _ = grouped.Handle;

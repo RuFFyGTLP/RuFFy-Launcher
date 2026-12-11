@@ -255,21 +255,24 @@ internal partial class Program
 		return fullPath.StartsWith(value, StringComparison.OrdinalIgnoreCase);
 	}
 
-	private static string Reason(Entry e)
+	private static string Reason(Entry e) => ReasonWithPortableMap(e, PortableLibraries(), out _);
+
+	private static string ReasonWithPortableMap(Entry e, PortableLibraryMap portable, out Entry resolved)
 	{
+		resolved = e;
 		string auxiliaryIssue = AuxiliaryLaunchIssue(e);
 		if (auxiliaryIssue != null) return auxiliaryIssue;
 		if (e.ownedOnly)
 		{
 			return "No se detectó una instalación local";
 		}
-		string portableIssue = PortableRouteIssue(e);
+		string portableIssue = portable.Issue(OriginalPortableRoute(e));
 		if (!String.IsNullOrEmpty(portableIssue))
 			return portableIssue;
 		string storeIssue = VerifiedStoreIssue(e);
 		if (storeIssue != null)
 			return storeIssue;
-		e = ResolvePortableRoute(e);
+		e = resolved = ResolvePortableRoute(e, portable);
 		if (string.IsNullOrWhiteSpace(e.exe))
 		{
 			return DirectGameDiagnostic(e) ?? e.note ?? "Ruta pendiente. Configura el ejecutable de esta edición.";
@@ -286,7 +289,7 @@ internal partial class Program
 		string[] source = new string[3] { "D:\\Games", "C:\\Program Files (x86)\\Steam", "C:\\Program Files (x86)\\GOG Galaxy" };
 		bool flag = string.Equals(f, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), StringComparison.OrdinalIgnoreCase);
 		if (!source.Any((string x) => Inside(f, x)) && !flag && !IsApprovedClient(f) &&
-			!IsExplicitRoute(e, f) && !IsPortableRoot(f) && !IsManualGameRoute(e, f) &&
+			!IsExplicitRoute(e, f) && !portable.IsTrusted(f) && !IsManualGameRoute(e, f) &&
 			!IsVerifiedStoreExecutable(e, f) && !IsArcadePortableExecutable(f) && !IsDetectedSteamClient(f) &&
 			!string.Equals(f, "C:\\XboxGames\\Grand Theft Auto VI\\AmericasLauncher.exe", StringComparison.OrdinalIgnoreCase))
 		{
@@ -349,14 +352,15 @@ internal partial class Program
 
 	private static ProcessStartInfo Plan(Entry e)
 	{
-		string text = Reason(e);
+		PortableLibraryMap portable = PortableLibrariesForLaunch();
+		string text = ReasonWithPortableMap(e, portable, out Entry resolved);
 		if (text.Length != 0)
 		{
 			throw new InvalidOperationException(text);
 		}
 		if (TryVerifiedStorePlan(e, out ProcessStartInfo storePlan))
 			return storePlan;
-		e = ResolvePortableRoute(e);
+		e = resolved;
 		ProcessStartInfo processStartInfo = new ProcessStartInfo(e.exe, string.Join(" ", (e.args ?? new string[0]).Select(Quote)));
 		processStartInfo.WorkingDirectory = e.workingDirectory ?? Path.GetDirectoryName(e.exe);
 		processStartInfo.UseShellExecute = false;
@@ -625,9 +629,20 @@ internal partial class Program
 
 				string storeFixture = Path.Combine(Home, "Prueba-tiendas-" + Guid.NewGuid().ToString("N"));
 				Directory.CreateDirectory(storeFixture);
-				try { VerifyXboxInstallationSeparation(storeFixture); }
+				try
+				{
+					VerifyGogLaunchEditions(storeFixture);
+					VerifyXboxInstallationSeparation(storeFixture);
+				}
 				finally { Directory.Delete(storeFixture, recursive: true); }
 				report.Add("Xbox=AppID exacto de PC y fichas de consola independientes");
+				report.Add("GOG=variantes directa y de Galaxy vinculadas por producto exacto");
+				var gogEntries = list.Where(entry => !entry.ownedOnly && VerifiedStoreSource(entry) == GogSource).ToArray();
+				int gogDirectPlans = gogEntries.Count(entry => UsesVerifiedRoute(entry) && Reason(entry).Length == 0 &&
+					!Plan(entry).UseShellExecute);
+				int gogClientPlans = gogEntries.Count(entry => IsVerifiedStoreDelegated(entry) && Reason(entry).Length == 0 &&
+					!Plan(entry).UseShellExecute);
+				report.Add("GOG en Windows · planes directos=" + gogDirectPlans + " · planes Galaxy=" + gogClientPlans);
 				report.Add("FichasBiblioteca=" + list.Count);
 				report.Add("GruposBiblioteca=" + list.Select(GameGroupId).Distinct().Count());
 				using (Form form = Galaxy(list))

@@ -19,9 +19,9 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 11 | Registrar y gestionar varias raíces de juegos locales. | Evidencia técnica | Alta, retirada y conservación de fichas en el fixture de bibliotecas portátiles. |
 | 12 | Reubicar una biblioteca completa. | Evidencia técnica | Previsualización de reubicación y restauración byte a byte. Las fichas ajenas no cambian. |
 | 13 | Identificar unidades por volumen. | Evidencia técnica | Detección Win32 y fixture de dos discos que intercambian letras. |
-| 14 | Detectar desconexiones y reconexiones de discos. | Parcial | Cinco transiciones comprueban la conexión sin carpeta, disponibilidad, cambio de letra y desconexión. Queda conectar físicamente una segunda unidad. |
+| 14 | Detectar desconexiones y reconexiones de discos. | Parcial | Un ensayo con GUID de volumen real comprueba el temporizador, distingue ruta, carpeta y volumen ausentes y bloquea un plan cuyo volumen solo figuraba en caché. Queda conectar físicamente una segunda unidad. |
 | 15 | Adaptador de Epic con acceso verificable. | Parcial | Manifiesto y accesos exactos comprobados con fixtures. Fortnite real requiere verificar un acceso del cliente. |
-| 16 | Detectar instalaciones directas de GOG. | Parcial | Fixture de producto GOG e ID real de Cyberpunk detectados. Queda un lanzamiento directo y otro mediante cliente en la misma revisión. |
+| 16 | Detectar instalaciones directas de GOG. | Parcial | La ficha conserva las opciones directa y Galaxy por ID exacto. Windows confirmó un plan de cada tipo en Cyberpunk 2077. Un caso aislado detectó además un producto sin cliente. Quedan los lanzamientos reales. |
 | 17 | Asociar instalaciones Xbox y Microsoft Store. | Evidencia técnica | El AppID registrado identifica la edición de PC. Se conservan las fichas de consola, incluso con el mismo TitleId, y se evita duplicar una edición de PC ya registrada. Comprobados un registro homónimo y el catálogo local. |
 | 18 | Resolver accesos para EA y Ubisoft. | Parcial | Validación de ejecutable EA/Ubisoft, ID exacto y ausencia del cliente. Queda launch desde ambos clientes. |
 | 19 | Añadir accesos de juego por asistente. | Evidencia técnica | Fixture WinForms con un .lnk real verifica argumentos, carpeta de trabajo, borrador si falta el destino y recuperación con el mismo ID. |
@@ -57,9 +57,9 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 49 | Marcadores personales de progreso. | Evidencia técnica | Fecha UTC y estado personal. El fixture conserva la fecha en no-op y evita revivir estados previos. |
 | 50 | Exportar una colección. | Evidencia técnica | Fixture compara orden exacto y campos elegidos en CSV y JSON. |
 | 51 | Vista de sofá dedicada. | Evidencia técnica | WinForms aislado a 1920×1080 y escala del 300 por cien entra a pantalla completa, selecciona una ficha y vuelve a la ventana de escritorio. Las pruebas de mando físico siguen abiertas en los puntos 52 a 55. |
-| 52 | Navegación por mando en diálogos. | Parcial | Navegación de diálogos y grupos visibles verificada con entradas sintéticas, con protección frente al lanzamiento desde un encabezado. Queda mando físico. |
+| 52 | Navegación por mando en diálogos. | Parcial | Una ficha con varias ediciones abre el selector con mando. WinForms en escritorio aislado verifica cambio, cancelación y descarte del botón mantenido con muestras sintéticas. Queda mando físico. |
 | 53 | Asignaciones de mando configurables. | Evidencia técnica | Tres procesos independientes guardan, recargan y restauran acciones y mando preferido. El enrutador utiliza las acciones reasignadas con entradas sintéticas. La comprobación física sigue en los puntos 52, 54 y 55. |
-| 54 | Gestionar varios mandos. | Parcial | Fixture verifica selección, desconexión y neutral antes de aceptar otro mando. Queda prueba física con dos mandos. |
+| 54 | Gestionar varios mandos. | Parcial | Ajustes muestra el mando activo. La prueba sintética retira XInput con un botón y cruceta de WinMM mantenidos, exige neutralidad completa y acepta una sola acción nueva. Queda prueba física con dos mandos. |
 | 55 | Soporte para mandos adicionales. | Verificación externa | Proveedores XInput y WinMM comprobados con entrada sintética. Falta un modelo representativo conectado. |
 | 56 | Atajos configurables de teclado. | Evidencia técnica | Fixture STA verifica reasignación y rechaza conflictos y combinaciones reservadas. |
 | 57 | Recorrido con lector de pantalla. | Verificación externa | Sondeo MSAA nativo confirma nombre, rol, acción y estado seleccionado, incluido el restablecimiento al reutilizar la ficha. Falta ensayo con Narrador operativo. |

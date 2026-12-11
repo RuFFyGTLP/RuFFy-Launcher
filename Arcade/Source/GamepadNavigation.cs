@@ -401,6 +401,11 @@ internal sealed class GamepadNavigation : IDisposable
     private readonly Timer timer = new Timer { Interval = 65 };
     private readonly GamepadInputRouter router;
     private readonly IGamepadProvider[] providers;
+    private readonly Action<int, int> move;
+    private readonly Action play;
+    private readonly Action favorite;
+    private readonly Action nextCollection;
+    private readonly Action previousCollection;
     internal GamepadSample ActiveDevice => router.Active;
     private Form target;
 
@@ -412,6 +417,11 @@ internal sealed class GamepadNavigation : IDisposable
     {
         router = new GamepadInputRouter(settings);
         providers = new IGamepadProvider[] { new XInputGamepads(), new WinMmGamepads() };
+        this.move = move;
+        this.play = play;
+        this.favorite = favorite;
+        this.nextCollection = nextCollection;
+        this.previousCollection = previousCollection;
         timer.Tick += (_, __) =>
         {
             Form active = Form.ActiveForm;
@@ -424,31 +434,37 @@ internal sealed class GamepadNavigation : IDisposable
                 return;
             }
 
-            if (target != active)
-            {
-                router.Suspend();
-                target = active;
-            }
-            var input = router.Accept(ConnectedDevices(), Environment.TickCount);
-            if (modal)
-            {
-                GamepadDialogNavigation.Apply(active, input.move,
-                    (input.commands & GamepadCommand.Play) != 0, (input.pressed & router.DialogBackButton) != 0);
-                return;
-            }
-            switch (input.move)
-            {
-                case GamepadDirection.Up: move(0, -1); break;
-                case GamepadDirection.Down: move(0, 1); break;
-                case GamepadDirection.Left: move(-1, 0); break;
-                case GamepadDirection.Right: move(1, 0); break;
-            }
-            if ((input.commands & GamepadCommand.Play) != 0) play();
-            if ((input.commands & GamepadCommand.Favorite) != 0) favorite();
-            if ((input.commands & GamepadCommand.Previous) != 0) previousCollection();
-            if ((input.commands & GamepadCommand.Next) != 0) nextCollection();
+            Route(active, modal, ConnectedDevices(), Environment.TickCount);
         };
         window.Shown += (_, __) => timer.Start();
+    }
+
+    internal void Route(Form active, bool modal, IReadOnlyList<GamepadSample> devices, int now)
+    {
+        if (target != active)
+        {
+            router.Suspend();
+            target = active;
+        }
+        var input = router.Accept(devices, now);
+        if (modal)
+        {
+            GamepadDialogNavigation.Apply(active, input.move,
+                (input.commands & GamepadCommand.Play) != 0, (input.pressed & router.DialogBackButton) != 0);
+            return;
+        }
+
+        switch (input.move)
+        {
+            case GamepadDirection.Up: move(0, -1); break;
+            case GamepadDirection.Down: move(0, 1); break;
+            case GamepadDirection.Left: move(-1, 0); break;
+            case GamepadDirection.Right: move(1, 0); break;
+        }
+        if ((input.commands & GamepadCommand.Play) != 0) play();
+        if ((input.commands & GamepadCommand.Favorite) != 0) favorite();
+        if ((input.commands & GamepadCommand.Previous) != 0) previousCollection();
+        if ((input.commands & GamepadCommand.Next) != 0) nextCollection();
     }
 
     internal IReadOnlyList<GamepadSample> ConnectedDevices() => providers.SelectMany(provider => provider.Read()).ToArray();

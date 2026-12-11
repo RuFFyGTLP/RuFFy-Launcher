@@ -432,6 +432,18 @@ internal partial class Program
 			shelf.SetSelected(entry);
 			updateDetails();
 		};
+		void PlayWithGamepad()
+		{
+			if (!play.Enabled) return;
+			if (choices.Length > 1)
+			{
+				int edition = launchChoice.SelectedIndex;
+				using Form picker = BuildGamepadEditionPicker(choices, edition, index => edition = index);
+				if (picker.ShowDialog(f) != DialogResult.OK) return;
+				launchChoice.SelectedIndex = edition;
+			}
+			play.PerformClick();
+		}
 		shelf.Selected += select;
 		shelf.ActivateSelection += () => play.PerformClick();
 		grouped.Pick += select;
@@ -1203,7 +1215,7 @@ internal partial class Program
 			},
 			() =>
 			{
-				if (grouping == 0) play.PerformClick();
+				if (grouping == 0 || grouped.HasSelectedGame) PlayWithGamepad();
 				else grouped.ActivateGamepadSelection();
 			},
 			() =>
