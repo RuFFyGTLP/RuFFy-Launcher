@@ -58,19 +58,19 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 50 | Exportar una colección. | Evidencia técnica | Fixture compara orden exacto y campos elegidos en CSV y JSON. |
 | 51 | Vista de sofá dedicada. | Parcial | Fixture confirma la salida directa en disposición estrecha a 1920×1080 y 300 por cien. Queda el recorrido completo en un televisor con mando. |
 | 52 | Navegación por mando en diálogos. | Parcial | Navegación de diálogos y grupos visibles verificada con entradas sintéticas, con protección frente al lanzamiento desde un encabezado. Queda mando físico. |
-| 53 | Asignaciones de mando configurables. | Parcial | Fixture guarda, restaura y reinicia asignaciones. Queda comprobar asignaciones con hardware. |
+| 53 | Asignaciones de mando configurables. | Evidencia técnica | Tres procesos independientes guardan, recargan y restauran acciones y mando preferido. El enrutador utiliza las acciones reasignadas con entradas sintéticas. La comprobación física sigue en los puntos 52, 54 y 55. |
 | 54 | Gestionar varios mandos. | Parcial | Fixture verifica selección, desconexión y neutral antes de aceptar otro mando. Queda prueba física con dos mandos. |
 | 55 | Soporte para mandos adicionales. | Verificación externa | Proveedores XInput y WinMM comprobados con entrada sintética. Falta un modelo representativo conectado. |
 | 56 | Atajos configurables de teclado. | Evidencia técnica | Fixture STA verifica reasignación y rechaza conflictos y combinaciones reservadas. |
 | 57 | Recorrido con lector de pantalla. | Verificación externa | Sondeo MSAA nativo confirma nombre, rol, acción y estado seleccionado, incluido el restablecimiento al reutilizar la ficha. Falta ensayo con Narrador operativo. |
-| 58 | Contraste y preferencias de movimiento. | Parcial | Fixture comprueba selección independiente del color, contraste del botón, movimiento y vuelta a la paleta normal. Queda revisión visual en el monitor. |
-| 59 | Recordar ventana y monitor. | Parcial | Se guardan tamaño y pantalla. Fixture recoloca ventana fuera de área. Queda retirar un monitor real. |
+| 58 | Contraste y preferencias de movimiento. | Parcial | WinForms renderiza la portada ausente con fondo uniforme, la insignia opaca sobre arte y el texto de selección distinguible en gris. Verificados contraste de la acción principal y movimiento reducido. Queda revisión visual y del foco en monitor. |
+| 59 | Recordar ventana y monitor. | Parcial | Se guardan tamaño y pantalla. Verificados límites de la ventana con DPI y tamaño mínimo y recolocación en pantalla principal cuando falta el monitor guardado. Queda retirar un monitor real. |
 | 60 | Primer inicio guiado. | Evidencia técnica | Fixture verifica asistente repetible, omisión y apertura del catálogo vacío. El botón de primera ficha solo se activa cuando corresponde. |
 | 61 | Inicio configurable. | Evidencia técnica | Configuración guarda y recupera vista inicial, incluidas Recientes y colecciones. |
 | 62 | Continuar jugando por edición. | Evidencia técnica | Probar-Demo-Arcade verifica que Recientes conserva la edición exacta tras una sesión. |
 | 63 | Historial de juego navegable. | Evidencia técnica | Historial filtrable por estado, fecha, origen y título con compatibilidad TSV anterior. |
 | 64 | Tiempo jugado con procedencia. | Evidencia técnica | Fixture de 17 casos verifica importación por GUID, corrección manual y precedencia sin duplicar tiempos. |
-| 65 | Sesión activa visible. | Parcial | Historial muestra edición y duración para todas las sesiones observadas activas y ofrece filtro. Dos ventanas Win32 ocultas verifican identidad por PID y hora, minimización y cierre. Queda comprobar la activación en sesión interactiva. |
+| 65 | Sesión activa visible. | Evidencia técnica | Una sesión sintética con HWND Win32 propio pasa de activa y localizable a cerrada, conserva juego y edición y persiste su duración. La activación interactiva del retorno se sigue en el punto 9. |
 | 66 | Última partida por perfil. | Evidencia técnica | Fixture verifica modificación de una carpeta y copia reciente, con separación por perfil. |
 | 67 | Acceso directo a una ficha o colección. | Evidencia técnica | Se creó un .lnk de Windows y se comprobó su apertura por ID después de cambiar el nombre de la ficha. También pasó el acceso a colección. |
 | 68 | Cola personal de próximos juegos. | Evidencia técnica | Fixture comprueba deduplicación, orden, destino obsoleto y respaldo. |

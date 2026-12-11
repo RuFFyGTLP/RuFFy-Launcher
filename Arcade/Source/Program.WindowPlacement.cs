@@ -18,10 +18,12 @@ internal partial class Program
 
     private static string WindowPlacementPath => Path.Combine(Home, "Ventana.json");
 
-    private static Rectangle VisibleWindowBounds(Rectangle preferred, Rectangle area)
+    private static Rectangle VisibleWindowBounds(Rectangle preferred, Rectangle area, Size minimum = default, bool center = false)
     {
-        int width = Math.Max(1, Math.Min(area.Width, preferred.Width));
-        int height = Math.Max(1, Math.Min(area.Height, preferred.Height));
+        int width = Math.Max(1, Math.Min(area.Width, Math.Max(preferred.Width, minimum.Width)));
+        int height = Math.Max(1, Math.Min(area.Height, Math.Max(preferred.Height, minimum.Height)));
+        if (center)
+            return new Rectangle(area.Left + (area.Width - width) / 2, area.Top + (area.Height - height) / 2, width, height);
         int x = Math.Max(area.Left, Math.Min(area.Right - width, preferred.X));
         int y = Math.Max(area.Top, Math.Min(area.Bottom - height, preferred.Y));
         return new Rectangle(x, y, width, height);
@@ -33,27 +35,27 @@ internal partial class Program
         {
             string json = LibraryUserState.Read(WindowPlacementPath);
             if (String.IsNullOrWhiteSpace(json)) return false;
-            var saved = SteamJson().Deserialize<WindowPlacement>(json);
-            if (saved == null || saved.Width <= 0 || saved.Height <= 0) return false;
-            Screen target = Screen.AllScreens.FirstOrDefault(screen => screen.DeviceName == saved.Monitor);
-            bool relocated = target == null;
-            target ??= Screen.PrimaryScreen;
-            Rectangle area = target.WorkingArea;
-            var preferred = new Rectangle(saved.X, saved.Y, saved.Width, saved.Height);
-            if (relocated)
-                preferred.Location = new Point(area.Left + Math.Max(0, (area.Width - preferred.Width) / 2),
-                    area.Top + Math.Max(0, (area.Height - preferred.Height) / 2));
-            window.StartPosition = FormStartPosition.Manual;
-            window.MinimumSize = new Size(Math.Min(window.MinimumSize.Width, area.Width), Math.Min(window.MinimumSize.Height, area.Height));
-            window.Bounds = VisibleWindowBounds(preferred, area);
-            if (saved.Maximized) window.WindowState = FormWindowState.Maximized;
-            return true;
+            return ApplyWindowPlacement(window, SteamJson().Deserialize<WindowPlacement>(json));
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
             error is InvalidOperationException || error is ArgumentException)
         {
             return false;
         }
+    }
+
+    private static bool ApplyWindowPlacement(Form window, WindowPlacement saved)
+    {
+        if (saved == null || saved.Width <= 0 || saved.Height <= 0) return false;
+        Screen target = Screen.AllScreens.FirstOrDefault(screen =>
+            String.Equals(screen.DeviceName, saved.Monitor, StringComparison.OrdinalIgnoreCase));
+        Rectangle area = (target ?? Screen.PrimaryScreen).WorkingArea;
+        var preferred = new Rectangle(saved.X, saved.Y, saved.Width, saved.Height);
+        window.StartPosition = FormStartPosition.Manual;
+        window.MinimumSize = new Size(Math.Min(window.MinimumSize.Width, area.Width), Math.Min(window.MinimumSize.Height, area.Height));
+        window.Bounds = VisibleWindowBounds(preferred, area, window.MinimumSize, center: target == null);
+        if (saved.Maximized) window.WindowState = FormWindowState.Maximized;
+        return true;
     }
 
     private static void SaveWindowPlacement(Rectangle normalBounds, FormWindowState state)
@@ -72,7 +74,26 @@ internal partial class Program
     {
         var area = new Rectangle(0, 0, 1280, 720);
         if (VisibleWindowBounds(new Rectangle(2000, -760, 1500, 750), area) != area ||
-            VisibleWindowBounds(new Rectangle(-120, 450, 900, 500), area) != new Rectangle(0, 220, 900, 500))
+            VisibleWindowBounds(new Rectangle(-120, 450, 900, 500), area) != new Rectangle(0, 220, 900, 500) ||
+            VisibleWindowBounds(new Rectangle(1270, 710, 200, 150), area, new Size(750, 470)) != new Rectangle(530, 250, 750, 470))
             throw new InvalidOperationException("La ventana quedó fuera del monitor disponible.");
+
+        Screen primary = Screen.PrimaryScreen;
+        Rectangle work = primary.WorkingArea;
+        var minimum = new Size(Math.Min(750, work.Width), Math.Min(470, work.Height));
+        using var form = new Form { MinimumSize = minimum };
+        var saved = new WindowPlacement
+        {
+            X = work.Right - 1, Y = work.Bottom - 1, Width = 200, Height = 150,
+            Monitor = primary.DeviceName
+        };
+        if (!ApplyWindowPlacement(form, saved) || form.Bounds.Right != work.Right || form.Bounds.Bottom != work.Bottom ||
+            !work.Contains(form.Bounds))
+            throw new InvalidOperationException("El tamaño mínimo empujó la ventana fuera del monitor guardado.");
+
+        saved.Monitor = "RuFFy-Monitor-Ausente";
+        if (!ApplyWindowPlacement(form, saved) || form.Left != work.Left + (work.Width - form.Width) / 2 ||
+            form.Top != work.Top + (work.Height - form.Height) / 2 || !work.Contains(form.Bounds) || form.Visible)
+            throw new InvalidOperationException("La ventana no se centró en el monitor principal al faltar el guardado.");
     }
 }

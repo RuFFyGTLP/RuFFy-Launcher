@@ -1169,7 +1169,10 @@ internal partial class Program
 		f.Shown += delegate
 		{
 			Rectangle work = Screen.FromControl(f).WorkingArea;
+			Rectangle bounds = f.Bounds;
 			f.MinimumSize = new Size(Math.Min(Px(750, Dpi(f)), work.Width), Math.Min(Px(470, Dpi(f)), work.Height));
+			if (restoredPlacement && f.WindowState == FormWindowState.Normal)
+				f.Bounds = VisibleWindowBounds(bounds, work, f.MinimumSize);
 			if (!restoredPlacement && (Dpi(f) >= 144 || f.Width > work.Width || f.Height > work.Height))
 			{
 				f.WindowState = FormWindowState.Maximized;

@@ -210,8 +210,9 @@ internal partial class Program
 			{
 				graphics.FillRectangle(brush, rectangle);
 			}
-			using (LinearGradientBrush brush2 = new LinearGradientBrush(rect, color, GBack, 63f))
+			if (!ArcadeHighContrast)
 			{
+				using var brush2 = new LinearGradientBrush(rect, color, GBack, 63f);
 				graphics.FillRectangle(brush2, rect);
 			}
 			if (Art != null)
@@ -234,8 +235,9 @@ internal partial class Program
 				graphics.SetClip(rect, CombineMode.Intersect);
 				float num6 = (float)base.Width * 0.53f;
 				float num7 = (float)num * 0.46f;
-				using (Pen pen = new Pen(Color.FromArgb(110, GAccent), 1f))
+				if (!ArcadeHighContrast)
 				{
+					using var pen = new Pen(Color.FromArgb(110, GAccent), 1f);
 					for (int num8 = 0; num8 < 3; num8++)
 					{
 						float num9 = 42f + (float)(num8 * 31);
@@ -266,12 +268,18 @@ internal partial class Program
 			}
 			if (Fav)
 			{
-				using (SolidBrush brush4 = new SolidBrush(Color.FromArgb(205, GBack)))
+				var badge = new Rectangle(base.Width - func(31), func(8), func(22), func(22));
+				using (SolidBrush brush4 = new SolidBrush(ArcadeHighContrast ? GBack : Color.FromArgb(205, GBack)))
 				{
-					graphics.FillEllipse(brush4, base.Width - func(31), func(8), func(22), func(22));
+					graphics.FillEllipse(brush4, badge);
+				}
+				if (ArcadeHighContrast)
+				{
+					using var edge = new Pen(GInk);
+					graphics.DrawEllipse(edge, badge);
 				}
 				using Font font = Typeface(10f, FontStyle.Bold);
-				TextRenderer.DrawText(graphics, "★", font, new Rectangle(base.Width - func(31), func(8), func(22), func(22)), GGold, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+				TextRenderer.DrawText(graphics, "★", font, badge, GGold, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 			}
 			using (Font font = Typeface(9f, FontStyle.Bold))
 			{

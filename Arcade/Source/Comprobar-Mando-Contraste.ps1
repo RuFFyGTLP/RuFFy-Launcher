@@ -23,7 +23,10 @@ internal static class GamepadContrastFixture
     {
         try
         {
-            Program.VerifyGamepadContrastFlow(args[0]);
+            if (args.Length == 1)
+                Program.VerifyGamepadContrastFlow(args[0]);
+            else
+                Program.VerifyPersistedGamepadSettings(args[0], args[1]);
             return 0;
         }
         catch (Exception error)
@@ -36,6 +39,40 @@ internal static class GamepadContrastFixture
 
 internal partial class Program
 {
+    internal static void VerifyPersistedGamepadSettings(string fixture, string step)
+    {
+        Home = fixture;
+        switch (step)
+        {
+            case "guardar":
+                SaveGamepadSettings(new GamepadSettings
+                {
+                    PreferredDevice = "xinput:1",
+                    Play = GamepadButton.B,
+                    Favorite = GamepadButton.Y,
+                    Previous = GamepadButton.LT,
+                    Next = GamepadButton.RT
+                });
+                break;
+            case "leer":
+                var saved = ReadGamepadSettings();
+                if (saved.PreferredDevice != "xinput:1" || saved.Play != GamepadButton.B ||
+                    saved.Favorite != GamepadButton.Y || saved.Previous != GamepadButton.LT || saved.Next != GamepadButton.RT)
+                    throw new InvalidOperationException("Las asignaciones cambiaron al reiniciar Arcade.");
+                SaveGamepadSettings(new GamepadSettings());
+                break;
+            case "restaurado":
+                var defaults = ReadGamepadSettings();
+                if (defaults.PreferredDevice != null || defaults.Play != GamepadButton.A ||
+                    defaults.Favorite != GamepadButton.X || defaults.Previous != GamepadButton.LB ||
+                    defaults.Next != GamepadButton.RB)
+                    throw new InvalidOperationException("La restauración no persistió al reiniciar Arcade.");
+                break;
+            default:
+                throw new ArgumentException("Fase de la prueba de persistencia desconocida.", nameof(step));
+        }
+    }
+
     internal static void VerifyGamepadContrastFlow(string fixture)
     {
         Home = fixture;
@@ -139,6 +176,42 @@ internal partial class Program
                 Require(Contrast(mainAction.ForeColor, mainAction.BackColor) >= 4.5,
                     "La acción principal supera 4,5:1 en el contraste forzado por Arcade.");
         }
+        using (var card = new Poster(new Entry { id = "prueba", title = "Juego de prueba", system = "PC" }))
+        {
+            card.Visible = false;
+            _ = card.Handle;
+            int dpiPoster = Dpi(card);
+            card.Size = new Size(Px(150, dpiPoster), Px(220, dpiPoster));
+            card.Bind(card.Game, "Instalado", false);
+            using var emptyCover = RenderHiddenControl(card);
+            Require(emptyCover.GetPixel(Px(20, dpiPoster), Px(15, dpiPoster)).ToArgb() == GPanel.ToArgb(),
+                "La portada ausente usa el fondo uniforme de alto contraste al renderizar.");
+            card.Art = new Bitmap(1, 1);
+            ((Bitmap)card.Art).SetPixel(0, 0, Color.Magenta);
+            using var plainCover = RenderHiddenControl(card);
+            card.SetPresentation(false, true);
+            using var favoriteCover = RenderHiddenControl(card);
+            int opaquePixels = 0;
+            for (int y = Px(12, dpiPoster); y < Px(26, dpiPoster); y++)
+                for (int x = card.Width - Px(28, dpiPoster); x < card.Width - Px(12, dpiPoster); x++)
+                    if (plainCover.GetPixel(x, y).ToArgb() != GBack.ToArgb() &&
+                        favoriteCover.GetPixel(x, y).ToArgb() == GBack.ToArgb())
+                        opaquePixels++;
+            Require(opaquePixels > 20,
+                "La insignia de favorito tiene fondo opaco sobre portada al renderizar.");
+            card.Bind(card.Game, "Instalado", true);
+            card.Height = Px(51, dpiPoster);
+            using var unselectedCard = RenderHiddenControl(card);
+            card.SetPresentation(true, false);
+            using var selectedCard = RenderHiddenControl(card);
+            int changedPixels = 0;
+            for (int y = Px(26, dpiPoster); y < Px(43, dpiPoster); y++)
+                for (int x = Px(12, dpiPoster); x < card.Width - Px(12, dpiPoster); x++)
+                    if (Math.Abs(unselectedCard.GetPixel(x, y).GetBrightness() -
+                        selectedCard.GetPixel(x, y).GetBrightness()) > 0.1)
+                        changedPixels++;
+            Require(changedPixels > 20, "El texto de estado de la ficha seleccionada cambia en escala de grises.");
+        }
 
         const int dpi = 288;
         var viewport = new Size(1920, 1080);
@@ -158,6 +231,13 @@ internal partial class Program
         rows.Add("Dispositivos detectados por sondeo real, sin uso interactivo: XInput=" +
             new XInputGamepads().Read().Count + ", WinMM=" + new WinMmGamepads().Read().Count + ".");
         File.WriteAllLines(Path.Combine(Home, "Mando-y-contraste.txt"), rows);
+    }
+
+    private static Bitmap RenderHiddenControl(Control control)
+    {
+        var bitmap = new Bitmap(control.Width, control.Height);
+        control.DrawToBitmap(bitmap, new Rectangle(Point.Empty, control.Size));
+        return bitmap;
     }
 
     private static double Contrast(Color a, Color b)
@@ -185,4 +265,12 @@ if ($p.ExitCode) {
     exit $p.ExitCode
 }
 Get-Content -LiteralPath (Join-Path $fixture 'Mando-y-contraste.txt') -Encoding UTF8
+foreach ($step in 'guardar','leer','restaurado') {
+    $p = Start-Process -FilePath $executable -ArgumentList ('"' + $fixture + '" ' + $step) -WorkingDirectory $fixture -WindowStyle Hidden -Wait -PassThru
+    if ($p.ExitCode) {
+        Get-Content -LiteralPath (Join-Path $fixture 'Error-mando-contraste.txt') -Encoding UTF8
+        exit $p.ExitCode
+    }
+}
+'Asignaciones y restauración verificadas en tres procesos independientes.'
 "Prueba aislada: $root"

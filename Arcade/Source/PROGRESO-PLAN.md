@@ -94,3 +94,10 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 - **14.** La biblioteca se actualiza al detectar una unidad cuyo volumen está accesible aunque todavía falte la carpeta registrada. Prueba de cinco transiciones, incluido el cambio de letra. Falta la prueba con un dispositivo físico.
 - **57.** MSAA recibe el estado seleccionado de la ficha y su restablecimiento al reciclarla. Falta la prueba de Narrador.
 - **91, 92, 95 y 99.** La demo extraída pasa el flujo automatizado. El piloto crea dos recorridos sintéticos y guarda su informe incremental. Se verificaron seis registros con respuestas simuladas. Quedan la prueba en otro PC, las sesiones con voluntarios y la medición del soporte.
+
+## Entrega 1.4.5 · 11 de diciembre de 2026
+
+- **53.** Las cuatro asignaciones de mando y el dispositivo preferido sobreviven a un reinicio. Tres procesos independientes comprueban guardado, lectura y restauración.
+- **58.** En alto contraste, la portada ausente tiene fondo uniforme y la insignia de favorito conserva su fondo opaco sobre el arte. Ensayo WinForms comprueba el dibujo real, el texto de selección en gris y el movimiento reducido sin abrir una ventana visible.
+- **59.** Arcade ajusta el tamaño mínimo al restaurar la ventana y comprueba su posición al conocer el DPI. Un formulario aislado verifica el borde del área útil y el retorno a la pantalla principal cuando falta la guardada.
+- **65.** El monitor observa un proceso sintético con una ventana Win32, confirma la identidad a partir del historial y lee el cierre normal con la misma edición y duración. El traspaso de foco interactivo sigue abierto en el punto 9.
