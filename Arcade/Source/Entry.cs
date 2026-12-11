@@ -12,6 +12,18 @@ internal class Entry
 
 	public string genre { get; set; }
 
+	public string series { get; set; }
+
+	public int? seriesOrder { get; set; }
+
+	public int? releaseYear { get; set; }
+
+	public string[] tags { get; set; }
+
+	public bool hidden { get; set; }
+
+	public string contentKind { get; set; }
+
 	public string system { get; set; }
 
 	public string engine { get; set; }

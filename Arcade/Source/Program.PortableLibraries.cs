@@ -168,7 +168,9 @@ internal sealed class PortableLibraryMap
         return new Entry
         {
             id = game.id, title = game.title, originalTitle = game.originalTitle, aliases = game.aliases,
-            genre = game.genre, system = game.system, engine = game.engine,
+            genre = game.genre, series = game.series, seriesOrder = game.seriesOrder, releaseYear = game.releaseYear,
+            tags = game.tags, hidden = game.hidden, contentKind = game.contentKind,
+            system = game.system, engine = game.engine,
             ownedOnly = game.ownedOnly, exe = executable, workingDirectory = workingDirectory,
             args = arguments, required = required,
             shared = game.shared, process = game.process, note = game.note

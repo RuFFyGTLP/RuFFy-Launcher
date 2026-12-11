@@ -134,6 +134,7 @@ internal partial class Program
 
 	private class GalaxyRecord
 	{
+		public string contentKind { get; set; }
 		public string key { get; set; }
 
 		public string group { get; set; }
@@ -223,6 +224,8 @@ internal partial class Program
 
 	private static string Reason(Entry e)
 	{
+		string auxiliaryIssue = AuxiliaryLaunchIssue(e);
+		if (auxiliaryIssue != null) return auxiliaryIssue;
 		if (e.ownedOnly)
 		{
 			return "No se detectó una instalación local";
@@ -251,7 +254,7 @@ internal partial class Program
 		bool flag = string.Equals(f, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), StringComparison.OrdinalIgnoreCase);
 		if (!source.Any((string x) => Inside(f, x)) && !flag && !IsApprovedClient(f) &&
 			!IsExplicitRoute(e, f) && !IsPortableRoot(f) && !IsManualGameRoute(e, f) &&
-			!IsVerifiedStoreExecutable(e, f) &&
+			!IsVerifiedStoreExecutable(e, f) && !IsArcadePortableExecutable(f) &&
 			!string.Equals(f, "C:\\XboxGames\\Grand Theft Auto VI\\AmericasLauncher.exe", StringComparison.OrdinalIgnoreCase))
 		{
 			return "Ejecutable fuera de las rutas validadas";
@@ -551,6 +554,7 @@ internal partial class Program
 				LoadGalaxyLibrary(list);
 				MergeVerifiedStoreInstalls(list);
 				ApplyManualMetadata(list);
+				ReloadRelationshipGroups(list);
 				List<Entry> list2 = localCatalog.Where(e => Reason(e).Length == 0).ToList();
 				var report = new List<string>
 				{
@@ -603,6 +607,7 @@ internal partial class Program
 			LoadGalaxyLibrary(list);
 			MergeVerifiedStoreInstalls(list);
 			ApplyManualMetadata(list);
+			ReloadRelationshipGroups(list);
 			if (argv.Contains("--render-real-preview"))
 			{
 				using (Galaxy(list))
@@ -636,6 +641,7 @@ internal partial class Program
 			throw new InvalidDataException("Catálogo defectuoso.");
 		MergeManualGames(entries);
 		ApplyManualRoutes(entries);
+		ApplyPortableArcadePaths(entries);
 		return entries;
 	}
 
@@ -646,6 +652,7 @@ internal partial class Program
 		LoadGalaxyLibrary(entries);
 		MergeVerifiedStoreInstalls(entries);
 		ApplyManualMetadata(entries);
+		ReloadRelationshipGroups(entries);
 		return entries;
 	}
 
@@ -726,7 +733,7 @@ internal partial class Program
 		return null;
 	}
 
-	private static Image LocalArt(Entry x)
+	private static IEnumerable<string> ArtworkCandidates(Entry x)
 	{
 		List<string> list = new List<string>();
 		list.Add(Path.Combine(Home, "Portadas", x.id + ".jpg"));
@@ -761,7 +768,12 @@ internal partial class Program
 			{
 			}
 		}
-		foreach (string item in list2)
+		return list2;
+	}
+
+	private static Image LocalArt(Entry x)
+	{
+		foreach (string item in ArtworkCandidates(x))
 		{
 			Image image = SafeLoad(item);
 			if (image != null)
@@ -794,7 +806,8 @@ internal partial class Program
 
 	private static Image PortraitArt(Entry x)
 	{
-		Bitmap bitmap = (SafeLoad(Path.Combine(Home, "Portadas-Verticales", x.id + ".jpg")) as Bitmap) ?? (LocalArt(x) as Bitmap);
+		Bitmap bitmap = (SafeLoad(ManualCoverPath(x)) as Bitmap) ??
+			(SafeLoad(Path.Combine(Home, "Portadas-Verticales", x.id + ".jpg")) as Bitmap) ?? (LocalArt(x) as Bitmap);
 		if (bitmap == null)
 		{
 			return null;
@@ -980,6 +993,7 @@ internal partial class Program
 				{
 					id = "galaxy-" + game.key,
 					title = game.title.Trim(),
+					contentKind = game.contentKind,
 					system = system,
 					engine = value,
 					ownedOnly = true,
@@ -1081,7 +1095,7 @@ internal partial class Program
 			select uint.TryParse(e.args[1], out result) ? result : 0u);
 		foreach (OwnedGame item in incoming.Take(15000))
 		{
-			if (item == null || item.appid == 0 || item.appid == 228980 || string.IsNullOrWhiteSpace(item.name) || !hashSet.Add(item.appid))
+			if (item == null || item.appid == 0 || string.IsNullOrWhiteSpace(item.name) || !hashSet.Add(item.appid))
 			{
 				continue;
 			}
@@ -1092,21 +1106,18 @@ internal partial class Program
 				{
 					text = text.Substring(0, 140);
 				}
-				if (!Regex.IsMatch(text, "Dedicated Server|Common Redistributables|^Steamworks |Soundtrack$", RegexOptions.IgnoreCase))
+				games.Add(new Entry
 				{
-					games.Add(new Entry
-					{
-						id = "owned-steam-" + item.appid,
-						title = text,
-						system = "PC",
-						engine = "Steam",
-						ownedOnly = true,
-						exe = "",
-						args = new string[0],
-						required = new string[0],
-						note = "Figura en tu biblioteca de Steam, pero Arcade no encontró una instalación local. Se instala desde el cliente de Steam."
-					});
-				}
+					id = "owned-steam-" + item.appid,
+					title = text,
+					system = "PC",
+					engine = "Steam",
+					ownedOnly = true,
+					exe = "",
+					args = Array.Empty<string>(),
+					required = Array.Empty<string>(),
+					note = "Figura en tu biblioteca de Steam, pero Arcade no encontró una instalación local. Se instala desde el cliente de Steam."
+				});
 			}
 		}
 	}

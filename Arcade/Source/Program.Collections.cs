@@ -14,14 +14,16 @@ internal sealed class GameCollection
     public string Genre { get; set; }
     public bool Installed { get; set; }
     public bool Favorites { get; set; }
+    public PlayProgressStatus Progress { get; set; }
     public List<string> Members { get; set; } = new List<string>();
 
-    public bool Includes(string group, string platform, string genre, string state, bool favorite)
+    internal bool Includes(string group, string platform, string genre, string state, bool favorite, PlayProgressStatus progress)
     {
         if (!Smart) return Members.Contains(group, StringComparer.OrdinalIgnoreCase);
         return (String.IsNullOrEmpty(Platform) || Platform == platform) &&
             (String.IsNullOrEmpty(Genre) || String.Equals(Genre, genre, StringComparison.OrdinalIgnoreCase)) &&
-            (!Installed || state == "Ruta comprobada") && (!Favorites || favorite);
+            (!Installed || state == "Ruta comprobada") && (!Favorites || favorite) &&
+            (Progress == PlayProgressStatus.None || Progress == progress);
     }
 }
 
@@ -36,7 +38,8 @@ internal partial class Program
     }
 
     private static GameCollection ShowCollections(Form parent, IEnumerable<Entry> games, Entry current,
-        GameCollection active, Func<Entry, bool> isFavorite, Func<Entry, string> state)
+        GameCollection active, Func<Entry, bool> isFavorite, Func<Entry, string> state,
+        IReadOnlyDictionary<string, PlayProgressMark> progress)
     {
         using (var dialog = new Form
         {
@@ -69,12 +72,20 @@ internal partial class Program
             Entry[] entries = games.ToArray();
             ComboBox platform = Rules(entries.Select(Source), "Plataforma");
             ComboBox genre = Rules(entries.Select(x => x.genre), "Género");
+            var progressChoice = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, AccessibleName = "Progreso personal"
+            };
+            progressChoice.Items.Add("Cualquier progreso");
+            progressChoice.Items.AddRange(Enum.GetValues(typeof(PlayProgressStatus)).Cast<PlayProgressStatus>()
+                .Where(x => x != PlayProgressStatus.None).Select(PlayProgressLabel).ToArray());
             settings.Controls.Add(name, 0, 0);
             settings.Controls.Add(smart, 1, 0);
             settings.Controls.Add(installs, 2, 0);
             settings.Controls.Add(platform, 0, 1);
             settings.Controls.Add(genre, 1, 1);
             settings.Controls.Add(favorite, 2, 1);
+            settings.Controls.Add(progressChoice, 0, 2);
             var list = new ListBox { Dock = DockStyle.Fill, FormattingEnabled = true, IntegralHeight = false, AccessibleName = "Juegos de la colección" };
             layout.Controls.Add(list, 0, 2);
             var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
@@ -99,6 +110,7 @@ internal partial class Program
                     Platform = platform.SelectedIndex > 0 ? (string)platform.SelectedItem : null,
                     Genre = genre.SelectedIndex > 0 ? (string)genre.SelectedItem : null,
                     Installed = installs.Checked, Favorites = favorite.Checked,
+                    Progress = progressChoice.SelectedIndex > 0 ? (PlayProgressStatus)progressChoice.SelectedIndex : PlayProgressStatus.None,
                     Members = members.ToList()
                 };
             }
@@ -106,14 +118,16 @@ internal partial class Program
             void Preview()
             {
                 if (filling) return;
-                foreach (Control input in new Control[] { installs, favorite, platform, genre }) input.Enabled = smart.Checked;
+                foreach (Control input in new Control[] { installs, favorite, platform, genre, progressChoice }) input.Enabled = smart.Checked;
                 GameCollection currentValue = FormValue();
                 list.BeginUpdate();
                 list.Items.Clear();
                 if (currentValue.Smart)
                 {
                     list.Items.AddRange(byGroup.Values.Where(entry => currentValue.Includes(GameGroupId(entry),
-                        Source(entry), entry.genre, state(entry), isFavorite(entry))).OrderBy(SortTitle).ToArray());
+                        Source(entry), entry.genre, state(entry), isFavorite(entry),
+                        progress.TryGetValue(GameGroupId(entry), out PlayProgressMark mark) ? mark.Status : PlayProgressStatus.None))
+                        .OrderBy(SortTitle).ToArray());
                 }
                 else
                     list.Items.AddRange(members.ToArray());
@@ -147,6 +161,7 @@ internal partial class Program
                 favorite.Checked = value?.Favorites == true;
                 platform.SelectedIndex = Math.Max(0, platform.Items.IndexOf(value?.Platform ?? ""));
                 genre.SelectedIndex = Math.Max(0, genre.Items.IndexOf(value?.Genre ?? ""));
+                progressChoice.SelectedIndex = Math.Max(0, Math.Min(progressChoice.Items.Count - 1, (int)(value?.Progress ?? PlayProgressStatus.None)));
                 members = value?.Members.ToList() ?? new List<string>();
                 filling = false;
                 Preview();
@@ -213,10 +228,16 @@ internal partial class Program
             AddButton("Bajar", (_, _) => Move(1));
             AddButton("Guardar", (_, _) => Save(false));
             AddButton("Guardar y abrir", (_, _) => Save(true));
+            AddButton("Exportar…", (_, _) =>
+            {
+                IEnumerable<Entry> rows = smart.Checked ? list.Items.Cast<Entry>() :
+                    members.Where(byGroup.ContainsKey).Select(id => byGroup[id]);
+                ShowCollectionExport(dialog, name.Text.Trim(), rows, isFavorite, state, progress);
+            });
             AddButton("Ver toda la biblioteca", (_, _) => { result = null; dialog.Close(); });
             selection.SelectedIndexChanged += (_, _) => LoadSelection();
             foreach (CheckBox check in new[] { smart, installs, favorite }) check.CheckedChanged += (_, _) => Preview();
-            foreach (ComboBox combo in new[] { platform, genre }) combo.SelectedIndexChanged += (_, _) => Preview();
+            foreach (ComboBox combo in new[] { platform, genre, progressChoice }) combo.SelectedIndexChanged += (_, _) => Preview();
             RefreshChoices(active?.Id);
             dialog.ShowDialog(parent);
             return result;

@@ -125,8 +125,11 @@ internal partial class Program
     {
         if (entry == null)
             return "Jugar";
+        if (IsAuxiliaryContent(entry))
+            return "Ver contenido";
         if (entry.ownedOnly)
-            return Source(entry) == "Steam" ? "Ver en Steam" : "Ficha de biblioteca";
+            return Source(entry) == "Steam" ? "Ver en Steam" :
+                ThirdPartyStoreActionLabel(entry) ?? "Ficha de biblioteca";
         string issue = Reason(entry);
         if (issue.Length == 0)
             return "Jugar";
@@ -141,6 +144,12 @@ internal partial class Program
 
         try
         {
+            string auxiliaryIssue = AuxiliaryLaunchIssue(entry);
+            if (auxiliaryIssue != null)
+            {
+                status(auxiliaryIssue);
+                return;
+            }
             if (IsAppsFolderEntry(entry))
                 registeredAppsUntil = DateTime.MinValue;
             string issue = Reason(entry);
@@ -155,6 +164,25 @@ internal partial class Program
                         UseShellExecute = true
                     })) { }
                     status("Ficha enviada a Steam. " + issue);
+                }
+                else if (TryThirdPartyStoreAction(entry, out ProcessStartInfo clientPlan,
+                    out string clientMessage, out string clientFolder))
+                {
+                    if (clientPlan == null)
+                    {
+                        status(clientMessage);
+                        return;
+                    }
+                    var clientMonitor = new LaunchMonitor(Path.Combine(Home, "Historial-arranques.tsv"));
+                    var clientProgress = new Progress<LaunchResult>(update =>
+                    {
+                        if (update.Outcome != LaunchOutcome.Requested && update.Outcome != LaunchOutcome.Duration)
+                            status(update.Message);
+                        if (update.Outcome == LaunchOutcome.Closed) onSessionClosed?.Invoke();
+                    });
+                    LaunchResult result = await Task.Run(() => clientMonitor.Start(entry.id, entry.title, clientPlan,
+                        true, clientProgress, clientFolder, Source(entry)));
+                    status(result.Outcome == LaunchOutcome.Requested ? clientMessage : result.Message);
                 }
                 else if (TryOpenPendingGameClient(entry))
                     status(DirectGameDiagnostic(entry) ?? issue);

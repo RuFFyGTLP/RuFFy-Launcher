@@ -20,3 +20,16 @@ El objetivo conserva los 100 puntos del plan. «Prueba aislada» significa que s
 | 81 | Transferencia de configuración por categorías, con validación de integridad, vista previa y respaldo de archivos afectados. | Verificar migración a otro PC como parte de 92. |
 
 La próxima entrega debe continuar con **18, 32–33 y 36–40**, además de cerrar las comprobaciones físicas y los casos parciales. Los puntos que no se mencionan aquí siguen abiertos.
+
+## Entrega 1.2.0 · 11 de diciembre de 2026
+
+| Puntos | Implementación y evidencia | Por comprobar o completar |
+|---|---|---|
+| 18 | Acción para EA y Ubisoft. Verifica el cliente local, distingue acceso de juego exacto y registra observación solo con carpeta asociada al mismo ID. Se probaron cliente ausente y accesos con ID incorrecto. | Lanzamiento real desde ambos clientes. |
+| 32–33 | Cola de coincidencias con explicación y confianza. Relaciones de edición, demo, complemento y variante. Pasan descarte persistente, edición de tipo y desvinculación individual. El índice dio 204 propuestas sobre una copia de la biblioteca. | Los vínculos heredados siguen gestionándose en su editor anterior. Revisar visualmente un caso real de cada tipo. |
+| 34, 36, 38–40 | Origen de título y portada visible. Orden de saga o año, portada 600×900 con encuadre y reversión al origen, panel de campos faltantes, edición masiva con vista previa y deshacer condicionado al estado revisado. El recorte pasa una prueba sintética de desplazamiento de encuadre. | Ampliar la procedencia a todos los campos y hacer una prueba visual completa del lote y del panel de calidad. |
+| 37 | Vista propia de DLC, bandas sonoras, servidores y herramientas. Se preservan en las importaciones. Una lectura de Galaxy sobre copia temporal recuperó 26 DLC explícitos sin tocar la caché activa. | Probar el acceso visual a la vista después de una sincronización elegida por el usuario. |
+| 49–50 | Progreso personal con fecha, regla de colección por progreso y exportación CSV/JSON con campos seleccionables. | Probar el recorrido visual combinado con una colección del usuario. |
+| 82–84 | Modo portátil, instalador opcional y Acerca de con recibo verificado. Pasan dos traslados sucesivos, ciclo de instalación y reversión de ejecutable y recibo. | Instalación opcional fuera del entorno de prueba, cuando corresponda. |
+
+Siguiente bloque de código propuesto · **46–48, 51–60, 66–70 y 71–80**. Los puntos parciales y los que aún no figuran en este registro siguen abiertos. La validación en otro PC, con mando físico y con usuarios permanece pendiente.

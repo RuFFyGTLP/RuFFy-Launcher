@@ -98,6 +98,7 @@ function Build-Package {
   schema=1
   file=$fileName
   identity=$identity
+  builtUtc=[DateTimeOffset]::UtcNow.ToString('o',[Globalization.CultureInfo]::InvariantCulture)
   sha256=(Get-Sha256 $packagedBinary)
   sdk=$sdkVersion
   targetFramework=$framework
@@ -164,6 +165,34 @@ function Set-ActiveBinary([string]$sourceBinary,[string]$expectedHash){
  }
 }
 
+function Write-ReleaseReceipt([string]$path,$receipt){
+ $temporary=Join-Path ([IO.Path]::GetDirectoryName($path)) ('.recibo-'+[guid]::NewGuid().ToString('N'))
+ try{
+  [IO.File]::WriteAllText($temporary,(ConvertTo-Json -InputObject $receipt -Depth 6),$utf8)
+  if([IO.File]::Exists($path)){[IO.File]::Replace($temporary,$path,[NullString]::Value)}
+  else{[IO.File]::Move($temporary,$path)}
+ }finally{
+  if([IO.File]::Exists($temporary)){[IO.File]::Delete($temporary)}
+ }
+}
+
+function Set-InstalledRelease([string]$installedHash,$receipt){
+ try{
+  $history=Join-Path $PSScriptRoot 'Recibos-version'
+  $historical=Join-Path $history ($installedHash.ToUpperInvariant()+'.json')
+  if($null -eq $receipt -and [IO.File]::Exists($historical)){
+   $receipt=ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($historical))
+  }
+  if($null -ne $receipt -and $receipt.sha256 -eq $installedHash){
+   [void][IO.Directory]::CreateDirectory($history)
+   Write-ReleaseReceipt $historical $receipt
+   Write-ReleaseReceipt (Join-Path $PSScriptRoot 'Version-instalada.json') $receipt
+  }
+ }catch{
+  Write-Warning "El ejecutable está activo, pero no se pudo actualizar su recibo de compilación. $($_.Exception.Message)"
+ }
+}
+
 if($PSCmdlet.ParameterSetName -eq 'Build'){
  Build-Package
  return
@@ -185,7 +214,9 @@ try{
   $previousHash=$Matches[1]
   $identity=Get-Identity $previous.FullName
   if($identity.assembly -notin $assemblyName,'RuFFy Arcade Plataformas'){throw 'La copia anterior no pertenece a RuFFy Arcade.'}
-  Set-ActiveBinary $previous.FullName $previousHash
+  $result=Set-ActiveBinary $previous.FullName $previousHash
+  Set-InstalledRelease $result.Sha256 $null
+  $result
   return
  }
  $packageDirectory=(Resolve-Path -LiteralPath $PackagePath).ProviderPath
@@ -202,7 +233,9 @@ try{
     $receipt.identity.productVersion -ne $identity.productVersion){
   throw 'La identidad o versión del paquete no coincide con el ejecutable.'
  }
- Set-ActiveBinary $candidate $receipt.sha256
+ $result=Set-ActiveBinary $candidate $receipt.sha256
+ Set-InstalledRelease $result.Sha256 $receipt
+ $result
 }finally{
  if($locked){$mutex.ReleaseMutex()}
  $mutex.Dispose()

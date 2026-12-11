@@ -13,14 +13,14 @@ HOME = Path(__file__).resolve().parent
 PLATFORMS = ("gog", "epic", "xboxone", "origin", "uplay", "psn")
 RELEASE_KEY = re.compile(r"[a-z0-9]+_[A-Za-z0-9._:-]{1,120}")
 QUERY = """
-select distinct r.releaseKey, l.isOwned,
+select distinct r.releaseKey, l.isOwned, coalesce(p.isDlc,0),
  (select g.value from GamePieces g
   where g.releaseKey=r.releaseKey and g.gamePieceTypeId=20
   order by (g.userId=r.userId) desc, (g.languageId is null) desc limit 1)
  from LibraryReleases r join LicensedReleases l on l.libraryId=r.id
  join ReleaseProperties p on p.releaseKey=r.releaseKey
  left join UserReleaseProperties h on h.releaseKey=r.releaseKey and h.userId=r.userId
- where p.isDlc=0 and p.isVisibleInLibrary=1 and coalesce(h.isHidden,0)=0
+ where (p.isVisibleInLibrary=1 or p.isDlc=1) and coalesce(h.isHidden,0)=0
  and substr(r.releaseKey,1,instr(r.releaseKey,'_')-1) in ('gog','epic','xboxone','origin','uplay','psn')
 """
 
@@ -101,7 +101,7 @@ def read_database(database):
     # Una sola lectura SQLite conserva un snapshot y ve el WAL confirmado.
     # mode=ro evita crear o modificar la base principal.
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=5)) as connection:
-        for key, owned, blob in connection.execute(QUERY):
+        for key, owned, dlc, blob in connection.execute(QUERY):
             if owned != 1 or not isinstance(key, str):
                 continue
             group = key.partition("_")[0]
@@ -115,7 +115,10 @@ def read_database(database):
             if not RELEASE_KEY.fullmatch(key) or not title or len(title) > 220:
                 rejected[group].add(key)
                 continue
-            games[group][key] = {"key": key, "group": group, "title": title}
+            game = {"key": key, "group": group, "title": title}
+            if dlc == 1 or games[group].get(key, {}).get("contentKind") == "dlc":
+                game["contentKind"] = "dlc"
+            games[group][key] = game
     return games, rejected
 
 
@@ -134,9 +137,17 @@ def synchronize(database, cache, report):
             results = fresh[group]
             missed = (rejected[group] & old[group].keys()) - results.keys()
             source = {"status": "empty", "lastSuccessUtc": successes.get(group)}
+            only_addons = bool(results) and all(game.get("contentKind") == "dlc" for game in results.values())
+            missing_games = {
+                key: game for key, game in old[group].items()
+                if key not in results and game.get("contentKind") != "dlc"
+            } if only_addons else {}
             if not results and old[group]:
                 fresh[group] = old[group]
                 source.update(status="stale", message="Galaxy no devolvió fichas para esta plataforma.")
+            elif missing_games:
+                results.update(missing_games)
+                source.update(status="stale", message="Galaxy solo devolvió complementos. Conservamos las fichas anteriores.")
             elif missed or (not results and rejected[group]):
                 results.update({key: old[group][key] for key in missed})
                 source.update(status="stale", message="Galaxy devolvió fichas sin metadatos válidos.")

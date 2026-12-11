@@ -168,7 +168,6 @@ foreach($lib in ($steamLibraries|Sort-Object)){
   catch{Note "No se pudo leer el manifiesto Steam: $($file.FullName)";continue}
   if((Get-AcfValue $raw 'appid') -ne $id){Note "Manifest Steam incoherente: $id";continue}
   $title=Get-AcfValue $raw 'name';$dir=Get-AcfValue $raw 'installdir'
-  if($id -eq '228980' -or $title -match 'Dedicated Server|Common Redistributables|^Steamworks |Soundtrack$'){ Note "Componente Steam omitido: $title ($id)";continue}
   if(!$title -or !$dir -or $dir -match '[\\/:*?"<>|]' -or $dir -in @('.','..')){Note "Datos Steam inválidos: $id";continue}
   $installed=Join-Path (Join-Path $apps 'common') $dir
   if(!(Test-Path -LiteralPath $installed -PathType Container)){Note "Steam sin carpeta de instalación: $title ($id)";continue}

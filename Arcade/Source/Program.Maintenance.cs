@@ -167,7 +167,7 @@ internal partial class Program
         }
     }
 
-    private static void ShowLibraryMaintenance(Form parent, IEnumerable<Entry> games)
+    private static void ShowLibraryMaintenance(Form parent, IEnumerable<Entry> games, Action<Entry> openGame = null)
     {
         using (var dialog = new Form
         {
@@ -222,6 +222,11 @@ internal partial class Program
             var manual = AddButton("Añadir o editar juego");
             var metadata = AddButton("Editar metadatos");
             var transfer = AddButton("Transferir configuración");
+            var quality = AddButton("Campos pendientes");
+            var relationships = AddButton("Relaciones y duplicados");
+            var batch = AddButton("Editar por lotes");
+            var about = AddButton("Acerca de Arcade");
+            var auxiliary = AddButton("Complementos y herramientas");
             ScanReport preview = null;
             bool busy = false;
 
@@ -318,6 +323,17 @@ internal partial class Program
             manual.Click += (_, _) => ShowManualGameEditor(dialog);
             metadata.Click += (_, _) => ShowManualMetadataEditor(dialog, games);
             transfer.Click += (_, _) => ShowSettingsTransfer(dialog);
+            Action<Entry> openFromPanel = entry =>
+            {
+                if (entry == null || openGame == null) return;
+                openGame(entry);
+                dialog.Close();
+            };
+            quality.Click += (_, _) => openFromPanel(ShowCatalogQuality(dialog, games));
+            relationships.Click += (_, _) => ShowGameRelationships(dialog, games, LegacyGameGroupId);
+            batch.Click += (_, _) => ShowMetadataBatch(dialog, games);
+            about.Click += (_, _) => ShowArcadeAbout(dialog);
+            auxiliary.Click += (_, _) => ShowAuxiliaryContent(dialog, games, entry => ShowLaunchDiagnosis(dialog, entry));
             history.Click += (_, _) => ShowSessionHistory(dialog, games);
 
             try { ShowSync(); }

@@ -39,6 +39,10 @@ internal partial class Program
         public bool Compact { get; set; }
         public int ScrollOffset => scroll.Value;
         public void RestoreScrollOffset(int offset) => SetScroll(offset);
+        public void Reveal(Entry entry)
+        {
+            if (positions.TryGetValue(entry, out int index)) GoTo(index);
+        }
         private int layoutDpi;
 
         public LibraryShelf()

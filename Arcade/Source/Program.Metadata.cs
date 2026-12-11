@@ -12,6 +12,12 @@ internal partial class Program
         public string Title { get; set; }
         public string[] Aliases { get; set; }
         public string Genre { get; set; }
+        public string Series { get; set; }
+        public int? SeriesOrder { get; set; }
+        public int? ReleaseYear { get; set; }
+        public string Platform { get; set; }
+        public string[] Tags { get; set; }
+        public bool? Hidden { get; set; }
     }
 
     private static string ManualMetadataPath => Path.Combine(Home, "Metadatos-manuales.json");
@@ -37,6 +43,18 @@ internal partial class Program
                 .Where(alias => !String.IsNullOrWhiteSpace(alias)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if (!String.IsNullOrWhiteSpace(metadata.Genre))
                 entry.genre = metadata.Genre;
+            if (!String.IsNullOrWhiteSpace(metadata.Series))
+                entry.series = metadata.Series;
+            if (metadata.SeriesOrder.HasValue)
+                entry.seriesOrder = metadata.SeriesOrder;
+            if (metadata.ReleaseYear.HasValue)
+                entry.releaseYear = metadata.ReleaseYear;
+            if (!String.IsNullOrWhiteSpace(metadata.Platform))
+                entry.system = metadata.Platform;
+            if (metadata.Tags != null)
+                entry.tags = metadata.Tags;
+            if (metadata.Hidden.HasValue)
+                entry.hidden = metadata.Hidden.Value;
         }
     }
 
@@ -45,12 +63,12 @@ internal partial class Program
         using (var dialog = new Form
         {
             Text = "Editar metadatos de un juego", StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(645, 430), MinimumSize = new Size(500, 330),
+            ClientSize = new Size(645, 490), MinimumSize = new Size(500, 380),
             BackColor = GSide, ForeColor = GInk, Font = Typeface(10f, FontStyle.Regular)
         })
         {
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 8, Padding = new Padding(12) };
-            for (int i = 0; i < 8; i++) layout.RowStyles.Add(new RowStyle(i == 1 ? SizeType.Percent : SizeType.AutoSize, i == 1 ? 100 : 0));
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 11, Padding = new Padding(12) };
+            for (int i = 0; i < 11; i++) layout.RowStyles.Add(new RowStyle(i == 1 ? SizeType.Percent : SizeType.AutoSize, i == 1 ? 100 : 0));
             dialog.Controls.Add(layout);
             var search = new TextBox { Dock = DockStyle.Fill, AccessibleName = "Buscar ficha para editar" };
             var list = new ListBox { Dock = DockStyle.Fill, FormattingEnabled = true, IntegralHeight = false, AccessibleName = "Juegos" };
@@ -77,11 +95,14 @@ internal partial class Program
             TextBox title = Field("Título visible", 3);
             TextBox aliases = Field("Alias separados por |", 4);
             TextBox genre = Field("Género", 5);
+            TextBox series = Field("Saga", 6);
+            TextBox sequence = Field("Orden en la saga", 7);
+            TextBox year = Field("Año de publicación", 8);
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-            layout.Controls.Add(buttons, 0, 6);
+            layout.Controls.Add(buttons, 0, 9);
             var status = GLabel("", 9f, GFog);
             status.AutoSize = true;
-            layout.Controls.Add(status, 0, 7);
+            layout.Controls.Add(status, 0, 10);
             var save = GButton("Guardar cambios", true);
             var reset = GButton("Restaurar datos de origen");
             foreach (Button button in new[] { save, reset })
@@ -98,7 +119,7 @@ internal partial class Program
                 save.Enabled = reset.Enabled = entry != null;
                 if (entry == null)
                 {
-                    source.Text = title.Text = aliases.Text = genre.Text = "";
+                    source.Text = title.Text = aliases.Text = genre.Text = series.Text = sequence.Text = year.Text = "";
                     return;
                 }
                 var existing = ReadManualMetadata(LibraryUserState.Read(ManualMetadataPath));
@@ -107,6 +128,9 @@ internal partial class Program
                 title.Text = metadata?.Title ?? "";
                 aliases.Text = String.Join(" | ", metadata?.Aliases ?? Array.Empty<string>());
                 genre.Text = metadata?.Genre ?? "";
+                series.Text = metadata?.Series ?? "";
+                sequence.Text = metadata?.SeriesOrder?.ToString() ?? "";
+                year.Text = metadata?.ReleaseYear?.ToString() ?? "";
             }
             void Filter()
             {
@@ -127,17 +151,29 @@ internal partial class Program
                 if (!(list.SelectedItem is Entry entry)) return;
                 try
                 {
+                    int? Number(TextBox field, string caption)
+                    {
+                        if (String.IsNullOrWhiteSpace(field.Text)) return null;
+                        if (Int32.TryParse(field.Text, out int value) && value > 0) return value;
+                        throw new InvalidOperationException(caption + " debe ser un número entero positivo.");
+                    }
                     LibraryUserState.Update(ManualMetadataPath, json =>
                     {
                         var values = ReadManualMetadata(json);
                         if (clear) values.Remove(entry.id);
-                        else values[entry.id] = new ManualMetadata
+                        else
                         {
-                            Title = title.Text.Trim(),
-                            Aliases = aliases.Text.Split('|').Select(alias => alias.Trim()).Where(alias => alias.Length != 0)
-                                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
-                            Genre = genre.Text.Trim()
-                        };
+                            values.TryGetValue(entry.id, out ManualMetadata saved);
+                            saved ??= new ManualMetadata();
+                            saved.Title = title.Text.Trim();
+                            saved.Aliases = aliases.Text.Split('|').Select(alias => alias.Trim()).Where(alias => alias.Length != 0)
+                                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                            saved.Genre = genre.Text.Trim();
+                            saved.Series = series.Text.Trim();
+                            saved.SeriesOrder = Number(sequence, "El orden en la saga");
+                            saved.ReleaseYear = Number(year, "El año");
+                            values[entry.id] = saved;
+                        }
                         return SteamJson().Serialize(values);
                     });
                     status.Text = "Cambios guardados. La biblioteca se recargará al salir de Gestionar plataformas.";

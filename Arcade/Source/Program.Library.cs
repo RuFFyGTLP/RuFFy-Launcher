@@ -27,11 +27,24 @@ internal partial class Program
         }
     }
 
+    private static IReadOnlyDictionary<string, string> relationshipGroups;
+
     private static string GameGroupId(Entry entry)
+    {
+        return relationshipGroups != null && relationshipGroups.TryGetValue(entry.id, out string group)
+            ? group : LegacyGameGroupId(entry);
+    }
+
+    private static string LegacyGameGroupId(Entry entry)
     {
         string identity = KnownGameGroupId(entry);
         groupAliases ??= ReadGroupAliases(LibraryUserState.Read(GroupAliasesPath));
         return ResolveGroup(identity, groupAliases);
+    }
+
+    private static void ReloadRelationshipGroups(IEnumerable<Entry> games)
+    {
+        relationshipGroups = ApplyRelationshipGroups(games, LegacyGameGroupId);
     }
 
     private static string KnownGameGroupId(Entry entry)

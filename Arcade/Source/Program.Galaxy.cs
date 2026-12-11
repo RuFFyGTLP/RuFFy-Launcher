@@ -26,7 +26,8 @@ internal partial class Program
 			.ToDictionary(group => group.Key, group => group.ToArray());
 		Dictionary<string, string> states = games.ToDictionary(x => x.id, EffectiveState);
 		ArcadeSearch Index(IEnumerable<Entry> entries) => new ArcadeSearch(entries, Searchable,
-			x => x.system + " " + x.engine + " " + Source(x) + " " + x.genre);
+			x => x.system + " " + x.engine + " " + Source(x) + " " + x.genre + " " + x.series + " " +
+				String.Join(" ", x.tags ?? Array.Empty<string>()));
 		ArcadeSearch searchIndex = Index(games);
 		HashSet<string> covers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		foreach (string folder in new[] { "Portadas", "Portadas-Verticales" })
@@ -36,6 +37,18 @@ internal partial class Program
 				foreach (string image in Directory.EnumerateFiles(images))
 					covers.Add(Path.GetFileNameWithoutExtension(image));
 		}
+		var manualCoveredIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		void RefreshManualCovers()
+		{
+			manualCoveredIds.Clear();
+			if (!Directory.Exists(ManualCoverDirectory)) return;
+			var filenames = new HashSet<string>(Directory.EnumerateFiles(ManualCoverDirectory, "*.jpg")
+				.Select(Path.GetFileNameWithoutExtension), StringComparer.OrdinalIgnoreCase);
+			if (filenames.Count == 0) return;
+			foreach (Entry game in games)
+				if (filenames.Contains(ManualCoverKey(game.id))) manualCoveredIds.Add(game.id);
+		}
+		RefreshManualCovers();
 		string path = Path.Combine(Home, "Favoritos.txt");
 		string prefPath = Path.Combine(Home, "Preferencias.txt");
 		string initialHome = "todos";
@@ -221,7 +234,7 @@ internal partial class Program
 			AccessibleName = "Orden de juegos",
 			Margin = new Padding(10, 0, 0, 0)
 		};
-		order.Items.AddRange(new object[3] { "Destacados", "Nombre A–Z", "Nombre Z–A" });
+		order.Items.AddRange(new object[] { "Destacados", "Nombre A–Z", "Nombre Z–A", "Saga", "Publicación" });
 		order.SelectedIndex = 0;
 		Label count = GLabel("", 9f, GFog);
 		count.Dock = DockStyle.Fill;
@@ -286,6 +299,9 @@ internal partial class Program
 		Entry selected = null;
 		bool choosingEdition = false;
 		var advancedFilters = new LibraryFilters();
+		IReadOnlyDictionary<string, PlayProgressMark> playProgress = test
+			? new Dictionary<string, PlayProgressMark>() : ReadPlayProgressIndex(games);
+		PlayProgressMark ProgressFor(Entry entry) => playProgress.TryGetValue(GameGroupId(entry), out PlayProgressMark mark) ? mark : null;
 		GameCollection personalCollection = null;
 		const int recentMode = 8;
 		var recentOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -311,6 +327,9 @@ internal partial class Program
 			dSub.Text = entry != null
 				? entry.system + "   ·   " + Source(entry) + "   ·   " + EffectiveState(entry)
 				: "Cambia los filtros o marca un juego como favorito.";
+			PlayProgressMark progress = entry == null ? null : ProgressFor(entry);
+			if (progress != null && progress.Status != PlayProgressStatus.None)
+				dSub.Text += "   ·   " + PlayProgressLabel(progress.Status) + " " + progress.ChangedUtc.LocalDateTime.ToString("d");
 			string reason = entry != null ? Reason(entry) : null;
 			dNote.Text = !string.IsNullOrEmpty(reason) ? reason : entry?.note ?? userStateError ?? "";
 			star.Enabled = selected != null;
@@ -361,17 +380,23 @@ internal partial class Program
 				catch (InvalidOperationException ex) { dNote.Text = "No se pudo guardar la edición: " + ex.Message; }
 			}
 		};
+		Action render = null;
 		diagnosis.Click += (_, __) =>
 		{
 			Entry entry = effective();
 			if (test || entry == null) return;
-			bool retry = ShowLaunchDiagnosis(f, entry);
+			bool retry = ShowLaunchDiagnosis(f, entry, games);
+			playProgress = ReadPlayProgressIndex(games);
+			int scroll = shelf.ScrollOffset;
+			RefreshManualCovers();
 			local[entry.id] = Reason(entry);
 			states[entry.id] = EffectiveState(entry);
-			updateDetails();
+			render();
+			shelf.RestoreScrollOffset(scroll);
 			if (retry) play.PerformClick();
 		};
-		Func<Entry, bool> view = x => (mode != 1 || local[x.id] == "" || x.id == "fortnite" || x.id == "absolum")
+		Func<Entry, bool> view = x => !IsAuxiliaryContent(x)
+			&& (mode != 1 || local[x.id] == "" || x.id == "fortnite" || x.id == "absolum")
 			&& (mode != 2 || favorites.Contains(GameGroupId(x))) && (mode != 3 || Emulator(x))
 			&& (mode != 4 || (!Emulator(x) && !x.ownedOnly))
 			&& (mode != 5 || (!x.ownedOnly && states[x.id] != "Ruta comprobada"))
@@ -380,15 +405,15 @@ internal partial class Program
 			&& (sourceFilter == null || Source(x) == sourceFilter)
 			&& advancedFilters.Includes(x, states[x.id], favorites.Contains(GameGroupId(x)))
 			&& (personalCollection == null || personalCollection.Includes(GameGroupId(x), Source(x), x.genre,
-				states[x.id], favorites.Contains(GameGroupId(x))))
+				states[x.id], favorites.Contains(GameGroupId(x)), ProgressFor(x)?.Status ?? PlayProgressStatus.None))
 			&& (mode != recentMode || recentOrder.ContainsKey(x.id));
 		Func<Entry, string> demoBase = (Entry x) => Regex.Replace(x.title.Trim(), "(?:\\s*[-–—:]\\s*|\\s+)Demo$", "", RegexOptions.IgnoreCase).Trim();
-		Func<Entry, bool> demo = (Entry x) => Source(x) == "Steam" && !string.Equals(demoBase(x), x.title.Trim(), StringComparison.OrdinalIgnoreCase);
+		Func<Entry, bool> demo = x => ContentKind(x) == LibraryContentKind.Demo;
 		HashSet<string> fullSteam = new HashSet<string>(from x in games
 			where Source(x) == "Steam" && !demo(x)
 			select x.title.Trim(), StringComparer.OrdinalIgnoreCase);
-		Func<Entry, bool> pairedDemo = (Entry x) => demo(x) && fullSteam.Contains(demoBase(x));
-		Action render = delegate
+		Func<Entry, bool> pairedDemo = x => Source(x) == "Steam" && demo(x) && fullSteam.Contains(demoBase(x));
+		render = delegate
 		{
 			if (mode == recentMode && !test)
 				recentOrder = RecentSessionEditions(games).Select((session, index) => new { session.Edition.id, index })
@@ -405,7 +430,11 @@ internal partial class Program
 				.Select(group => PreferEdition(group.Where(entry => ranks[entry.id] == group.Min(x => ranks[x.id]))));
 			IEnumerable<Entry> ordered = order.SelectedIndex == 1 && !suggestions ? source.OrderBy(SortTitle)
 				: order.SelectedIndex == 2 && !suggestions ? source.OrderByDescending(SortTitle)
-				: source.OrderBy(x => ranks[x.id]).ThenBy(x => !covers.Contains(x.id)).ThenBy(x => x.ownedOnly)
+				: order.SelectedIndex == 3 && !suggestions ? source.OrderBy(x => String.IsNullOrWhiteSpace(x.series))
+					.ThenBy(x => x.series).ThenBy(x => x.seriesOrder ?? Int32.MaxValue)
+					.ThenBy(x => x.releaseYear ?? Int32.MaxValue).ThenBy(SortTitle)
+				: order.SelectedIndex == 4 && !suggestions ? source.OrderBy(x => x.releaseYear ?? Int32.MaxValue).ThenBy(SortTitle)
+				: source.OrderBy(x => ranks[x.id]).ThenBy(x => !covers.Contains(x.id) && !manualCoveredIds.Contains(x.id)).ThenBy(x => x.ownedOnly)
 					.ThenBy(x => x.id != "oot").ThenBy(SortTitle);
 			if (mode == recentMode) ordered = source.OrderBy(x => recentOrder[x.id]);
 			else if (personalCollection?.Smart == false && query.Length == 0 && order.SelectedIndex == 0)
@@ -469,7 +498,7 @@ internal partial class Program
 		Action openCollections = () =>
 		{
 			personalCollection = ShowCollections(f, games, effective(), personalCollection,
-				entry => favorites.Contains(GameGroupId(entry)), EffectiveState);
+				entry => favorites.Contains(GameGroupId(entry)), EffectiveState, playProgress);
 			mode = 0;
 			sourceFilter = null;
 			title.Text = personalCollection?.Name ?? names[0];
@@ -634,6 +663,8 @@ internal partial class Program
 			states = newStates;
 			searchIndex = newSearch;
 			games = updated;
+			if (!test) playProgress = ReadPlayProgressIndex(games);
+			RefreshManualCovers();
 			fullSteam = new HashSet<string>(games.Where(x => Source(x) == "Steam" && !demo(x)).Select(x => x.title.Trim()),
 				StringComparer.OrdinalIgnoreCase);
 			favorites = new HashSet<string>(favorites.Select(canonical), StringComparer.OrdinalIgnoreCase);
@@ -673,8 +704,31 @@ internal partial class Program
 		Action openPlatforms = () =>
 		{
 			if (test) return;
-			ShowLibraryMaintenance(f, games);
+			Entry requested = null;
+			ShowLibraryMaintenance(f, games, entry => requested = entry);
 			reloadLibrary();
+			if (requested != null)
+			{
+				navigationActions[buttons[0]]();
+				filter.SelectedIndex = 0;
+				advancedFilters = new LibraryFilters { ShowHidden = requested.hidden };
+				moreFilters.Text = "Filtros";
+				input.Clear();
+				render();
+				Entry listed = shelf.Entries.FirstOrDefault(entry => GameGroupId(entry) == GameGroupId(requested));
+				if (listed != null)
+				{
+					shelf.Reveal(listed);
+					int choice = Array.FindIndex(choices, entry => entry.id == requested.id);
+					if (choice >= 0)
+					{
+						choosingEdition = true;
+						try { launchChoice.SelectedIndex = choice; }
+						finally { choosingEdition = false; }
+						updateDetails();
+					}
+				}
+			}
 		};
 		Action openFilters = () =>
 		{
@@ -935,7 +989,9 @@ internal partial class Program
 		{
 			VerifySteamImport();
 			ArcadeSearch.Verify();
-			if (shelf.Entries.Count != games.Where(x => !pairedDemo(x)).Select(GameGroupId).Distinct().Count())
+			VerifyCoverCrop();
+			Entry[] playableGames = games.Where(x => !IsAuxiliaryContent(x) && !x.hidden).ToArray();
+			if (shelf.Entries.Count != playableGames.Where(x => !pairedDemo(x)).Select(GameGroupId).Distinct().Count())
 			{
 				throw new Exception("Biblioteca o portadas de prueba incompletas.");
 			}
@@ -953,11 +1009,12 @@ internal partial class Program
 			}
 			mode = 0;
 			render();
-			select(games[0]);
+			Entry firstPlayable = playableGames[0];
+			select(firstPlayable);
 			changeFavorite();
 			mode = 2;
 			render();
-			if (shelf.Entries.Count != 1 || GameGroupId(shelf.Entries[0]) != GameGroupId(games[0]))
+			if (shelf.Entries.Count != 1 || GameGroupId(shelf.Entries[0]) != GameGroupId(firstPlayable))
 			{
 				throw new Exception("Favoritos no filtra.");
 			}
@@ -969,28 +1026,28 @@ internal partial class Program
 			mode = 0;
 			sourceFilter = "Steam";
 			render();
-			if (shelf.Entries.Count != games.Where(x => !pairedDemo(x) && Source(x) == "Steam").Select(GameGroupId).Distinct().Count())
+			if (shelf.Entries.Count != playableGames.Where(x => !pairedDemo(x) && Source(x) == "Steam").Select(GameGroupId).Distinct().Count())
 			{
 				throw new Exception("Plataformas laterales no filtran.");
 			}
 			sourceFilter = null;
 			mode = 5;
 			render();
-			if (shelf.Entries.Count != games.Where(x => !x.ownedOnly && !pairedDemo(x) && states[x.id] != "Ruta comprobada").Select(GameGroupId).Distinct().Count())
+			if (shelf.Entries.Count != playableGames.Where(x => !x.ownedOnly && !pairedDemo(x) && states[x.id] != "Ruta comprobada").Select(GameGroupId).Distinct().Count())
 			{
 				throw new Exception("Por revisar no filtra.");
 			}
 			mode = 0;
 			filter.SelectedIndex = 1;
 			render();
-			if (shelf.Entries.Count != games.Where(x => !pairedDemo(x) && x.system == (string)filter.SelectedItem).Select(GameGroupId).Distinct().Count())
+			if (shelf.Entries.Count != playableGames.Where(x => !pairedDemo(x) && x.system == (string)filter.SelectedItem).Select(GameGroupId).Distinct().Count())
 			{
 				throw new Exception("Filtro incorrecto.");
 			}
 			filter.SelectedIndex = 0;
 			order.SelectedIndex = 1;
 			render();
-			if (!shelf.Entries.Select(x => x.id).SequenceEqual(games.Where(x => !pairedDemo(x))
+			if (!shelf.Entries.Select(x => x.id).SequenceEqual(playableGames.Where(x => !pairedDemo(x))
 				.GroupBy(GameGroupId).Select(PreferEdition).OrderBy(SortTitle).Select(x => x.id)))
 			{
 				throw new Exception("Orden incorrecto.");

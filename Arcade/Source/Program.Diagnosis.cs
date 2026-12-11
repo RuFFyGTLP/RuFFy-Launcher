@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -22,7 +23,8 @@ internal partial class Program
 
     private static string PendingGameActionLabel(Entry entry)
     {
-        return entry.id == "absolum" ? "Abrir Xbox" : entry.id == "fortnite" ? "Abrir Epic" : null;
+        return entry.id == "absolum" ? "Abrir Xbox" :
+            entry.id == "fortnite" || IsVerifiedEpicInstallation(entry) ? "Abrir Epic" : null;
     }
 
     private static bool TryOpenPendingGameClient(Entry entry)
@@ -33,7 +35,7 @@ internal partial class Program
             appId = RegisteredApps().FirstOrDefault(id => String.Equals(id,
                 "Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.App", StringComparison.OrdinalIgnoreCase));
         }
-        else if (entry.id == "fortnite")
+        else if (entry.id == "fortnite" || IsVerifiedEpicInstallation(entry))
         {
             appId = RegisteredApps().FirstOrDefault(id => id.EndsWith(
                 @"\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe", StringComparison.OrdinalIgnoreCase));
@@ -49,7 +51,7 @@ internal partial class Program
         return true;
     }
 
-    private static bool ShowLaunchDiagnosis(Form parent, Entry entry)
+    private static bool ShowLaunchDiagnosis(Form parent, Entry entry, IEnumerable<Entry> games = null)
     {
         using (var dialog = new Form
         {
@@ -100,10 +102,13 @@ internal partial class Program
             });
             Button profiles = Add("Perfiles y partidas", (_, _) => ShowSaveProfiles(dialog, entry));
             profiles.Visible = Emulator(entry);
+            Add("Editar portada", (_, _) => ShowCoverEditor(dialog, entry));
+            if (games != null)
+                Add("Progreso personal", (_, _) => ShowPlayProgressEditor(dialog, entry, games));
 
             void RefreshDetails()
             {
-                string issue = Reason(entry);
+                string issue = entry.ownedOnly ? ThirdPartyStoreDiagnostic(entry) ?? Reason(entry) : Reason(entry);
                 Entry resolved = ResolvePortableRoute(entry);
                 ProcessStartInfo plan = null;
                 if (issue.Length == 0)
@@ -121,7 +126,8 @@ internal partial class Program
                     "Archivos requeridos:"
                 };
                 details.Lines = shown.Concat((resolved.required ?? Array.Empty<string>())
-                    .Select(path => (File.Exists(path) ? "  Disponible: " : "  Pendiente: ") + path)).ToArray();
+                    .Select(path => (File.Exists(path) ? "  Disponible: " : "  Pendiente: ") + path))
+                    .Concat(new[] { "", "Portada: " + CoverOrigin(entry) }).ToArray();
                 repair.Visible = !entry.ownedOnly && !IsSteamEntry(entry) && !IsAppsFolderEntry(entry) &&
                     PendingGameActionLabel(entry) == null;
                 retry.Text = LaunchButtonLabel(entry);

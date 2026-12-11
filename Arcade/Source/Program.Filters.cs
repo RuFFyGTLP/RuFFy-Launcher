@@ -9,12 +9,14 @@ internal sealed class LibraryFilters
     internal string Genre;
     internal int Availability;
     internal bool FavoritesOnly;
+    internal bool ShowHidden;
 
-    internal int Count => (String.IsNullOrEmpty(Genre) ? 0 : 1) + (Availability == 0 ? 0 : 1) + (FavoritesOnly ? 1 : 0);
+    internal int Count => (String.IsNullOrEmpty(Genre) ? 0 : 1) + (Availability == 0 ? 0 : 1) +
+        (FavoritesOnly ? 1 : 0) + (ShowHidden ? 1 : 0);
 
     internal bool Includes(Entry entry, string state, bool favorite)
     {
-        if (FavoritesOnly && !favorite) return false;
+        if ((entry.hidden && !ShowHidden) || (FavoritesOnly && !favorite)) return false;
         if (!String.IsNullOrEmpty(Genre) && !String.Equals(entry.genre, Genre, StringComparison.OrdinalIgnoreCase)) return false;
         switch (Availability)
         {
@@ -60,8 +62,10 @@ internal partial class Program
             ComboBox availability = Select("Estado", 1, new[] { "Todos", "Ruta comprobada", "Por revisar", "Solo en biblioteca" }, existing.Availability);
             var favorites = new CheckBox { Text = "Solo favoritos", Checked = existing.FavoritesOnly, AutoSize = true, ForeColor = GInk };
             layout.Controls.Add(favorites, 1, 2);
+            var hidden = new CheckBox { Text = "Mostrar fichas ocultas", Checked = existing.ShowHidden, AutoSize = true, ForeColor = GInk };
+            layout.Controls.Add(hidden, 1, 3);
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-            layout.Controls.Add(buttons, 1, 3);
+            layout.Controls.Add(buttons, 1, 4);
 
             LibraryFilters result = existing;
             var apply = GButton("Aplicar", true);
@@ -78,7 +82,8 @@ internal partial class Program
                 {
                     Genre = genreChoice.SelectedIndex > 0 ? (string)genreChoice.SelectedItem : null,
                     Availability = availability.SelectedIndex,
-                    FavoritesOnly = favorites.Checked
+                    FavoritesOnly = favorites.Checked,
+                    ShowHidden = hidden.Checked
                 };
                 dialog.Close();
             };

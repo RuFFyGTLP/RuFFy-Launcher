@@ -13,8 +13,7 @@ using System.Windows.Forms;
 
 internal partial class Program
 {
-    private static readonly string SaveProfilesRoot = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RuFFy Arcade", "Partidas");
+    private static string SaveProfilesRoot => ArcadeSaveDataRoot();
 
     private static string GameSavePreference(Entry game)
     {
