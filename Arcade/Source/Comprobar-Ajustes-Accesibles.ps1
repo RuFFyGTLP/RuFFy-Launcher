@@ -188,7 +188,139 @@ internal partial class Program
             focus.ShowDialog();
             if (failure != null) throw failure;
         }
+        VerifyLibraryFocus(folder, rows);
         File.WriteAllLines(Path.Combine(folder, "Ajustes-accesibles.txt"), rows);
+    }
+
+    private static void VerifyLibraryFocus(string folder, List<string> rows)
+    {
+        var first = new Entry { id = "prueba-zeta", title = "Órbita Zeta", system = "PC", series = "Órbita", engine = "", exe = "" };
+        var second = new Entry { id = "prueba-alfa", title = "Órbita Alfa", system = "PC", series = "Órbita", engine = "", exe = "" };
+        File.WriteAllText(Path.Combine(folder, "Demo-Arcade.json"), "{}");
+        using Form library = Galaxy(new List<Entry> { first, second }, openingEntry: first.id);
+        Exception failure = null;
+        library.Shown += (_, _) =>
+        {
+            try
+            {
+                var controls = Walk(library).ToArray();
+                var search = controls.OfType<TextBox>().Single(x => x.AccessibleName == "Buscar juego");
+                var rail = controls.OfType<RailItem>().Single(x => x.Chosen);
+                var shelf = controls.OfType<LibraryShelf>().Single();
+                var density = controls.OfType<Button>().Single(x => x.AccessibleName == "Cambiar entre vista de lista y portadas");
+                Require(ArcadeHighContrast && ReduceArcadeMotion, "Galaxy aplica alto contraste y movimiento reducido en la biblioteca de prueba.");
+                VerifyFocus(rail, search, "Menú lateral");
+                if (shelf.Compact) density.PerformClick();
+                Poster card = shelf.Cards.Single(x => x.Game == first);
+                foreach (Color art in new[] { Color.White, Color.Black })
+                {
+                    card.ReleaseArtwork();
+                    var image = new Bitmap(72, 108);
+                    using (var graphics = Graphics.FromImage(image)) graphics.Clear(art);
+                    card.Art = image;
+                    VerifyFocus(card, search, art == Color.White ? "Portada clara" : "Portada oscura");
+                }
+                density.PerformClick();
+                Require(shelf.Compact, "El control de densidad abre la lista real.");
+                card = shelf.Cards.Single(x => x.Game == first);
+                VerifyFocus(card, search, "Lista");
+                search.Focus();
+                using (Bitmap chosen = Capture(card))
+                {
+                    shelf.Reveal(second);
+                    Require(card.Game == first && !card.Chosen && (card.AccessibilityObject.State & AccessibleStates.Selected) == 0,
+                        "Seleccionar otra ficha retira de la anterior el estado accesible.");
+                    using var unchosen = Capture(card);
+                    Require(Difference(chosen, unchosen, card.ClientRectangle) > 32,
+                        "La lista distingue la selección sin foco ni color.");
+                }
+
+                var grouping = controls.OfType<Button>().Single(x => x.Text == "Filtros").ContextMenuStrip;
+                grouping.Items.Cast<ToolStripItem>().Single(x => x.Text == "Agrupar por saga").PerformClick();
+                var tree = controls.OfType<GroupedLibraryView>().Single();
+                tree.FocusGame(first);
+                Require(tree.Visible && tree.Focused && tree.SelectedNode?.Tag == first,
+                    "La biblioteca agrupada lleva el foco real a la ficha seleccionada.");
+                TreeNode node = tree.SelectedNode;
+                Rectangle row = new Rectangle(node.Bounds.Left, node.Bounds.Top,
+                    Math.Max(1, tree.ClientSize.Width - node.Bounds.Left), node.Bounds.Height);
+                using var focusedTree = Capture(tree);
+                Require(search.Focus() && !tree.Focused && tree.SelectedNode == node,
+                    "La biblioteca agrupada conserva la selección al trasladar el foco.");
+                using var unfocusedTree = Capture(tree);
+                Require(Difference(focusedTree, unfocusedTree, row) > 32, "El foco de la vista agrupada se distingue en grises.");
+                int markerWidth = Math.Max(2, row.Height / 12);
+                var stripe = Rectangle.Intersect(row, new Rectangle(row.Left + markerWidth, row.Top,
+                    markerWidth, row.Height));
+                tree.FocusGame(second);
+                search.Focus();
+                using var unselectedTree = Capture(tree);
+                focusedTree.Save(Path.Combine(folder, "Grupo-foco.png"));
+                unfocusedTree.Save(Path.Combine(folder, "Grupo-seleccionado.png"));
+                unselectedTree.Save(Path.Combine(folder, "Grupo-sin-seleccion.png"));
+                if (!SystemInformation.HighContrast)
+                {
+                    int rowBackground = tree.BackColor.ToArgb();
+                    int surfaceX = row.Right - 24;
+                    int surfaceY = row.Top + row.Height / 2;
+                    Require(unfocusedTree.GetPixel(surfaceX, surfaceY).ToArgb() == rowBackground &&
+                        unselectedTree.GetPixel(surfaceX, surfaceY).ToArgb() == rowBackground,
+                        "La vista agrupada conserva el fondo de alto contraste con y sin selección.");
+                    Require(Difference(unfocusedTree, unselectedTree, stripe) > 4,
+                        "La vista agrupada conserva un indicador de selección sin foco ni color.");
+                }
+            }
+            catch (Exception error) { failure = error; }
+            finally { library.Close(); }
+        };
+        Application.Run(library);
+        if (failure != null) throw new InvalidOperationException("Al recorrer la biblioteca en el escritorio aislado.", failure);
+
+        void Require(bool expected, string message)
+        {
+            if (!expected) throw new InvalidOperationException(message);
+            rows.Add(message);
+        }
+
+        void VerifyFocus(Button button, Control neutral, string name)
+        {
+            Require(neutral.Focus() && !button.Focused && (button.AccessibilityObject.State & AccessibleStates.Selected) != 0,
+                name + " mantiene la selección sin foco.");
+            using Bitmap resting = Capture(button);
+            Require(button.Focus() && button.Focused && (button.AccessibilityObject.State & AccessibleStates.Selected) != 0,
+                name + " conserva la selección con foco real.");
+            using Bitmap focused = Capture(button);
+            Rectangle interior = Rectangle.Inflate(button.ClientRectangle, -Px(3, Dpi(button)), -Px(3, Dpi(button)));
+            Require(Difference(resting, focused, interior) > 32,
+                name + " muestra una marca interior de foco distinguible en escala de grises.");
+        }
+    }
+
+    private static IEnumerable<Control> Walk(Control root)
+    {
+        yield return root;
+        foreach (Control child in root.Controls)
+            foreach (Control node in Walk(child))
+                yield return node;
+    }
+
+    private static Bitmap Capture(Control control)
+    {
+        var image = new Bitmap(control.ClientSize.Width, control.ClientSize.Height);
+        control.DrawToBitmap(image, control.ClientRectangle);
+        return image;
+    }
+
+    private static int Difference(Bitmap first, Bitmap second, Rectangle region)
+    {
+        region.Intersect(new Rectangle(Point.Empty, first.Size));
+        int changed = 0;
+        int Gray(Color color) => (2126 * color.R + 7152 * color.G + 722 * color.B) / 10000;
+        for (int y = region.Top; y < region.Bottom; y++)
+            for (int x = region.Left; x < region.Right; x++)
+                if (Math.Abs(Gray(first.GetPixel(x, y)) - Gray(second.GetPixel(x, y))) >= 40)
+                    changed++;
+        return changed;
     }
 }
 "@ | Set-Content -LiteralPath (Join-Path $source 'AccessibleSettingsFixture.cs') -Encoding UTF8

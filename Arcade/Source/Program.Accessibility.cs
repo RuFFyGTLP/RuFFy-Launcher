@@ -149,6 +149,9 @@ internal sealed class ArcadeAccessibilityPreferences
 internal partial class Program
 {
     private static string ArcadeAccessibilityPath => Path.Combine(Home, "Accesibilidad.json");
+    internal static void DrawArcadeFocus(Graphics graphics, Rectangle bounds, Control control) =>
+        DrawArcadeFocus(graphics, bounds, Dpi(control));
+
     private static void DrawArcadeFocus(Graphics graphics, Rectangle bounds, int dpi)
     {
         int inset = Px(4, dpi);
@@ -168,7 +171,7 @@ internal partial class Program
         finally { graphics.Restore(drawingState); }
     }
 
-    private static bool ArcadeHighContrast { get; set; }
+    internal static bool ArcadeHighContrast { get; private set; }
     private static bool ReduceArcadeMotion { get; set; }
     private static Color[] normalArcadePalette;
 

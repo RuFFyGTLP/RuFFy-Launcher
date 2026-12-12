@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
@@ -33,6 +34,23 @@ internal partial class Program
         private readonly bool capture;
         public ArcadeShellForm(bool capture) { this.capture = capture; }
         protected override bool ShowWithoutActivation => capture || base.ShowWithoutActivation;
+
+        internal event Action VolumeTopologyChanged;
+
+        protected override void WndProc(ref Message message)
+        {
+            const int deviceChange = 0x0219;
+            const int arrival = 0x8000;
+            const int removal = 0x8004;
+            const int volume = 2;
+            const int volumeMessageSize = 20;
+            if (message.Msg == deviceChange && VolumeTopologyChanged != null && message.LParam != IntPtr.Zero &&
+                (message.WParam == new IntPtr(arrival) || message.WParam == new IntPtr(removal)) &&
+                Marshal.ReadInt32(message.LParam) >= volumeMessageSize && Marshal.ReadInt32(message.LParam, sizeof(int)) == volume)
+                VolumeTopologyChanged();
+
+            base.WndProc(ref message);
+        }
     }
 
     private static bool IsArcadeDemo => File.Exists(Path.Combine(Home, "Demo-Arcade.json"));

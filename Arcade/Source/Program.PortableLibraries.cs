@@ -319,14 +319,27 @@ internal partial class Program
 
     private static void RefreshPortableVolumes() => PortableLibraries(true);
 
-    private static System.Windows.Forms.Timer PortableLibraryMonitor(Action onChanged)
+    private static System.Windows.Forms.Timer PortableLibraryMonitor(Action onChanged, ArcadeShellForm owner = null)
     {
         string previous = PortableLibraries().AvailabilityFingerprint();
+        bool volumeChanged = false;
+        void QueueVolumeRefresh()
+        {
+            if (portableRoots.Length > 0) volumeChanged = true;
+        }
+
         var timer = new System.Windows.Forms.Timer { Interval = 2000 };
+        if (owner != null)
+        {
+            owner.VolumeTopologyChanged += QueueVolumeRefresh;
+            timer.Disposed += (_, _) => owner.VolumeTopologyChanged -= QueueVolumeRefresh;
+        }
         timer.Tick += (_, _) =>
         {
-            string next = PortableLibraries().AvailabilityFingerprint();
-            if (next != previous)
+            bool reconnect = volumeChanged;
+            volumeChanged = false;
+            string next = PortableLibraries(force: reconnect).AvailabilityFingerprint();
+            if (reconnect || next != previous)
             {
                 previous = next;
                 onChanged();

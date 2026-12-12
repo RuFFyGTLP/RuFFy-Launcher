@@ -82,20 +82,30 @@ internal sealed class GroupedLibraryView : TreeView
 
         bool heading = e.Node.Tag is Entry[];
         bool selected = e.Node == SelectedNode;
-        Color surface = selected ? (Focused ? Color.FromArgb(66, 49, 91) : Color.FromArgb(48, 41, 63)) :
+        bool highContrast = Program.ArcadeHighContrast;
+        Color surface = highContrast ? BackColor :
+            selected ? (Focused ? Color.FromArgb(66, 49, 91) : Color.FromArgb(48, 41, 63)) :
             e.Node == hover ? Color.FromArgb(35, 30, 45) : BackColor;
         Rectangle row = new Rectangle(e.Bounds.X, e.Bounds.Y, Math.Max(0, ClientSize.Width - e.Bounds.X), e.Bounds.Height);
         using (var fill = new SolidBrush(surface))
             e.Graphics.FillRectangle(fill, row);
-        Color ink = heading ? Color.FromArgb(219, 194, 248) : ForeColor;
+        Color ink = heading && !highContrast ? Color.FromArgb(219, 194, 248) : ForeColor;
         TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping;
         if (RightToLeft == RightToLeft.Yes)
             flags |= TextFormatFlags.RightToLeft | TextFormatFlags.Right;
-        Rectangle text = Rectangle.Inflate(row, -4, 0);
+        int markerWidth = Math.Max(2, row.Height / 12);
+        if (selected)
+        {
+            using var indicator = new SolidBrush(ink);
+            int margin = Math.Min(markerWidth, row.Height / 4);
+            int x = RightToLeft == RightToLeft.Yes ? row.Right - 2 * markerWidth : row.Left + markerWidth;
+            e.Graphics.FillRectangle(indicator, x, row.Top + margin, markerWidth, row.Height - 2 * margin);
+        }
+        Rectangle text = Rectangle.Inflate(row, -3 * markerWidth, 0);
         if (text.Width > 0) TextRenderer.DrawText(e.Graphics, e.Node.Text, heading ? headingFont : Font, text, ink, flags);
-        if (selected && Focused && row.Width > 4)
-            ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(row, -1, -1), ink, surface);
+        if (selected && Focused)
+            Program.DrawArcadeFocus(e.Graphics, row, this);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)

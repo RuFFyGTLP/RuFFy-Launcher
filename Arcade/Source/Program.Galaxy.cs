@@ -77,7 +77,7 @@ internal partial class Program
 			catch (IOException ex) { userStateError = ex.Message; }
 			catch (UnauthorizedAccessException ex) { userStateError = ex.Message; }
 		}
-		Form f = new ArcadeShellForm(demoCapture)
+		var f = new ArcadeShellForm(demoCapture)
 		{
 			Text = "RuFFy Arcade | Bibliotecas conectadas",
 			ClientSize = new Size(1330, 850),
@@ -919,7 +919,7 @@ internal partial class Program
 			try { replaceLibrary(ReadLibrary()); }
 			catch (Exception error) { dNote.Text = "No se pudo recargar la biblioteca. " + error.Message; }
 		};
-		var portableMonitor = test || IsArcadeDemo ? null : PortableLibraryMonitor(reloadLibrary);
+		var portableMonitor = test || IsArcadeDemo ? null : PortableLibraryMonitor(reloadLibrary, f);
 		var libraryMonitor = test || IsArcadeDemo ? null : LibraryChangeMonitor(() => games, reloadLibrary);
 		GamepadNavigation gamepad = null;
 		Action openPlatforms = () =>

@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('RuFFy-Bibliotecas-' + [Guid]::NewGuid().ToString('N'))
@@ -12,6 +12,7 @@ Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object Extension -in '.cs
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -26,7 +27,7 @@ internal static class PortableFixture
             Program.VerifyWindowsPortableLibrary(args[0]);
             File.WriteAllText(report, "Windows resolvió el GUID del volumen real. Se distinguieron juego ausente, " +
                 "carpeta ausente y volumen desconocido. El sondeo activo detectó la retirada y la recuperación de la carpeta. " +
-                "El plan refrescó el mapa de volúmenes frente a una caché anterior.");
+                "El plan refrescó el mapa de volúmenes frente a una caché anterior. Dos mensajes nativos inyectados verificaron la reconexión entre sondeos.");
             return 0;
         }
         catch (Exception error)
@@ -39,6 +40,9 @@ internal static class PortableFixture
 
 internal partial class Program
 {
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendFixtureDeviceMessage(IntPtr window, int message, IntPtr kind, IntPtr data);
+
     internal static void VerifyWindowsPortableLibrary(string fixture)
     {
         Home = fixture;
@@ -62,7 +66,9 @@ internal partial class Program
         File.Move(executable + ".retirado", executable);
 
         int changes = 0;
-        using System.Windows.Forms.Timer monitor = PortableLibraryMonitor(() => changes++);
+        using var owner = new ArcadeShellForm(capture: true);
+        _ = owner.Handle;
+        using System.Windows.Forms.Timer monitor = PortableLibraryMonitor(() => changes++, owner);
         void WaitForChange(int expected)
         {
             var timeout = Stopwatch.StartNew();
@@ -110,6 +116,32 @@ internal partial class Program
         WaitForChange(4);
         if (Reason(game) != "" || Plan(game).FileName != executable)
             throw new InvalidOperationException("La ruta no se revalidó al restaurar la referencia al volumen real.");
+
+        int notifications = 0;
+        owner.VolumeTopologyChanged += () => notifications++;
+        IntPtr notification = Marshal.AllocHGlobal(20);
+        try
+        {
+            Marshal.WriteInt32(notification, 0, 20);
+            Marshal.WriteInt32(notification, 4, 5); // Device interface, not a volume.
+            SendFixtureDeviceMessage(owner.Handle, 0x0219, new IntPtr(0x8000), notification);
+            if (notifications != 0)
+                throw new InvalidOperationException("Un dispositivo ajeno provocó una actualización de volúmenes.");
+
+            Marshal.WriteInt32(notification, 4, 2);
+            Marshal.WriteInt32(notification, 8, 0);
+            Marshal.WriteInt32(notification, 12, 1 << (Char.ToUpperInvariant(library[0]) - 'A'));
+            Marshal.WriteInt32(notification, 16, 0);
+            SendFixtureDeviceMessage(owner.Handle, 0x0219, new IntPtr(0x8004), notification);
+            SendFixtureDeviceMessage(owner.Handle, 0x0219, new IntPtr(0x8000), notification);
+            if (notifications != 2 || changes != 4 || owner.Visible)
+                throw new InvalidOperationException("El manejador no encoló la retirada y llegada de un volumen.");
+
+            WaitForChange(5);
+            if (Reason(game) != "" || Plan(game).FileName != executable)
+                throw new InvalidOperationException("La reconexión entre sondeos no revalidó el mismo volumen.");
+        }
+        finally { Marshal.FreeHGlobal(notification); }
     }
 }
 '@ | Set-Content -LiteralPath (Join-Path $source 'PortableFixture.cs') -Encoding UTF8

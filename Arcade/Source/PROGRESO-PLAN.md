@@ -153,3 +153,8 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 ### Verificación de controles y vídeo · 12 de diciembre de 2026
 
 **29.** Se ejecutaron dos programas propios con el Dolphin instalado y el plan de arranque de Arcade 1.5.1. El motor publicó Null en el perfil azul y Software Renderer en el verde. La misma consulta del programa al puerto emulado produjo respuesta sólo en el perfil configurado como siempre conectado. Los archivos originales del motor y los perfiles del usuario quedan fuera de la prueba. [Backend activo en Dolphin](https://github.com/dolphin-emu/dolphin/blob/master/Source/Core/Core/Core.cpp#L832) · [Respuesta del puerto](https://github.com/dolphin-emu/dolphin/blob/master/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp#L35)
+
+## Entrega 1.5.2 · 12 de diciembre de 2026
+
+- **14.** Arcade agrupa las notificaciones de retirada y llegada de volúmenes y vuelve a comprobar las rutas, aunque ambas lleguen antes del próximo sondeo y el GUID y la letra sigan siendo iguales. El ensayo envió mensajes Win32 a una ventana oculta y observó una sola actualización. La reconexión física sigue pendiente. [Notificaciones de dispositivos de Windows](https://learn.microsoft.com/en-us/windows/win32/devio/device-event-types)
+- **58.** La vista agrupada respeta la paleta de alto contraste de Arcade y dibuja un indicador de selección que se conserva al perder el foco. En el escritorio alternativo se comprobó el foco WinForms real y su render en grises en menú, portada clara, portada oscura, lista y árbol agrupado.
