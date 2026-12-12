@@ -196,3 +196,4 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 ## Entrega 1.5.10 · 12 de diciembre de 2026
 
 - **Interfaz.** La ventana Gestión separa Detección, Bibliotecas, Catálogo y Arcade, con vista previa e informe en Detección y un botón Cerrar fijo. Se verificaron la navegación de las cuatro secciones y el ancho de sus controles en una ventana estrecha al 300 %.
+- **52.** El recorrido aislado abre Gestión, mueve el foco de Detección a Catálogo con la cruceta, abre la sección con Confirmar y cierra el diálogo con Atrás. Se usaron entradas simuladas.

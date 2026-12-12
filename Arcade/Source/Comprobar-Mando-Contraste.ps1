@@ -352,6 +352,8 @@ internal partial class Program
         GamepadContrastFixture.RunOnHiddenDesktop(() =>
         {
             using var owner = new Form();
+            using var navigation = new GamepadNavigation(owner, (_, __) => { }, () => { },
+                () => { }, () => { }, () => { });
             using Form management = CreateLibraryMaintenance(owner, new[] { first, second }, null);
             IEnumerable<Control> ControlsInside(Control parent)
             {
@@ -401,7 +403,24 @@ internal partial class Program
                     CheckPage("Bibliotecas", "Bibliotecas locales", null);
                     CheckPage("Catálogo", "Relaciones y duplicados", "Gestion-catalogo.png");
                     CheckPage("Arcade", "Instalar actualización", null);
-                    Button("Cerrar").PerformClick();
+                    Require(GamepadDialogNavigation.IsOwnedModal(management, owner) &&
+                        Button("Detección").Focus(), "Gestión es un diálogo propio y su primera sección recibe el foco.");
+                    int now = 0;
+                    void Pulse(ushort button)
+                    {
+                        navigation.Route(management, true, new[] { X() }, now += 80);
+                        navigation.Route(management, true, new[] { X(button) }, now += 80);
+                    }
+                    Pulse(8);
+                    Pulse(8);
+                    Require(Button("Catálogo").Focused, "Dos pulsaciones hacia la derecha enfocan Catálogo.");
+                    Pulse(0x1000);
+                    Require(Button("Añadir o editar juego").Visible && !Button("Instalar actualización").Visible,
+                        "Confirmar abre la sección Catálogo con el mando simulado.");
+                    Pulse(0x2000);
+                    if (management.DialogResult == DialogResult.None && management.Visible)
+                        throw new InvalidOperationException("Atrás no cerró Gestión.");
+
                 }
                 catch (Exception error)
                 {
