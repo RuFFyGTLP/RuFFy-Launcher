@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -92,6 +92,7 @@ internal partial class Program
 		};
 		Icon arcadeIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 		f.Icon = arcadeIcon;
+		f.HandleCreated += (_, _) => StyleArcadeWindow(f);
 		f.Disposed += (_, _) => arcadeIcon?.Dispose();
 		TableLayoutPanel tableLayoutPanel = new TableLayoutPanel();
 		tableLayoutPanel.Dock = DockStyle.Fill;
@@ -132,7 +133,7 @@ internal partial class Program
 		panel.BackColor = GEdge;
 		Panel value2 = panel;
 		rail.Controls.Add(value2);
-		FlowLayoutPanel nav = new FlowLayoutPanel
+		FlowLayoutPanel nav = new LibraryRail
 		{
 			Left = 12,
 			Top = 83,
@@ -222,20 +223,19 @@ internal partial class Program
 		tableLayoutPanel6.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 193f));
-		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 118f));
+		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 139f));
 		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 78f));
 		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 114f));
-		TextBox input = new TextBox
+		TextBox input = new LibrarySearchBox
 		{
-			Dock = DockStyle.Fill,
 			BackColor = GPanel,
 			ForeColor = GInk,
-			BorderStyle = BorderStyle.FixedSingle,
+			BorderStyle = BorderStyle.None,
 			Font = Typeface(11f, FontStyle.Regular),
 			AccessibleName = "Buscar juego",
 			Margin = Padding.Empty
 		};
-		ComboBox filter = new ComboBox
+		ComboBox filter = new LibraryComboBox
 		{
 			Dock = DockStyle.Fill,
 			DropDownStyle = ComboBoxStyle.DropDownList,
@@ -248,13 +248,8 @@ internal partial class Program
 		var clearSearch = GButton("×", icon: "search-clear", iconOnly: true);
 		clearSearch.Name = "ClearLibrarySearch";
 		clearSearch.AccessibleName = "Borrar búsqueda";
-		clearSearch.Dock = DockStyle.Right;
-		clearSearch.Width = 32;
-		clearSearch.Margin = Padding.Empty;
 		clearSearch.Visible = false;
-		var searchBox = new Panel { Dock = DockStyle.Top, Margin = Padding.Empty, Height = input.PreferredHeight };
-		searchBox.Controls.Add(input);
-		searchBox.Controls.Add(clearSearch);
+		var searchBox = new LibrarySearchSurface(input, clearSearch) { Dock = DockStyle.Top, Margin = Padding.Empty };
 		filter.Items.Add("Todas las plataformas");
 		foreach (string item2 in from z in games.Select((Entry z) => z.system).Distinct()
 			orderby z
@@ -263,7 +258,7 @@ internal partial class Program
 			filter.Items.Add(item2);
 		}
 		filter.SelectedIndex = 0;
-		ComboBox order = new ComboBox
+		ComboBox order = new LibraryComboBox
 		{
 			Dock = DockStyle.Fill,
 			DropDownStyle = ComboBoxStyle.DropDownList,
@@ -276,7 +271,7 @@ internal partial class Program
 		order.Items.AddRange(new object[] { "Destacados", "Nombre A–Z", "Nombre Z–A", "Saga", "Publicación" });
 		order.SelectedIndex = 0;
 		Label count = GLabel("", 9f, GFog);
-		count.Dock = DockStyle.Fill;
+		count.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 		count.TextAlign = ContentAlignment.MiddleRight;
 		count.AutoEllipsis = true;
 		count.AccessibleName = "Resultados de biblioteca";
@@ -286,7 +281,7 @@ internal partial class Program
 		tableLayoutPanel6.Controls.Add(count, 3, 0);
 		tableLayoutPanel4.Controls.Add(tableLayoutPanel6, 0, 1);
 		var density = GButton(compactHome ? "Portadas" : "Lista", icon: compactHome ? "grid" : "list");
-		density.Dock = DockStyle.Fill;
+		density.Dock = DockStyle.Top;
 		density.AccessibleName = "Cambiar entre vista de lista y portadas";
 		density.Margin = new Padding(3, 0, 0, 12);
 		tableLayoutPanel6.Controls.Add(density, 4, 0);
@@ -306,7 +301,7 @@ internal partial class Program
 		TableLayoutPanel tableLayoutPanel8 = tableLayoutPanel7;
 		tableLayoutPanel8.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 		tableLayoutPanel8.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 123f));
-		tableLayoutPanel8.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145f));
+		tableLayoutPanel8.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170f));
 		tableLayoutPanel8.RowStyles.Add(new RowStyle(SizeType.Absolute, 28f));
 		tableLayoutPanel8.RowStyles.Add(new RowStyle(SizeType.Absolute, 27f));
 		tableLayoutPanel8.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
@@ -342,7 +337,7 @@ internal partial class Program
 		tableLayoutPanel8.Controls.Add(play, 2, 0);
 		tableLayoutPanel8.SetRowSpan(play, 2);
 		tableLayoutPanel4.Controls.Add(tableLayoutPanel8, 0, 3);
-		ComboBox launchChoice = new ComboBox
+		ComboBox launchChoice = new LibraryComboBox
 		{
 			Dock = DockStyle.Fill,
 			DropDownStyle = ComboBoxStyle.DropDownList,
@@ -819,7 +814,7 @@ internal partial class Program
 			string reported = null;
 			try
 			{
-				await StartFromLibraryAsync(entry, status =>
+				await StartFromLibraryAsync(f, entry, status =>
 				{
 					reported = status;
 					if (!f.IsDisposed && effective()?.id == entry.id) dNote.Text = status;
@@ -1284,16 +1279,24 @@ internal partial class Program
 				navigationShortcut.Visible = narrow;
 				navigationShortcut.SetBounds(px(3), px(5), px(41), px(34));
 				ConfigureNarrowSofaExit(narrowSofaExit, narrow, sofaMode, dpi);
-				clearSearch.Width = px(29);
-				searchBox.Height = input.PreferredHeight;
+				int toolbarHeight = px(narrow ? 27 : 36);
+				if (!SystemInformation.HighContrast)
+				{
+					filter.ItemHeight = order.ItemHeight = px(narrow ? 19 : 29);
+					launchChoice.ItemHeight = px(narrow ? 16 : 20);
+				}
+				searchBox.Height = toolbarHeight;
+				density.Height = toolbarHeight;
+				count.Height = px(narrow ? 23 : 36);
 				groupingShortcut.Size = new Size(px(narrow ? 32 : 119), px(narrow ? 27 : 36));
 				actionsShortcut.Size = new Size(px(narrow ? 32 : 119), px(narrow ? 27 : 36));
 				star.IconOnly = narrow;
+				diagnosis.IconOnly = narrow;
 				groupingShortcut.IconOnly = narrow;
 				actionsShortcut.IconOnly = narrow;
 				groupingShortcut.Margin = actionsShortcut.Margin = new Padding(px(4), px(2), 0, 0);
 				tableLayoutPanel8.ColumnStyles[1].Width = px(narrow ? 74 : 123);
-				tableLayoutPanel8.ColumnStyles[2].Width = px(narrow ? 102 : 145);
+				tableLayoutPanel8.ColumnStyles[2].Width = px(narrow ? 130 : 170);
 				tableLayoutPanel8.RowStyles[0].Height = px(narrow ? 23 : sofaMode ? 36 : 28);
 				tableLayoutPanel8.RowStyles[1].Height = px(narrow ? 20 : sofaMode ? 36 : 27);
 				tableLayoutPanel6.RowCount = narrow ? 2 : 1;
@@ -1306,7 +1309,7 @@ internal partial class Program
 					ColumnStyle style = tableLayoutPanel6.ColumnStyles[col];
 					style.SizeType = narrow && col < 4 || col == 0 ? SizeType.Percent : SizeType.Absolute;
 					style.Width = col == 0 ? (narrow ? 25 : 100) : narrow && col < 4 ? 25
-						: px(narrow ? 84 : new[] { 0, 193, 118, 78, 114 }[col]);
+						: px(narrow ? 84 : new[] { 0, 193, 139, 78, 114 }[col]);
 				}
 				tableLayoutPanel6.SetColumnSpan(searchBox, narrow ? 4 : 1);
 				tableLayoutPanel6.SetCellPosition(filter, new TableLayoutPanelCellPosition(narrow ? 0 : 1, narrow ? 1 : 0));
@@ -1315,7 +1318,7 @@ internal partial class Program
 				tableLayoutPanel6.SetColumnSpan(order, narrow ? 2 : 1);
 				tableLayoutPanel6.SetCellPosition(count, new TableLayoutPanelCellPosition(narrow ? 4 : 3, narrow ? 1 : 0));
 				filter.Margin = narrow ? new Padding(0, 0, px(3), 0) : new Padding(px(10), 0, 0, 0);
-				density.Margin = narrow ? Padding.Empty : new Padding(px(3), 0, 0, px(12));
+				density.Margin = narrow ? Padding.Empty : new Padding(px(3), 0, 0, 0);
 				density.Enabled = !compactByWindow;
 			}
 			finally
@@ -1332,14 +1335,6 @@ internal partial class Program
 				render();
 			}
 		};
-		input.HandleCreated += delegate
-		{
-			CueBanner(input.Handle, 5377, new IntPtr(1), "Buscar juego o plataforma…");
-		};
-		if (input.IsHandleCreated)
-		{
-			CueBanner(input.Handle, 5377, new IntPtr(1), "Buscar juego o plataforma…");
-		}
 		bool restoredPlacement = !test && RestoreWindowPlacement(f);
 		var displayMonitor = test ? null : WatchWindowDisplays(f, displays =>
 		{

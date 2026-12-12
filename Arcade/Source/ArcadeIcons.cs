@@ -12,7 +12,7 @@ internal static class ArcadeIcons
             case "platforms": case "diagnostic": case "sofa": case "library": case "installed":
             case "emulator": case "pc": case "review": case "owned": case "demo": case "recent":
             case "collections": case "queue": case "group": case "actions": case "list": case "grid":
-            case "search-clear": case "menu": case "back":
+            case "search-clear": case "search": case "chevron": case "chevron-up": case "menu": case "back":
                 break;
             default:
                 return false;
@@ -176,6 +176,16 @@ internal static class ArcadeIcons
                     for (int y = 4; y <= 14; y += 10)
                         for (int x = 4; x <= 14; x += 10)
                             Box(x, y, 6, 6, 1.1f);
+                    break;
+                case "search":
+                    graphics.DrawEllipse(pen, 4, 4, 11, 11);
+                    graphics.DrawLine(pen, 13, 13, 20, 20);
+                    break;
+                case "chevron":
+                case "chevron-up":
+                    int tip = key == "chevron" ? 15 : 9;
+                    int ends = 24 - tip;
+                    graphics.DrawLines(pen, new[] { new Point(6, ends), new Point(12, tip), new Point(18, ends) });
                     break;
                 case "search-clear":
                     Line(6.5f, 6.5f, 17.5f, 17.5f);

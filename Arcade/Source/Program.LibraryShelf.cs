@@ -15,7 +15,7 @@ internal partial class Program
     private sealed class LibraryShelf : UserControl
     {
         private readonly Panel viewport = new Panel { Dock = DockStyle.Fill };
-        private readonly VScrollBar scroll = new VScrollBar { Dock = DockStyle.Right, TabStop = false };
+        private readonly VScrollBar scroll = new LibraryScrollBar { Dock = DockStyle.Right, TabStop = false };
         private readonly Label empty = GLabel("", 13f, GFog);
         private readonly System.Windows.Forms.Timer artwork = new System.Windows.Forms.Timer { Interval = 24 };
         private readonly Dictionary<int, Poster> visible = new Dictionary<int, Poster>();

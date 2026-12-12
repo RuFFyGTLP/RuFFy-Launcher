@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -1095,9 +1095,6 @@ internal partial class Program
 	{
 		return (int)Math.Round((double)(units * dpi) / 96.0);
 	}
-
-	[DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")]
-	private static extern IntPtr CueBanner(IntPtr handle, int message, IntPtr wparam, string text);
 
 	private static void LoadGalaxyLibrary(List<Entry> games)
 	{

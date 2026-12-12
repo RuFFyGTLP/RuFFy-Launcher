@@ -198,3 +198,8 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 - **Interfaz.** La ventana Gestión separa Detección, Bibliotecas, Catálogo y Arcade, con vista previa e informe en Detección y un botón Cerrar fijo. Se verificaron la navegación de las cuatro secciones y el ancho de sus controles en una ventana estrecha al 300 %.
 - **52.** El recorrido aislado abre Gestión, mueve el foco de Detección a Catálogo con la cruceta, abre la sección con Confirmar y cierra el diálogo con Atrás. Se usaron entradas simuladas.
 - **92 y 97.** El ZIP de demostración 1.5.10 contiene 15 archivos del escenario y su SHA-256 es 461E56EFD99EF36481066A3D9B9D8860EBE2729A972752B21C0D858AFB8832CC. Tras extraerlo en otra carpeta del mismo PC, el verificador importó tres fichas y una colección, filtró a un resultado, reparó una ruta, observó el cierre del proceso sintético y recuperó su edición en Recientes. Falta repetir con un juego autorizado en otro PC y registrar si fue necesaria ayuda.
+
+## Entrega 1.5.11 · 12 de diciembre de 2026
+
+- **Interfaz.** Buscador redondeado con icono y texto de ayuda legible, desplegables oscuros y controles alineados. La barra lateral y la galería conservan el desplazamiento nativo de Windows con una presentación oscura. El marco de Gestión y de la ventana principal acompaña a la paleta en Windows compatible. La ficha reserva más sitio para la acción principal.
+- La prueba de interfaz con dos sesiones detectó una carrera al recibir el cierre en un hilo de trabajo. Los avisos de arranque y cierre se entregan ahora en el hilo de la biblioteca. Pasó la prueba con cambios de ficha, retorno activado y retorno desactivado.

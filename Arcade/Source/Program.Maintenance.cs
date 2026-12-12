@@ -229,6 +229,7 @@ internal partial class Program
         };
         Icon icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         dialog.Icon = icon;
+        dialog.HandleCreated += (_, _) => StyleArcadeWindow(dialog);
         dialog.Disposed += (_, _) => icon?.Dispose();
         dialog.Load += (_, _) =>
         {

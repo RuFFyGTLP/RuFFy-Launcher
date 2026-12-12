@@ -137,7 +137,35 @@ internal partial class Program
             (IsAppsFolderEntry(entry) ? "Ver diagnóstico" : "Configurar ruta");
     }
 
-    private static async Task StartFromLibraryAsync(Entry entry, Action<string> status, Action onSessionClosed = null)
+    private sealed class LaunchUiProgress : IProgress<LaunchResult>
+    {
+        private readonly Form window;
+        private readonly Action<LaunchResult> update;
+
+        internal LaunchUiProgress(Form window, Action<LaunchResult> update)
+        {
+            this.window = window;
+            this.update = update;
+        }
+
+        public void Report(LaunchResult value)
+        {
+            if (window.IsDisposed || !window.IsHandleCreated) return;
+            try
+            {
+                window.BeginInvoke((Action)(() =>
+                {
+                    if (!window.IsDisposed) update(value);
+                }));
+            }
+            catch (InvalidOperationException) when (window.IsDisposed || !window.IsHandleCreated)
+            {
+                // A game can finish after the library has closed.
+            }
+        }
+    }
+
+    private static async Task StartFromLibraryAsync(Form window, Entry entry, Action<string> status, Action onSessionClosed = null)
     {
         if (entry == null)
             return;
@@ -174,7 +202,7 @@ internal partial class Program
                         return;
                     }
                     var clientMonitor = new LaunchMonitor(Path.Combine(Home, "Historial-arranques.tsv"));
-                    var clientProgress = new Progress<LaunchResult>(update =>
+                    var clientProgress = new LaunchUiProgress(window, update =>
                     {
                         if (update.Outcome != LaunchOutcome.Requested && update.Outcome != LaunchOutcome.Duration)
                             status(update.Message);
@@ -220,7 +248,7 @@ internal partial class Program
                 }
                 var monitor = new LaunchMonitor(Path.Combine(Home, "Historial-arranques.tsv"));
                 bool observedUpdate = false;
-                var progress = new Progress<LaunchResult>(update =>
+                var progress = new LaunchUiProgress(window, update =>
                 {
                     observedUpdate = true;
                     if (update.Outcome != LaunchOutcome.Duration)
