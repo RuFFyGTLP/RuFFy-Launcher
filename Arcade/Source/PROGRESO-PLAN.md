@@ -167,3 +167,4 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 ## Entrega 1.5.4 · 12 de diciembre de 2026
 
 - **15.** Epic revalida el identificador corto en la ficha y al preparar el arranque. Si otro manifiesto reclama el mismo nombre interno, el acceso corto se rechaza; el identificador completo sigue siendo válido para su producto. El ensayo cambia los archivos sin volver a detectar la biblioteca. Queda probar un acceso generado por el cliente real.
+- **18.** Verificación de solo lectura con el ejecutable instalado. Con una ficha de prueba para el ID 8005 y un acceso Ubisoft existente, el adaptador resolvió UbisoftConnect.exe y el URI exacto. Para una ficha de EA sin coincidencia local, resolvió EADesktop.exe sin argumentos de juego y mostró el motivo. Los procesos no se iniciaron.
