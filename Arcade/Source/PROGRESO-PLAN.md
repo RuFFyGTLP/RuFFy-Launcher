@@ -173,3 +173,7 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 
 - **9.** Se comprobó el cierre a través de la biblioteca con procesos sintéticos. Con el retorno desactivado se recibe el estado de cierre sin solicitar foco. Con el retorno activado se conserva la ficha seleccionada durante el juego. Falta comprobar el traspaso entre ventanas visibles.
 - **18.** Diagnóstico muestra el plan de EA y Ubisoft que usaría la acción de la biblioteca. Distingue acceso exacto, cliente localizado sin acceso y cliente ausente. El diálogo aislado se comprobó con el acceso existente de Ubisoft y una ficha de prueba de EA. Queda abrir ambos clientes.
+
+## Entrega 1.5.6 · 12 de diciembre de 2026
+
+- **59.** Arcade guarda el origen del área de trabajo del monitor. Si Windows cambia la posición del monitor en la disposición, al reabrir conserva el desplazamiento dentro de ese monitor. Se comprobó con el monitor primario y un origen guardado simulado, además de la lectura de la configuración anterior y el caso de monitor ausente. Queda probar con dos monitores físicos.
