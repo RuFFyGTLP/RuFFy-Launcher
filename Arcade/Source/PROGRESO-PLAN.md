@@ -163,3 +163,7 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 
 - **9.** Al lanzar dos juegos seguidos, el cierre del primero ya no solicita el foco de Arcade. Una prueba inicia dos procesos sintéticos desde la biblioteca, registra ambos en el historial y los cierra en orden para verificar una única solicitud de retorno. Sigue pendiente el traspaso visible de foco.
 - **Interfaz.** Botones redondeados con estados de interacción, iconos vectoriales para biblioteca y acciones, y una ficha con mayor jerarquía para Jugar. La vista estrecha conserva las acciones en formato de icono con nombres accesibles.
+
+## Entrega 1.5.4 · 12 de diciembre de 2026
+
+- **15.** Epic revalida el identificador corto en la ficha y al preparar el arranque. Si otro manifiesto reclama el mismo nombre interno, el acceso corto se rechaza; el identificador completo sigue siendo válido para su producto. El ensayo cambia los archivos sin volver a detectar la biblioteca. Queda probar un acceso generado por el cliente real.
