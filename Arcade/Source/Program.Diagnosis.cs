@@ -123,21 +123,28 @@ internal partial class Program
 
             void RefreshDetails()
             {
-                string issue = entry.ownedOnly ? ThirdPartyStoreDiagnostic(entry) ?? Reason(entry) : Reason(entry);
                 Entry resolved = ResolvePortableRoute(entry);
                 ProcessStartInfo plan = null;
-                if (issue.Length == 0)
+                string issue = null;
+                bool connected = entry.ownedOnly && TryThirdPartyStoreAction(entry, out plan, out issue, out _);
+                if (!connected)
                 {
-                    try { plan = Plan(entry); }
-                    catch (InvalidOperationException error) { issue = error.Message; }
+                    issue = Reason(entry);
+                    if (issue.Length == 0)
+                    {
+                        try { plan = Plan(entry); }
+                        catch (InvalidOperationException error) { issue = error.Message; }
+                    }
                 }
+                string executable = connected ? plan?.FileName : resolved.exe;
+                string workingDirectory = connected ? plan?.WorkingDirectory : resolved.workingDirectory;
                 var shown = new[]
                 {
                     entry.title, Source(entry), issue.Length == 0 ? "Ruta validada." : issue, "",
-                    "Ejecutable: " + (String.IsNullOrWhiteSpace(resolved.exe) ? "pendiente" : resolved.exe),
-                    "Carpeta de trabajo: " + (resolved.workingDirectory ??
-                        (String.IsNullOrWhiteSpace(resolved.exe) ? "pendiente" : Path.GetDirectoryName(resolved.exe))),
-                    "Argumentos: " + (plan?.Arguments ?? String.Join(" ", (resolved.args ?? Array.Empty<string>()).Select(Quote))),
+                    "Ejecutable: " + (String.IsNullOrWhiteSpace(executable) ? "pendiente" : executable),
+                    "Carpeta de trabajo: " + (workingDirectory ??
+                        (String.IsNullOrWhiteSpace(executable) ? "pendiente" : Path.GetDirectoryName(executable))),
+                    "Argumentos: " + (plan?.Arguments ?? (connected ? "" : String.Join(" ", (resolved.args ?? Array.Empty<string>()).Select(Quote)))),
                     "Archivos requeridos:"
                 };
                 details.Lines = shown.Concat((resolved.required ?? Array.Empty<string>())

@@ -256,17 +256,6 @@ internal partial class Program
         return store == ConnectedStore.None ? null : "Abrir en " + ConnectedStoreName(store);
     }
 
-    private static string ThirdPartyStoreDiagnostic(Entry entry)
-    {
-        ConnectedStore store = ConnectedStoreFor(entry);
-        if (store == ConnectedStore.None)
-            return null;
-
-        ConnectedClient client = ReadConnectedClient(store, ConnectedRegistryValue);
-        return client.Diagnostic ?? "Puedes abrir " + ConnectedStoreName(store) +
-            " desde la ficha. Para iniciar el juego directamente se necesita un acceso local con el mismo identificador.";
-    }
-
     private static bool TryThirdPartyStoreAction(Entry entry, out ProcessStartInfo plan, out string message,
         out string observedFolder)
     {

@@ -532,15 +532,43 @@ internal partial class Program
                 Require(WaitFor(() => Recorded(firstSession.id, "Duration")), "La primera sesión terminó normalmente antes que la segunda.");
                 Application.DoEvents();
                 Require(returns == 0, "El cierre anterior no solicita foco mientras la sesión más reciente sigue activa.");
+                Label selectedTitle = ControlsUnder(form).OfType<Label>()
+                    .Single(label => label.Text == secondSession.title);
+                shelf.Reveal(firstSession);
+                Require(selectedTitle.Text == firstSession.title, "Se pudo cambiar de ficha mientras el juego seguía abierto.");
                 File.WriteAllText(secondExit, "");
                 Require(WaitFor(() => Recorded(secondSession.id, "Closed") && returns == 1),
                     "Sólo el cierre de la última sesión solicita recuperar Arcade.");
+                Require(selectedTitle.Text == firstSession.title, "El retorno conserva la ficha elegida mientras el juego estaba abierto.");
             }
             finally
             {
                 File.WriteAllText(firstExit, "");
                 File.WriteAllText(secondExit, "");
                 SaveLibraryPreferences(preferences, null, null, false);
+            }
+        }
+
+        string disabledExit = Path.Combine(Home, "Cerrar sin regreso.txt");
+        var disabledSession = Session("sin-regreso", disabledExit);
+        using (Form form = Galaxy(new List<Entry> { disabledSession }, openingEntry: disabledSession.id,
+            returnWindow: _ => { returns++; return true; }))
+        {
+            Button playButton = ControlsUnder(form).OfType<Button>().Single(button => button.Text == "Jugar");
+            try
+            {
+                Click(playButton);
+                Require(WaitFor(() => Recorded(disabledSession.id, "Confirmed")),
+                    "La sesión con el retorno desactivado se detectó en ejecución.");
+                File.WriteAllText(disabledExit, "");
+                Require(WaitFor(() => ControlsUnder(form).OfType<Label>().Any(label =>
+                    label.Text.StartsWith("Sesión cerrada. Código ", StringComparison.Ordinal))),
+                    "La biblioteca recibió el cierre con el retorno desactivado.");
+                Require(returns == 1, "La preferencia desactivada impide que el cierre solicite foco.");
+            }
+            finally
+            {
+                File.WriteAllText(disabledExit, "");
             }
         }
 

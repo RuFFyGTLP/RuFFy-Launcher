@@ -23,7 +23,7 @@ internal static class ConnectedFixture
         try
         {
             Program.VerifyConnectedActions(args[0]);
-            File.WriteAllText(report, "EA y Ubisoft: selección de vista válida, protocolo e ID, carpeta de observación y apertura del cliente como alternativa. " +
+            File.WriteAllText(report, "EA y Ubisoft: selección de vista válida, protocolo e ID, carpeta de observación y diagnóstico del mismo plan que se usa al abrir. " +
                 "Se usaron registros y clientes sintéticos sin iniciar procesos.");
             return 0;
         }
@@ -85,18 +85,20 @@ internal partial class Program
             string Installed(ConnectedStore actualStore, string actualId) =>
                 actualStore == store && id == actualId ? gameFolder : null;
             ProcessStartInfo plan = BuildConnectedStoreAction(entry, store, client, new[] { mismatched, shortcut },
-                Matches, Installed, out _, out string observed);
+                Matches, Installed, out string verifiedDiagnostic, out string observed);
             if (plan.FileName != handler || plan.WorkingDirectory != Path.GetDirectoryName(handler) ||
-                plan.Arguments != Quote(uri) || plan.UseShellExecute || observed != gameFolder)
+                plan.Arguments != Quote(uri) || plan.UseShellExecute || observed != gameFolder ||
+                !verifiedDiagnostic.Contains("Acceso de juego verificado en " + ConnectedStoreName(store)))
                 throw new InvalidOperationException("El plan del acceso exacto no usa el cliente o la carpeta esperados.");
 
             ProcessStartInfo wrongId = BuildConnectedStoreAction(entry, store, client, new[] { mismatched },
-                Matches, Installed, out _, out string wrongIdFolder);
+                Matches, Installed, out string fallbackDiagnostic, out string wrongIdFolder);
             ProcessStartInfo wrongProtocol = BuildConnectedStoreAction(entry, store, client, new[] { shortcut },
                 (_, selected) => ConnectedProtocolMatches(staleHandler + " \"%1\"", selected.Handler),
                 Installed, out _, out string wrongProtocolFolder);
             if (wrongId.FileName != executable || wrongProtocol.FileName != executable || wrongId.Arguments.Length != 0 ||
-                wrongProtocol.Arguments.Length != 0 || wrongIdFolder != null || wrongProtocolFolder != null)
+                wrongProtocol.Arguments.Length != 0 || wrongIdFolder != null || wrongProtocolFolder != null ||
+                !fallbackDiagnostic.Contains("Elige el juego dentro del cliente"))
                 throw new InvalidOperationException("Un ID distinto o un handler ajeno evitó la apertura segura del cliente.");
 
             ConnectedClient missing = ReadConnectedClient(store, (_, __, ___) => null);

@@ -168,3 +168,8 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 
 - **15.** Epic revalida el identificador corto en la ficha y al preparar el arranque. Si otro manifiesto reclama el mismo nombre interno, el acceso corto se rechaza; el identificador completo sigue siendo válido para su producto. El ensayo cambia los archivos sin volver a detectar la biblioteca. Queda probar un acceso generado por el cliente real.
 - **18.** Verificación de solo lectura con el ejecutable instalado. Con una ficha de prueba para el ID 8005 y un acceso Ubisoft existente, el adaptador resolvió UbisoftConnect.exe y el URI exacto. Para una ficha de EA sin coincidencia local, resolvió EADesktop.exe sin argumentos de juego y mostró el motivo. Los procesos no se iniciaron.
+
+## Entrega 1.5.5 · 12 de diciembre de 2026
+
+- **9.** Se comprobó el cierre a través de la biblioteca con procesos sintéticos. Con el retorno desactivado se recibe el estado de cierre sin solicitar foco. Con el retorno activado se conserva la ficha seleccionada durante el juego. Falta comprobar el traspaso entre ventanas visibles.
+- **18.** Diagnóstico muestra el plan de EA y Ubisoft que usaría la acción de la biblioteca. Distingue acceso exacto, cliente localizado sin acceso y cliente ausente. El diálogo aislado se comprobó con el acceso existente de Ubisoft y una ficha de prueba de EA. Queda abrir ambos clientes.
