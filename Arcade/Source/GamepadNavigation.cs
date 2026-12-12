@@ -31,6 +31,8 @@ internal enum GamepadDirection
     Left
 }
 
+internal enum GamepadRepeat { Normal, Lento, Desactivado }
+
 internal sealed class GamepadSettings
 {
     public string PreferredDevice { get; set; }
@@ -38,11 +40,19 @@ internal sealed class GamepadSettings
     public GamepadButton Favorite { get; set; } = GamepadButton.X;
     public GamepadButton Previous { get; set; } = GamepadButton.LB;
     public GamepadButton Next { get; set; } = GamepadButton.RB;
+    public GamepadButton DialogBack { get; set; }
+    public GamepadRepeat Repeat { get; set; }
+
+    internal GamepadButton DialogAcceptButton => Play == GamepadButton.None ? GamepadButton.A : Play;
+    internal GamepadButton DialogBackButton => DialogBack != GamepadButton.None ? DialogBack :
+        DialogAcceptButton == GamepadButton.B ? GamepadButton.Back : GamepadButton.B;
 
     internal bool IsValid()
     {
         GamepadButton[] assigned = { Play, Favorite, Previous, Next };
-        return assigned.All(button => Enum.IsDefined(typeof(GamepadButton), button)) &&
+        return Enum.IsDefined(typeof(GamepadRepeat), Repeat) &&
+            Enum.IsDefined(typeof(GamepadButton), DialogBack) && DialogBack != DialogAcceptButton &&
+            assigned.All(button => Enum.IsDefined(typeof(GamepadButton), button)) &&
             assigned.Where(button => button != GamepadButton.None).Distinct().Count() ==
             assigned.Count(button => button != GamepadButton.None);
     }
@@ -54,13 +64,18 @@ internal sealed class GamepadSample
     internal string Name { get; }
     internal GamepadButton Buttons { get; }
     internal GamepadDirection Direction { get; }
+    internal byte? LeftTrigger { get; }
+    internal byte? RightTrigger { get; }
 
-    internal GamepadSample(string id, string name, GamepadButton buttons, GamepadDirection direction)
+    internal GamepadSample(string id, string name, GamepadButton buttons, GamepadDirection direction,
+        byte? leftTrigger = null, byte? rightTrigger = null)
     {
         Id = id;
         Name = name;
         Buttons = buttons;
         Direction = direction;
+        LeftTrigger = leftTrigger;
+        RightTrigger = rightTrigger;
     }
 }
 
@@ -82,7 +97,8 @@ internal sealed class GamepadInputRouter
     private int repeatAt;
     private bool armed;
     internal GamepadSample Active { get; private set; }
-    internal GamepadButton DialogBackButton => settings.Play == GamepadButton.B ? GamepadButton.Back : GamepadButton.B;
+    internal GamepadButton DialogBackButton => settings.DialogBackButton;
+    internal GamepadButton DialogAcceptButton => settings.DialogAcceptButton;
 
     internal GamepadInputRouter(GamepadSettings settings)
     {
@@ -119,8 +135,11 @@ internal sealed class GamepadInputRouter
             return default;
         }
 
-        GamepadButton edges = selected.Buttons & ~previous;
-        previous = selected.Buttons;
+        GamepadButton buttons = selected.Buttons;
+        if (selected.LeftTrigger >= 98 && (previous & GamepadButton.LT) != 0) buttons |= GamepadButton.LT;
+        if (selected.RightTrigger >= 98 && (previous & GamepadButton.RT) != 0) buttons |= GamepadButton.RT;
+        GamepadButton edges = buttons & ~previous;
+        previous = buttons;
         GamepadCommand commands = GamepadCommand.None;
         if ((edges & settings.Play) != 0) commands |= GamepadCommand.Play;
         if ((edges & settings.Favorite) != 0) commands |= GamepadCommand.Favorite;
@@ -130,10 +149,12 @@ internal sealed class GamepadInputRouter
         GamepadDirection move = GamepadDirection.None;
         bool newDirection = selected.Direction != previousDirection;
         previousDirection = selected.Direction;
-        if (selected.Direction != GamepadDirection.None && (newDirection || unchecked(now - repeatAt) >= 0))
+        if (selected.Direction != GamepadDirection.None && (newDirection ||
+            (settings.Repeat != GamepadRepeat.Desactivado && unchecked(now - repeatAt) >= 0)))
         {
             move = selected.Direction;
-            repeatAt = unchecked(now + (newDirection ? 315 : 95));
+            int interval = settings.Repeat == GamepadRepeat.Lento ? (newDirection ? 500 : 185) : (newDirection ? 315 : 95);
+            repeatAt = unchecked(now + interval);
         }
         return (commands, move, edges);
     }
@@ -158,14 +179,12 @@ internal static class GamepadMapper
         if (leftTrigger >= 128) mapped |= GamepadButton.LT;
         if (rightTrigger >= 128) mapped |= GamepadButton.RT;
 
-        GamepadDirection move = GamepadDirection.None;
-        if ((buttons & 1) != 0) move = GamepadDirection.Up;
-        else if ((buttons & 2) != 0) move = GamepadDirection.Down;
-        else if ((buttons & 4) != 0) move = GamepadDirection.Left;
-        else if ((buttons & 8) != 0) move = GamepadDirection.Right;
-        else move = AxisDirection(x / 32768d, -y / 32768d);
+        int horizontal = ((buttons & 8) != 0 ? 1 : 0) - ((buttons & 4) != 0 ? 1 : 0);
+        int vertical = ((buttons & 2) != 0 ? 1 : 0) - ((buttons & 1) != 0 ? 1 : 0);
+        GamepadDirection move = (buttons & 15) != 0 ? AxisDirection(horizontal, vertical) :
+            AxisDirection(x / 32768d, -y / 32768d);
 
-        return new GamepadSample("xinput:" + slot, "XInput · Mando " + (slot + 1), mapped, move);
+        return new GamepadSample("xinput:" + slot, "XInput · Mando " + (slot + 1), mapped, move, leftTrigger, rightTrigger);
     }
 
     internal static GamepadSample WinMm(uint slot, uint buttons, uint pov, uint x, uint y,
@@ -181,7 +200,8 @@ internal static class GamepadMapper
     }
 
     private static double CalibratedAxis(uint value, uint minimum, uint maximum) =>
-        maximum <= minimum ? 0 : (2 * ((double)value - minimum) / (maximum - minimum)) - 1;
+        maximum <= minimum || value < minimum || value > maximum ? 0 :
+            (2 * ((double)value - minimum) / (maximum - minimum)) - 1;
 
     private static GamepadDirection AxisDirection(double x, double y)
     {
@@ -311,6 +331,9 @@ internal sealed class WinMmGamepads : IGamepadProvider
 
 internal static class GamepadDialogNavigation
 {
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr window, uint relationship);
+
     internal static bool IsOwnedModal(Form active, Form root)
     {
         if (active == null || active == root || !active.Modal || active.IsDisposed || !active.Enabled)
@@ -320,14 +343,29 @@ internal static class GamepadDialogNavigation
             if (owner == root)
                 return true;
         }
+        if (!active.IsHandleCreated || !root.IsHandleCreated) return false;
+        const uint ownerRelationship = 4;
+        for (IntPtr owner = GetWindow(active.Handle, ownerRelationship); owner != IntPtr.Zero; owner = GetWindow(owner, ownerRelationship))
+            if (owner == root.Handle) return true;
         return false;
     }
 
     internal static void Apply(Form dialog, GamepadDirection move, bool activate, bool back)
     {
         Control active = dialog.ActiveControl;
-        while (active is ContainerControl nested && nested.ActiveControl != null)
+        while (active is ContainerControl nested && !(active is NumericUpDown) && nested.ActiveControl != null)
             active = nested.ActiveControl;
+
+        if (back)
+        {
+            if (active is ComboBox open && open.DroppedDown)
+                open.DroppedDown = false;
+            else if (dialog.CancelButton is Control cancel && cancel.CanSelect)
+                dialog.CancelButton.PerformClick();
+            else if (dialog.CancelButton == null && dialog.ControlBox && dialog.DialogResult == DialogResult.None)
+                dialog.Close();
+            return;
+        }
 
         if (activate)
         {
@@ -336,20 +374,17 @@ internal static class GamepadDialogNavigation
             else if (active is CheckedListBox checklist && checklist.SelectedIndex >= 0)
                 checklist.SetItemChecked(checklist.SelectedIndex, !checklist.GetItemChecked(checklist.SelectedIndex));
             else if (active is CheckBox check && check.AutoCheck)
-                check.Checked = !check.Checked;
+                check.CheckState = check.CheckState == CheckState.Unchecked ? CheckState.Checked :
+                    check.ThreeState && check.CheckState == CheckState.Checked ? CheckState.Indeterminate : CheckState.Unchecked;
             else if (active is RadioButton radio && radio.AutoCheck)
                 radio.Checked = true;
+            else if (active is ComboBox combo && combo.Items.Count > 0 && combo.Visible)
+                combo.DroppedDown = !combo.DroppedDown;
+            else if ((active is ListBox || active is ListView || active is TreeView) &&
+                dialog.AcceptButton is Control accept && accept.CanSelect)
+                dialog.AcceptButton.PerformClick();
             else
                 dialog.SelectNextControl(active, true, true, true, true);
-            return;
-        }
-
-        if (back)
-        {
-            if (dialog.CancelButton is Control cancel && cancel.CanSelect)
-                dialog.CancelButton.PerformClick();
-            else if (dialog.CancelButton == null && dialog.ControlBox && dialog.DialogResult == DialogResult.None)
-                dialog.Close();
             return;
         }
 
@@ -359,6 +394,21 @@ internal static class GamepadDialogNavigation
         bool vertical = move == GamepadDirection.Up || move == GamepadDirection.Down;
         if (vertical && MoveSelection(active, forward ? 1 : -1))
             return;
+        if (!vertical && active is TreeView tree && tree.SelectedNode is TreeNode node)
+        {
+            if (forward && node.Nodes.Count > 0)
+            {
+                if (node.IsExpanded) tree.SelectedNode = node.FirstNode;
+                else node.Expand();
+                return;
+            }
+            if (!forward && (node.Parent != null || node.IsExpanded))
+            {
+                if (node.IsExpanded) node.Collapse();
+                else tree.SelectedNode = node.Parent;
+                return;
+            }
+        }
         if (!vertical && active is TabControl tabs && tabs.TabCount > 0)
         {
             tabs.SelectedIndex = MoveWithin(tabs.SelectedIndex, tabs.TabCount, forward ? 1 : -1);
@@ -374,7 +424,7 @@ internal static class GamepadDialogNavigation
             combo.SelectedIndex = MoveWithin(combo.SelectedIndex, combo.Items.Count, direction);
             return true;
         }
-        if (control is ListBox list && list.Items.Count > 0)
+        if (control is ListBox list && list.SelectionMode != SelectionMode.None && list.Items.Count > 0)
         {
             list.SelectedIndex = MoveWithin(list.SelectedIndex, list.Items.Count, direction);
             return true;
@@ -383,10 +433,30 @@ internal static class GamepadDialogNavigation
         {
             int current = listView.SelectedIndices.Count == 0 ? -1 : listView.SelectedIndices[0];
             int next = MoveWithin(current, listView.Items.Count, direction);
+            if (current == next && listView.SelectedIndices.Count == 1) return true;
             listView.SelectedIndices.Clear();
             listView.Items[next].Selected = true;
             listView.Items[next].Focused = true;
             listView.EnsureVisible(next);
+            return true;
+        }
+        if (control is NumericUpDown number && !number.ReadOnly)
+        {
+            if (direction > 0) number.DownButton();
+            else number.UpButton();
+            return true;
+        }
+        if (control is TrackBar slider)
+        {
+            long value = (long)slider.Value + (long)direction * slider.SmallChange;
+            slider.Value = (int)Math.Max(slider.Minimum, Math.Min(slider.Maximum, value));
+            return true;
+        }
+        if (control is TreeView tree && tree.Nodes.Count > 0)
+        {
+            TreeNode node = tree.SelectedNode;
+            tree.SelectedNode = node == null ? tree.Nodes[0] :
+                (direction > 0 ? node.NextVisibleNode : node.PrevVisibleNode) ?? node;
             return true;
         }
         return false;
@@ -406,8 +476,10 @@ internal sealed class GamepadNavigation : IDisposable
     private readonly Action favorite;
     private readonly Action nextCollection;
     private readonly Action previousCollection;
+    private readonly Form root;
     internal GamepadSample ActiveDevice => router.Active;
     private Form target;
+    private bool disposed;
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
@@ -416,6 +488,7 @@ internal sealed class GamepadNavigation : IDisposable
         Action nextCollection, Action previousCollection, GamepadSettings settings = null)
     {
         router = new GamepadInputRouter(settings);
+        root = window;
         providers = new IGamepadProvider[] { new XInputGamepads(), new WinMmGamepads() };
         this.move = move;
         this.play = play;
@@ -436,11 +509,12 @@ internal sealed class GamepadNavigation : IDisposable
 
             Route(active, modal, ConnectedDevices(), Environment.TickCount);
         };
-        window.Shown += (_, __) => timer.Start();
+        window.Shown += StartPolling;
     }
 
     internal void Route(Form active, bool modal, IReadOnlyList<GamepadSample> devices, int now)
     {
+        if (disposed || active == null || active.IsDisposed) return;
         if (target != active)
         {
             router.Suspend();
@@ -450,7 +524,7 @@ internal sealed class GamepadNavigation : IDisposable
         if (modal)
         {
             GamepadDialogNavigation.Apply(active, input.move,
-                (input.commands & GamepadCommand.Play) != 0, (input.pressed & router.DialogBackButton) != 0);
+                (input.pressed & router.DialogAcceptButton) != 0, (input.pressed & router.DialogBackButton) != 0);
             return;
         }
 
@@ -464,17 +538,27 @@ internal sealed class GamepadNavigation : IDisposable
         if ((input.commands & GamepadCommand.Play) != 0)
         {
             // Confirmation may open a modal window before returning.
+            router.Suspend();
             play();
             return;
         }
         if ((input.commands & GamepadCommand.Favorite) != 0) favorite();
-        if ((input.commands & GamepadCommand.Previous) != 0) previousCollection();
-        if ((input.commands & GamepadCommand.Next) != 0) nextCollection();
+        GamepadCommand collection = input.commands & (GamepadCommand.Previous | GamepadCommand.Next);
+        if (collection == GamepadCommand.Previous) previousCollection();
+        if (collection == GamepadCommand.Next) nextCollection();
     }
 
     internal IReadOnlyList<GamepadSample> ConnectedDevices() => providers.SelectMany(provider => provider.Read()).ToArray();
 
     internal void Configure(GamepadSettings settings) => router.Configure(settings);
 
-    public void Dispose() => timer.Dispose();
+    private void StartPolling(object sender, EventArgs args) => timer.Start();
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        root.Shown -= StartPolling;
+        timer.Dispose();
+    }
 }

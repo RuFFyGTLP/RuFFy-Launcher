@@ -6,6 +6,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
@@ -46,6 +47,7 @@ internal partial class Program
 			base.FlatAppearance.BorderSize = 0;
 			base.UseMnemonic = false;
 			DoubleBuffered = true;
+			SetStyle(ControlStyles.StandardDoubleClick, true);
 			base.Margin = new Padding(0, 0, 15, 16);
 		}
 
@@ -60,6 +62,15 @@ internal partial class Program
 			Chosen = false;
 			Fav = false;
 			AnnouncePresentation(selectionChanged);
+			Invalidate();
+		}
+
+		public void RefreshPresentation(string state, bool isCompact)
+		{
+			if (compact == isCompact && availability == state) return;
+			compact = isCompact;
+			availability = state;
+			AnnouncePresentation(false);
 			Invalidate();
 		}
 
@@ -100,7 +111,38 @@ internal partial class Program
 				AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
 		}
 
-		private string VisualState => (Chosen ? "Seleccionado · " : "") + availability;
+		private string VisualState
+		{
+			get
+			{
+				string state = availability switch
+				{
+					"Ruta comprobada" => "✓ " + availability,
+					"Arranque pendiente" => "! " + availability,
+					"No instalado" => "– " + availability,
+					_ => availability
+				};
+				return Chosen ? String.IsNullOrEmpty(state) ? "Seleccionado" : "Seleccionado · " + state : state;
+			}
+		}
+
+		private void DrawPlatform(Graphics graphics, Rectangle area, int dpi)
+		{
+			if (String.IsNullOrWhiteSpace(Game.system) || area.Width < Px(90, dpi)) return;
+			using Font font = Typeface(7.5f, FontStyle.Bold);
+			int maximum = area.Width - Px(Fav ? 48 : 22, dpi);
+			int width = Math.Min(maximum, TextRenderer.MeasureText(Game.system, font).Width + Px(9, dpi));
+			var badge = new Rectangle(area.Left + Px(8, dpi), area.Top + Px(8, dpi), width, Px(20, dpi));
+			using var fill = new SolidBrush(GBack);
+			graphics.FillRectangle(fill, badge);
+			if (ArcadeHighContrast)
+			{
+				using var border = new Pen(GInk);
+				graphics.DrawRectangle(border, badge);
+			}
+			TextRenderer.DrawText(graphics, Game.system, font, badge, GInk, TextFormatFlags.HorizontalCenter |
+				TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+		}
 
 		public void ReleaseArtwork()
 		{
@@ -169,9 +211,14 @@ internal partial class Program
 				using SolidBrush fill = new SolidBrush(!ArcadeHighContrast && (Hovered || Chosen) ? Color.FromArgb(65, 49, 82) : GPanel);
 				using Pen edge = new Pen(Focused || Chosen ? GAccent : GEdge, Focused ? 2 : 1);
 				using Font itemTitle = Typeface(10f, FontStyle.Bold);
-				using Font itemStatus = Typeface(8f, FontStyle.Regular);
+				using Font itemStatus = Typeface(8.5f, FontStyle.Regular);
 				graphics.FillPath(fill, outline);
 				graphics.DrawPath(edge, outline);
+				if (Chosen)
+				{
+					using var marker = new SolidBrush(ArcadeHighContrast ? GInk : GAccent);
+					graphics.FillRectangle(marker, func(3), func(12), func(2), Math.Max(1, Height - func(24)));
+				}
 				int textWidth = Math.Max(1, Width - func(24));
 				TextRenderer.DrawText(graphics, (Fav ? "★  " : "") + Text, itemTitle,
 					new Rectangle(func(12), func(5), textWidth, func(20)), GInk,
@@ -225,14 +272,14 @@ internal partial class Program
 			{
 				GraphicsState gstate3 = graphics.Save();
 				graphics.SetClip(rect, CombineMode.Intersect);
-				float num6 = (float)base.Width * 0.53f;
-				float num7 = (float)num * 0.46f;
+				float num6 = rect.Left + rect.Width / 2f;
+				float num7 = rect.Top + rect.Height * 0.45f;
 				if (!ArcadeHighContrast)
 				{
 					using var pen = new Pen(Color.FromArgb(110, GAccent), 1f);
 					for (int num8 = 0; num8 < 3; num8++)
 					{
-						float num9 = 42f + (float)(num8 * 31);
+						float num9 = func(22 + num8 * 14);
 						PointF[] points = new PointF[4]
 						{
 							new PointF(num6, num7 - num9),
@@ -245,23 +292,27 @@ internal partial class Program
 				}
 				if (IconArt != null)
 				{
-					graphics.DrawImage(IconArt, (int)num6 - 20, (int)num7 - 20, 40, 40);
+					graphics.DrawImage(IconArt, (int)num6 - func(20), (int)num7 - func(20), func(40), func(40));
 				}
 				else
 				{
 					using Font font = Typeface(28f, FontStyle.Bold);
-					TextRenderer.DrawText(graphics, Game.title.Substring(0, 1).ToUpperInvariant(), font, new Rectangle(0, (int)num7 - 33, base.Width, 62), GInk, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
+					string initial = String.IsNullOrWhiteSpace(Text) ? "?" : StringInfo.GetNextTextElement(Text).ToUpperInvariant();
+					TextRenderer.DrawText(graphics, initial, font, new Rectangle(0, (int)num7 - func(33), base.Width, func(62)), GInk, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
 				}
 				using (Font font = Typeface(7f, FontStyle.Regular))
 				{
-					TextRenderer.DrawText(graphics, "SIN PORTADA", font, new Rectangle(0, num - 25, base.Width, 20), GFog, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
+					TextRenderer.DrawText(graphics, "Sin portada", font, new Rectangle(0, num - func(25), base.Width, func(20)), GFog, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
 				}
 				graphics.Restore(gstate3);
 			}
+			DrawPlatform(graphics, rect, dpi);
+			using (var divider = new Pen(GEdge))
+				graphics.DrawLine(divider, rect.Left, rect.Bottom, rect.Right - 1, rect.Bottom);
 			if (Fav)
 			{
 				var badge = new Rectangle(base.Width - func(31), func(8), func(22), func(22));
-				using (SolidBrush brush4 = new SolidBrush(ArcadeHighContrast ? GBack : Color.FromArgb(205, GBack)))
+				using (SolidBrush brush4 = new SolidBrush(GBack))
 				{
 					graphics.FillEllipse(brush4, badge);
 				}

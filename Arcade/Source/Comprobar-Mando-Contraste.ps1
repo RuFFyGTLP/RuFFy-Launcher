@@ -303,7 +303,7 @@ internal partial class Program
             card.Size = new Size(Px(150, dpiPoster), Px(220, dpiPoster));
             card.Bind(card.Game, "Instalado", false);
             using var emptyCover = RenderHiddenControl(card);
-            Require(emptyCover.GetPixel(Px(20, dpiPoster), Px(15, dpiPoster)).ToArgb() == GPanel.ToArgb(),
+            Require(emptyCover.GetPixel(Px(75, dpiPoster), Px(15, dpiPoster)).ToArgb() == GPanel.ToArgb(),
                 "La portada ausente usa el fondo uniforme de alto contraste al renderizar.");
             card.Art = new Bitmap(1, 1);
             ((Bitmap)card.Art).SetPixel(0, 0, Color.Magenta);

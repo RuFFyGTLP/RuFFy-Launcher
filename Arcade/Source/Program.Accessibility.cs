@@ -62,7 +62,8 @@ internal sealed class ArcadeKeyboard
         if ((modifiers & Keys.Control) == 0) return false;
         if (code == Keys.A || code == Keys.C || code == Keys.V || code == Keys.X ||
             code == Keys.Y || code == Keys.Z || code == Keys.Insert) return false;
-        return (code >= Keys.A && code <= Keys.Z) || (code >= Keys.D0 && code <= Keys.D9) || code == Keys.Enter;
+        return (code >= Keys.A && code <= Keys.Z) || (code >= Keys.D0 && code <= Keys.D9) ||
+            (code >= Keys.NumPad0 && code <= Keys.NumPad9) || code == Keys.Enter;
     }
 
     internal static void Validate(Keys[] values)
@@ -70,29 +71,56 @@ internal sealed class ArcadeKeyboard
         if (values?.Length != Defaults.Length)
             throw new InvalidDataException("La lista de atajos está incompleta.");
 
+        if (TryFindIssue(values, out _, out _, out string message))
+            throw new InvalidDataException(message);
+    }
+
+    internal static bool TryFindIssue(Keys[] values, out int index, out int conflict, out string message)
+    {
         var used = new Dictionary<Keys, ArcadeKeyAction>();
         foreach (ArcadeKeyAction action in Actions)
         {
             Keys value = values[(int)action];
+            if (value == Keys.None) continue;
             if (!IsSupported(value))
-                throw new InvalidDataException("El atajo de «" + Name(action) + "» no está disponible.");
+            {
+                index = (int)action;
+                conflict = -1;
+                message = "El atajo de «" + Name(action) + "» no está disponible.";
+                return true;
+            }
             if (used.TryGetValue(value, out ArcadeKeyAction other))
-                throw new InvalidDataException("«" + Name(action) + "» comparte " + Format(value) + " con «" + Name(other) + "».");
+            {
+                index = (int)action;
+                conflict = (int)other;
+                message = "«" + Name(action) + "» comparte " + Format(value) + " con «" + Name(other) + "».";
+                return true;
+            }
             used.Add(value, action);
         }
+        index = conflict = -1;
+        message = null;
+        return false;
     }
 
     internal static string Format(Keys key)
     {
+        if (key == Keys.None) return "Sin asignar";
+        if ((key & Keys.KeyCode) == Keys.Enter)
+            return ((key & Keys.Control) != 0 ? "Ctrl+" : "") + ((key & Keys.Shift) != 0 ? "Mayús+" : "") + "Entrar";
+        if ((key & Keys.KeyCode) >= Keys.NumPad0 && (key & Keys.KeyCode) <= Keys.NumPad9)
+            return ((key & Keys.Control) != 0 ? "Ctrl+" : "") + ((key & Keys.Shift) != 0 ? "Mayús+" : "") +
+                "Num " + ((key & Keys.KeyCode) - Keys.NumPad0);
         string localized = new KeysConverter().ConvertToString(null, CultureInfo.GetCultureInfo("es-ES"), key);
-        return (localized ?? key.ToString()).Replace("Control+", "Ctrl+");
+        return (localized ?? key.ToString()).Replace("Control+", "Ctrl+").Replace("Shift+", "Mayús+");
     }
 
     public string Describe(ArcadeKeyAction action) => Format(keys[(int)action]);
 
     internal bool TryDispatch(Keys value, IReadOnlyDictionary<ArcadeKeyAction, Action> handlers)
     {
-        int position = Array.IndexOf(keys, Canonical(value));
+        if (!IsSupported(value)) return false;
+        int position = Array.IndexOf(keys, value);
         if (position < 0 || !handlers.TryGetValue(Actions[position], out Action handler))
             return false;
         handler();
@@ -104,6 +132,7 @@ internal sealed class ArcadeKeyboard
         form.KeyPreview = true;
         form.KeyDown += (_, e) =>
         {
+            if (e.Handled || e.SuppressKeyPress) return;
             if (TryDispatch(e.KeyData, handlers))
                 e.SuppressKeyPress = e.Handled = true;
         };
@@ -178,10 +207,7 @@ internal partial class Program
     {
         ArcadeAccessibilityPreferences preferences = ReadArcadeAccessibilityPreferences();
         ArcadeHighContrast = preferences.ForceHighContrast || SystemInformation.HighContrast;
-        const uint getClientAreaAnimation = 0x1042;
-        bool animationAllowed = ReadAnimationPreference(getClientAreaAnimation, 0, out bool enabled, 0)
-            ? enabled : SystemInformation.IsToolTipAnimationEnabled;
-        ReduceArcadeMotion = preferences.ReduceMotion || !animationAllowed;
+        ReduceArcadeMotion = preferences.ReduceMotion || !ArcadeAnimationsAllowedByWindows();
         normalArcadePalette ??= new[] { GBack, GSide, GPanel, GEdge, GInk, GFog, GAccent, GGreen, GGold };
         if (!ArcadeHighContrast)
         {
@@ -213,111 +239,250 @@ internal partial class Program
         }
     }
 
+    private static bool ArcadeAnimationsAllowedByWindows()
+    {
+        const uint getClientAreaAnimation = 0x1042;
+        return ReadAnimationPreference(getClientAreaAnimation, 0, out bool enabled, 0) ?
+            enabled : SystemInformation.IsToolTipAnimationEnabled;
+    }
+
     private sealed class ArcadeKeyCapture : TextBox
     {
         public event Action<Keys> Captured;
-        public ArcadeKeyCapture() { ReadOnly = true; ShortcutsEnabled = false; }
+        public event Action Rejected;
+        public ArcadeKeyCapture()
+        {
+            ReadOnly = true;
+            ShortcutsEnabled = false;
+            BorderStyle = BorderStyle.FixedSingle;
+            ForeColor = GInk;
+            BackColor = GPanel;
+        }
+
+        protected override void OnEnter(EventArgs e)
+        {
+            base.OnEnter(e);
+            SelectAll();
+        }
+
+        protected override void OnLeave(EventArgs e)
+        {
+            base.OnLeave(e);
+            SelectionLength = 0;
+        }
 
         protected override bool ProcessCmdKey(ref Message message, Keys keyData)
         {
-            Keys key = ArcadeKeyboard.Canonical(keyData);
-            if (ArcadeKeyboard.IsSupported(key))
+            if (keyData == Keys.Delete || ArcadeKeyboard.IsSupported(keyData))
             {
-                Captured?.Invoke(key);
+                Captured?.Invoke(keyData == Keys.Delete ? Keys.None : keyData);
                 return true;
             }
+            Keys code = keyData & Keys.KeyCode;
+            if (code != Keys.Tab && code != Keys.Enter && code != Keys.Escape &&
+                code != Keys.Menu && code != Keys.ControlKey && code != Keys.ShiftKey &&
+                (keyData & Keys.Alt) == 0)
+                Rejected?.Invoke();
             return base.ProcessCmdKey(ref message, keyData);
+        }
+    }
+
+    private sealed class ArcadeAccessibilityStatus : Label
+    {
+        internal ArcadeAccessibilityStatus()
+        {
+            Name = "EstadoAccesibilidad";
+            AccessibleRole = AccessibleRole.StatusBar;
+            ForeColor = GInk;
+            BackColor = GPanel;
+            AutoSize = true;
+            Dock = DockStyle.Fill;
+            UseMnemonic = false;
+        }
+
+        internal void Announce(string message)
+        {
+            if (Text == message) return;
+            Text = AccessibleName = message;
+            if (IsHandleCreated)
+                AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
         }
     }
 
     private static bool ShowArcadeAccessibilitySettings(Form parent, ArcadeKeyboard keyboard)
     {
+        using Form dialog = BuildArcadeAccessibilitySettings(keyboard);
+        return dialog.ShowDialog(parent) == DialogResult.OK;
+    }
+
+    private static Form BuildArcadeAccessibilitySettings(ArcadeKeyboard keyboard)
+    {
         ArcadeAccessibilityPreferences stored = ReadArcadeAccessibilityPreferences();
         Keys[] bindings = keyboard.Snapshot();
-        using (var dialog = new Form
+        var dialog = new Form
         {
             Text = "Accesibilidad y teclado", StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(520, 460), MinimumSize = new Size(430, 415),
+            ClientSize = new Size(575, 490), MinimumSize = new Size(430, 400),
             AutoScaleMode = AutoScaleMode.Dpi, Font = Typeface(10f, FontStyle.Regular),
-            ForeColor = GInk, BackColor = GSide
-        })
+            ForeColor = GInk, BackColor = GSide, ShowInTaskbar = false
+        };
+        var container = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12) };
+        container.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        container.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        container.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        dialog.Controls.Add(container);
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoScroll = true, TabIndex = 0 };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
+        for (int i = 0; i < ArcadeKeyboard.Actions.Length + 1; i++)
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        container.Controls.Add(layout, 0, 1);
+        var prompt = GLabel("Usa Tab para recorrer los campos. Pulsa una tecla de función o Ctrl con una letra, número o Entrar. Supr quita un atajo.", 9f, GInk);
+        prompt.AutoSize = true;
+        container.Controls.Add(prompt, 0, 0);
+
+        var controls = new List<ArcadeKeyCapture>();
+        var contrast = new CheckBox { Text = "Forzar alto contraste", Checked = stored.ForceHighContrast, AutoSize = true, ForeColor = GInk, TabIndex = ArcadeKeyboard.Actions.Length };
+        var motion = new CheckBox { Text = "Reducir movimiento", Checked = stored.ReduceMotion, AutoSize = true, ForeColor = GInk, TabIndex = ArcadeKeyboard.Actions.Length + 1 };
+        contrast.AccessibleDescription = "Se aplica al volver a abrir Arcade. La preferencia de Windows tiene prioridad.";
+        motion.AccessibleDescription = "Se aplica al volver a abrir Arcade. Se respeta siempre la preferencia de Windows.";
+        var status = new ArcadeAccessibilityStatus();
+        bool windowsContrast = SystemInformation.HighContrast;
+        bool windowsReducedMotion = !ArcadeAnimationsAllowedByWindows();
+        string PreferenceStatus() => "Al reabrir Arcade: contraste " + (contrast.Checked || windowsContrast ? "alto" : "normal") +
+            ". Movimiento " + (motion.Checked || windowsReducedMotion ? "reducido" : "normal") + ".";
+        string FieldHelp(ArcadeKeyAction action) => "Atajo predeterminado: " + ArcadeKeyboard.Format(ArcadeKeyboard.Default(action)) + ". Supr quita este atajo.";
+
+        void RefreshFeedback(string success = null)
         {
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(12), AutoScroll = true };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
-            for (int i = 0; i < ArcadeKeyboard.Actions.Length + 5; i++)
-                layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            dialog.Controls.Add(layout);
-            var prompt = GLabel("Selecciona un campo y pulsa una tecla de función o Ctrl con una letra.", 9f, GFog);
-            prompt.AutoSize = true;
-            layout.Controls.Add(prompt, 0, 0);
-            layout.SetColumnSpan(prompt, 2);
-
-            var controls = new List<ArcadeKeyCapture>();
-            foreach (ArcadeKeyAction action in ArcadeKeyboard.Actions)
+            for (int i = 0; i < controls.Count; i++)
             {
-                int index = (int)action;
-                string name = ArcadeKeyboard.Name(action);
-                var caption = GLabel(name, 10f, GInk);
-                caption.AutoSize = true;
-                var field = new ArcadeKeyCapture { Dock = DockStyle.Fill, AccessibleName = "Atajo para " + name };
-                field.Text = ArcadeKeyboard.Format(bindings[index]);
-                field.Captured += value =>
-                {
-                    bindings[index] = value;
-                    field.Text = ArcadeKeyboard.Format(value);
-                };
-                controls.Add(field);
-                layout.Controls.Add(caption, 0, index + 1);
-                layout.Controls.Add(field, 1, index + 1);
+                string name = ArcadeKeyboard.Name(ArcadeKeyboard.Actions[i]);
+                controls[i].AccessibleName = "Atajo para " + name;
+                controls[i].AccessibleDescription = FieldHelp(ArcadeKeyboard.Actions[i]);
+                controls[i].Text = ArcadeKeyboard.Format(bindings[i]);
+                if (controls[i].Focused) controls[i].SelectAll();
             }
-
-            var contrast = new CheckBox { Text = "Forzar alto contraste", Checked = stored.ForceHighContrast, AutoSize = true, ForeColor = GInk };
-            var motion = new CheckBox { Text = "Reducir movimiento", Checked = stored.ReduceMotion, AutoSize = true, ForeColor = GInk };
-            int preferenceRow = ArcadeKeyboard.Actions.Length + 1;
-            layout.Controls.Add(contrast, 0, preferenceRow);
-            layout.Controls.Add(motion, 1, preferenceRow);
-            var status = GLabel("Los cambios de contraste y movimiento se aplican al volver a abrir Arcade.", 9f, GFog);
-            status.AutoSize = true;
-            layout.Controls.Add(status, 0, preferenceRow + 1);
-            layout.SetColumnSpan(status, 2);
-
-            var defaults = GButton("Restaurar atajos");
-            var save = GButton("Guardar");
-            defaults.AutoSize = true;
-            save.AutoSize = true;
-            layout.Controls.Add(defaults, 0, preferenceRow + 2);
-            layout.Controls.Add(save, 1, preferenceRow + 2);
-            defaults.Click += (_, _) =>
+            if (ArcadeKeyboard.TryFindIssue(bindings, out int index, out int conflict, out string message))
             {
-                foreach (ArcadeKeyAction action in ArcadeKeyboard.Actions)
+                controls[index].AccessibleName += ". Conflicto de atajos";
+                controls[index].AccessibleDescription = message + " " + controls[index].AccessibleDescription;
+                if (conflict >= 0)
                 {
-                    bindings[(int)action] = ArcadeKeyboard.Default(action);
-                    controls[(int)action].Text = ArcadeKeyboard.Format(bindings[(int)action]);
+                    controls[conflict].AccessibleName += ". Conflicto de atajos";
+                    controls[conflict].AccessibleDescription = message + " " + controls[conflict].AccessibleDescription;
                 }
-            };
-            save.Click += (_, _) =>
-            {
-                try
-                {
-                    ArcadeKeyboard.Validate(bindings);
-                    var settings = new ArcadeAccessibilityPreferences
-                    {
-                        ForceHighContrast = contrast.Checked, ReduceMotion = motion.Checked,
-                        Bindings = bindings.Select(key => (int)key).ToArray()
-                    };
-                    LibraryUserState.Update(ArcadeAccessibilityPath, _ => SteamJson().Serialize(settings));
-                    keyboard.Update(bindings);
-                    dialog.DialogResult = DialogResult.OK;
-                }
-                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
-                    error is ArgumentException || error is InvalidOperationException || error is InvalidDataException)
-                {
-                    status.Text = error.Message;
-                }
-            };
-            return dialog.ShowDialog(parent) == DialogResult.OK;
+                status.Announce(message);
+                return;
+            }
+            status.Announce(success ?? "Atajos válidos. " + PreferenceStatus());
         }
+
+        foreach (ArcadeKeyAction action in ArcadeKeyboard.Actions)
+        {
+            int index = (int)action;
+            string name = ArcadeKeyboard.Name(action);
+            var caption = GLabel(name, 10f, GInk);
+            caption.AutoSize = true;
+            var field = new ArcadeKeyCapture { Dock = DockStyle.Fill, TabIndex = index };
+            field.Captured += value =>
+            {
+                bindings[index] = value;
+                RefreshFeedback(name + " · " + ArcadeKeyboard.Format(value) + ".");
+            };
+            field.Rejected += () => status.Announce("Esa combinación está reservada o no está disponible. Conserva " + ArcadeKeyboard.Format(bindings[index]) + ".");
+            field.Enter += (_, _) => layout.ScrollControlIntoView(field);
+            controls.Add(field);
+            layout.Controls.Add(caption, 0, index);
+            layout.Controls.Add(field, 1, index);
+        }
+
+        int preferenceRow = ArcadeKeyboard.Actions.Length;
+        layout.Controls.Add(contrast, 0, preferenceRow);
+        layout.Controls.Add(motion, 1, preferenceRow);
+        contrast.CheckedChanged += (_, _) => RefreshFeedback();
+        motion.CheckedChanged += (_, _) => RefreshFeedback();
+        contrast.Enter += (_, _) => layout.ScrollControlIntoView(contrast);
+        motion.Enter += (_, _) => layout.ScrollControlIntoView(motion);
+
+        var footer = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 3, TabIndex = 1 };
+        var windows = GLabel("Windows · contraste " + (windowsContrast ? "alto" : "normal") +
+            " · movimiento " + (windowsReducedMotion ? "reducido" : "normal"), 9f, GFog);
+        windows.AutoSize = true;
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        var defaults = GButton("Restaurar atajos");
+        var save = GButton("Guardar", primary: true);
+        var cancel = GButton("Cancelar");
+        defaults.AutoSize = save.AutoSize = cancel.AutoSize = true;
+        defaults.TabIndex = 0;
+        save.TabIndex = 1;
+        cancel.TabIndex = 2;
+        cancel.DialogResult = DialogResult.Cancel;
+        defaults.AccessibleDescription = "Repone los atajos predeterminados en el formulario. Pulsa Guardar para aplicarlos.";
+        buttons.Controls.Add(defaults);
+        buttons.Controls.Add(save);
+        buttons.Controls.Add(cancel);
+        footer.Controls.Add(windows, 0, 0);
+        footer.Controls.Add(status, 0, 1);
+        footer.Controls.Add(buttons, 0, 2);
+        container.Controls.Add(footer, 0, 2);
+        container.SizeChanged += (_, _) =>
+        {
+            int textWidth = Math.Max(1, container.ClientSize.Width - container.Padding.Horizontal - prompt.Margin.Horizontal);
+            prompt.MaximumSize = status.MaximumSize = windows.MaximumSize = buttons.MaximumSize = new Size(textWidth, 0);
+        };
+        dialog.Shown += (_, _) =>
+        {
+            int dpi = Dpi(dialog);
+            Rectangle work = Screen.FromControl(dialog).WorkingArea;
+            Size chrome = dialog.Size - dialog.ClientSize;
+            dialog.MinimumSize = new Size(Math.Min(Px(430, dpi), work.Width), Math.Min(Px(400, dpi), work.Height));
+            dialog.ClientSize = new Size(Math.Max(1, Math.Min(Px(575, dpi), work.Width - chrome.Width)),
+                Math.Max(1, Math.Min(Px(490, dpi), work.Height - chrome.Height)));
+            Rectangle center = dialog.Owner?.Bounds ?? work;
+            dialog.Location = new Point(
+                Math.Max(work.Left, Math.Min(center.Left + (center.Width - dialog.Width) / 2, work.Right - dialog.Width)),
+                Math.Max(work.Top, Math.Min(center.Top + (center.Height - dialog.Height) / 2, work.Bottom - dialog.Height)));
+        };
+        dialog.AcceptButton = save;
+        dialog.CancelButton = cancel;
+        dialog.ActiveControl = controls[0];
+        defaults.Click += (_, _) =>
+        {
+            foreach (ArcadeKeyAction action in ArcadeKeyboard.Actions)
+                bindings[(int)action] = ArcadeKeyboard.Default(action);
+            RefreshFeedback("Atajos restaurados en el formulario. Pulsa Guardar para aplicarlos.");
+        };
+        save.Click += (_, _) =>
+        {
+            if (ArcadeKeyboard.TryFindIssue(bindings, out int index, out _, out _))
+            {
+                layout.ScrollControlIntoView(controls[index]);
+                controls[index].Focus();
+                RefreshFeedback();
+                return;
+            }
+            try
+            {
+                ArcadeKeyboard.Validate(bindings);
+                var settings = new ArcadeAccessibilityPreferences
+                {
+                    ForceHighContrast = contrast.Checked, ReduceMotion = motion.Checked,
+                    Bindings = bindings.Select(key => (int)key).ToArray()
+                };
+                LibraryUserState.Update(ArcadeAccessibilityPath, _ => SteamJson().Serialize(settings));
+                keyboard.Update(bindings);
+                dialog.DialogResult = DialogResult.OK;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
+                error is ArgumentException || error is InvalidOperationException || error is InvalidDataException)
+            {
+                status.Announce("No se pudieron guardar los cambios. " + error.Message);
+            }
+        };
+        RefreshFeedback();
+        return dialog;
     }
 
     private static string PosterAccessibilityText(string title, string platform, string state, bool chosen, bool favorite)

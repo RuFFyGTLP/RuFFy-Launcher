@@ -201,7 +201,23 @@ internal partial class Program
 		tableLayoutPanel2.Controls.Add(tableLayoutPanel4, 1, 0);
 		Label title = GLabel("Todos los juegos", 24f, GInk, bold: true);
 		title.Dock = DockStyle.Fill;
-		tableLayoutPanel4.Controls.Add(title, 0, 0);
+		title.AutoEllipsis = true;
+		title.TextAlign = ContentAlignment.MiddleLeft;
+		title.AccessibleRole = AccessibleRole.StaticText;
+		var header = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+		var viewActions = new FlowLayoutPanel
+		{
+			Dock = DockStyle.Right, AutoSize = true, WrapContents = false, Margin = Padding.Empty,
+			FlowDirection = FlowDirection.LeftToRight
+		};
+		var groupingShortcut = GButton("Agrupar");
+		groupingShortcut.AccessibleName = "Agrupar biblioteca";
+		var actionsShortcut = GButton("Acciones");
+		actionsShortcut.AccessibleName = "Acciones de biblioteca";
+		viewActions.Controls.AddRange(new Control[] { groupingShortcut, actionsShortcut });
+		header.Controls.Add(title);
+		header.Controls.Add(viewActions);
+		tableLayoutPanel4.Controls.Add(header, 0, 0);
 		TableLayoutPanel tableLayoutPanel5 = new TableLayoutPanel();
 		tableLayoutPanel5.Dock = DockStyle.Fill;
 		tableLayoutPanel5.ColumnCount = 5;
@@ -234,6 +250,16 @@ internal partial class Program
 			AccessibleName = "Filtrar por plataforma",
 			Margin = new Padding(10, 0, 0, 0)
 		};
+		var clearSearch = GButton("×");
+		clearSearch.Name = "ClearLibrarySearch";
+		clearSearch.AccessibleName = "Borrar búsqueda";
+		clearSearch.Dock = DockStyle.Right;
+		clearSearch.Width = 32;
+		clearSearch.Margin = Padding.Empty;
+		clearSearch.Visible = false;
+		var searchBox = new Panel { Dock = DockStyle.Top, Margin = Padding.Empty, Height = input.PreferredHeight };
+		searchBox.Controls.Add(input);
+		searchBox.Controls.Add(clearSearch);
 		filter.Items.Add("Todas las plataformas");
 		foreach (string item2 in from z in games.Select((Entry z) => z.system).Distinct()
 			orderby z
@@ -256,8 +282,10 @@ internal partial class Program
 		order.SelectedIndex = 0;
 		Label count = GLabel("", 9f, GFog);
 		count.Dock = DockStyle.Fill;
-		count.TextAlign = ContentAlignment.TopRight;
-		tableLayoutPanel6.Controls.Add(input, 0, 0);
+		count.TextAlign = ContentAlignment.MiddleRight;
+		count.AutoEllipsis = true;
+		count.AccessibleName = "Resultados de biblioteca";
+		tableLayoutPanel6.Controls.Add(searchBox, 0, 0);
 		tableLayoutPanel6.Controls.Add(filter, 1, 0);
 		tableLayoutPanel6.Controls.Add(order, 2, 0);
 		tableLayoutPanel6.Controls.Add(count, 3, 0);
@@ -289,10 +317,23 @@ internal partial class Program
 		tableLayoutPanel8.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 		Label dTitle = GLabel("", 14f, GInk, bold: true);
 		Label dSub = GLabel("", 9f, GFog);
-		Label dNote = GLabel("", 8f, GFog);
+		Label dNote = GLabel("", 9f, GFog);
+		dTitle.AutoEllipsis = true;
+		dSub.AutoEllipsis = true;
+		dNote.AutoEllipsis = true;
+		dTitle.AccessibleName = "Título seleccionado";
+		dSub.AccessibleName = "Plataforma y disponibilidad";
+		dNote.AccessibleName = "Detalles de la ficha";
 		Button star = GButton("Favorito");
 		Button play = GButton("Jugar", primary: true);
 		play.AccessibleName = "Jugar al seleccionado";
+		var detailHints = new ToolTip { UseAnimation = !ReduceArcadeMotion, UseFading = !ReduceArcadeMotion };
+		foreach (Label line in new[] { dTitle, dSub, dNote })
+			line.TextChanged += (_, _) =>
+			{
+				line.AccessibleName = line.Text;
+				detailHints.SetToolTip(line, line.Text);
+			};
 		Control[] array2 = new Control[5] { dTitle, dSub, dNote, star, play };
 		foreach (Control control in array2)
 		{
@@ -310,7 +351,10 @@ internal partial class Program
 		{
 			Dock = DockStyle.Fill,
 			DropDownStyle = ComboBoxStyle.DropDownList,
-			AccessibleName = "Perfil de Twilight Princess",
+			AccessibleName = "Edición seleccionada",
+			BackColor = GPanel,
+			ForeColor = GInk,
+			FlatStyle = FlatStyle.Flat,
 			Margin = new Padding(3, 2, 3, 2),
 			Visible = false
 		};
@@ -399,7 +443,9 @@ internal partial class Program
 			string reason = entry != null ? Reason(entry) : null;
 			dNote.Text = catalogRecoveryMessage ?? (!string.IsNullOrEmpty(reason) ? reason : entry?.note ?? userStateError ?? "");
 			star.Enabled = selected != null;
-			star.Text = selected != null && favorites.Contains(GameGroupId(selected)) ? "★ Favorito" : "☆ Favorito";
+			bool favoriteSelected = selected != null && favorites.Contains(GameGroupId(selected));
+			star.Text = favoriteSelected ? "★ Favorito" : "☆ Favorito";
+			star.AccessibleName = favoriteSelected ? "Quitar de favoritos" : "Añadir a favoritos";
 			bool launchInProgress = entry != null && launchesInProgress.Contains(entry.id);
 			play.Enabled = entry != null && !launchInProgress;
 			play.Text = launchInProgress ? "Abriendo…" : ActionLabel(entry);
@@ -529,13 +575,22 @@ internal partial class Program
 				ordered = source.OrderBy(x => personalCollection.Members.IndexOf(GameGroupId(x)));
 			if (suggestions) ordered = ordered.Take(12);
 			List<Entry> list = ordered.ToList();
-			shelf.ShowEntries(list, mode == 2 ? "Aún no tienes favoritos. Marca uno con la estrella."
-				: "No hay juegos con estos filtros.", x => states[x.id], x => favorites.Contains(GameGroupId(x)), test);
-			count.Text = list.Count + (suggestions && list.Count > 0 ? " sugerencias" : " juegos");
+			string emptyMessage = query.Length > 0 ? "No se encontró ningún juego. Prueba otro título o borra la búsqueda."
+				: mode == 2 ? "Aún no tienes favoritos. Marca un juego con la estrella."
+				: mode == recentMode ? "Aquí aparecerán las ediciones que hayas abierto."
+				: mode == 5 ? "No hay fichas por revisar con esta selección."
+				: "No hay juegos con estos filtros.";
+			shelf.ShowEntries(list, emptyMessage, x => states[x.id], x => favorites.Contains(GameGroupId(x)), test);
+			count.Text = list.Count.ToString("N0") + (suggestions && list.Count > 0
+				? list.Count == 1 ? " sugerencia" : " sugerencias"
+				: list.Count == 1 ? " juego" : " juegos");
+			count.AccessibleName = count.Text;
 			Entry next = selected == null ? null : list.FirstOrDefault(x => GameGroupId(x) == GameGroupId(selected));
 			select(next ?? list.FirstOrDefault());
-			shelf.Visible = grouping == 0;
-			grouped.Visible = grouping != 0;
+			if (next != null) shelf.EnsureVisible(next);
+			bool showGroups = grouping != 0 && list.Count != 0;
+			shelf.Visible = !showGroups;
+			grouped.Visible = showGroups;
 			if (grouping != 0)
 			{
 				grouped.ShowGroups(list, x => grouping == 1 ? Source(x) : grouping == 2
@@ -993,11 +1048,43 @@ internal partial class Program
 		button.Click += (_, __) => openSettings();
 		navigationActions.Add(button, openSettings);
 		Timer searchDelay = new Timer { Interval = 145 };
-		searchDelay.Tick += delegate { searchDelay.Stop(); render(); };
+		void ApplySearch()
+		{
+			searchDelay.Stop();
+			render();
+		}
+		void ClearSearch()
+		{
+			searchDelay.Stop();
+			if (input.TextLength == 0) render();
+			else input.Clear();
+			input.Focus();
+		}
+		void FocusSearch()
+		{
+			input.Focus();
+			input.SelectAll();
+		}
+		void FocusResults()
+		{
+			ApplySearch();
+			if (grouping == 0 || selected == null) shelf.FocusSelection();
+			else grouped.FocusGame(selected);
+		}
+		clearSearch.Click += (_, _) => ClearSearch();
+		input.KeyDown += (_, e) =>
+		{
+			if (e.Modifiers != Keys.None || (e.KeyCode != Keys.Enter && e.KeyCode != Keys.Down)) return;
+			FocusResults();
+			e.SuppressKeyPress = true;
+		};
+		searchDelay.Tick += delegate { ApplySearch(); };
 		input.TextChanged += delegate
 		{
 			searchDelay.Stop();
-			if (test) render();
+			clearSearch.Visible = input.TextLength > 0;
+			if (reloading) return;
+			if (test || input.TextLength == 0) render();
 			else searchDelay.Start();
 		};
 		filter.SelectedIndexChanged += delegate
@@ -1020,27 +1107,57 @@ internal partial class Program
 				render();
 			};
 		}
+		var groupingChoices = groupingMenu.Items.OfType<ToolStripMenuItem>().ToArray();
+		groupingMenu.Opening += (_, _) =>
+		{
+			for (int i = 0; i < groupingChoices.Length; i++)
+				groupingChoices[i].Checked = grouping == i;
+		};
+		groupingShortcut.Click += (_, _) => groupingMenu.Show(groupingShortcut, new Point(0, groupingShortcut.Height));
 		moreFilters.ContextMenuStrip = groupingMenu;
 		var quickActions = new ContextMenuStrip();
-		quickActions.Items.Add("Seleccionar ficha").Click += (_, __) =>
+		var revealAction = quickActions.Items.Add("Seleccionar ficha");
+		revealAction.Click += (_, __) =>
 		{
 			if (grouping == 0) shelf.Reveal(selected);
 			else grouped.FocusGame(selected);
 		};
-		quickActions.Items.Add("Jugar edición preferida").Click += async (_, __) =>
+		var playAction = quickActions.Items.Add("Jugar edición preferida");
+		playAction.Click += async (_, __) =>
 		{
 			if (choices.Length == 0) return;
 			Entry preferred = PreferEdition(choices);
 			launchChoice.SelectedIndex = Array.IndexOf(choices, preferred);
 			await PlaySelected();
 		};
-		quickActions.Items.Add("Alternar favorito").Click += (_, __) => changeFavorite();
-		quickActions.Items.Add("Sugerir un juego").Click += (_, __) =>
+		var favoriteAction = quickActions.Items.Add("Alternar favorito");
+		favoriteAction.Click += (_, __) => changeFavorite();
+		var suggestAction = quickActions.Items.Add("Sugerir un juego");
+		suggestAction.Click += (_, __) =>
 			ShowGameSuggestion(f, shelf.Entries, entry =>
 			{
 				if (grouping == 0) shelf.Reveal(entry);
 				else grouped.FocusGame(entry);
 			});
+		var diagnosticAction = quickActions.Items.Add("Abrir diagnóstico");
+		diagnosticAction.Click += (_, _) => diagnosis.PerformClick();
+		quickActions.Items.Add("Ir a búsqueda").Click += (_, _) => FocusSearch();
+		quickActions.Items.Add(new ToolStripSeparator());
+		var resetConstraints = quickActions.Items.Add("Borrar búsqueda y filtros");
+		resetConstraints.Click += (_, _) =>
+		{
+			reloading = true;
+			try
+			{
+				input.Clear();
+				filter.SelectedIndex = 0;
+				advancedFilters = new LibraryFilters();
+				moreFilters.Text = "Filtros";
+			}
+			finally { reloading = false; }
+			ApplySearch();
+			SavePersonalView();
+		};
 		var compare = quickActions.Items.Add("Comparar instalaciones");
 		compare.Click += (_, __) =>
 		{
@@ -1052,9 +1169,14 @@ internal partial class Program
 		};
 		quickActions.Opening += (_, e) =>
 		{
-			e.Cancel = shelf.Entries.Count == 0;
-			compare.Enabled = effective() != null;
+			bool hasGame = effective() != null;
+			revealAction.Enabled = playAction.Enabled = favoriteAction.Enabled = diagnosticAction.Enabled = compare.Enabled = hasGame;
+			suggestAction.Enabled = shelf.Entries.Count != 0;
+			resetConstraints.Enabled = input.TextLength > 0 || filter.SelectedIndex > 0 || advancedFilters.Count > 0;
 		};
+		actionsShortcut.Click += (_, _) => quickActions.Show(actionsShortcut, new Point(0, actionsShortcut.Height));
+		shelf.ContextMenuStrip = quickActions;
+		grouped.ContextMenuStrip = quickActions;
 		bool sofaMode = false;
 		Rectangle desktopBounds = f.Bounds;
 		FormWindowState desktopState = FormWindowState.Normal;
@@ -1096,10 +1218,10 @@ internal partial class Program
 		navigationActions.Add(sofaToggle, toggleSofa);
 		foreach (Button navigation in buttons.Concat(new[] { moreFilters, sofaToggle, button2, button }))
 		{
-			ToolStripItem shortcut = navigationMenu.Items.Add(navigation.Text);
+			var shortcut = (ToolStripMenuItem)navigationMenu.Items.Add(navigation.Text);
 			shortcut.Click += (_, __) => navigationActions[navigation]();
-			if (navigation == sofaToggle)
-				navigation.TextChanged += (_, __) => shortcut.Text = navigation.Text;
+			navigation.TextChanged += (_, __) => shortcut.Text = navigation.Text;
+			navigationMenu.Opening += (_, _) => shortcut.Checked = navigation is RailItem item && item.Chosen;
 		}
 		Button navigationShortcut = GButton("☰");
 		navigationShortcut.AccessibleName = "Colecciones, plataformas y configuración";
@@ -1137,6 +1259,13 @@ internal partial class Program
 				navigationShortcut.Visible = narrow;
 				navigationShortcut.SetBounds(px(3), px(5), px(41), px(34));
 				ConfigureNarrowSofaExit(narrowSofaExit, narrow, sofaMode, dpi);
+				clearSearch.Width = px(29);
+				searchBox.Height = input.PreferredHeight;
+				groupingShortcut.Size = new Size(px(narrow ? 32 : 82), px(narrow ? 27 : 36));
+				actionsShortcut.Size = new Size(px(narrow ? 32 : 90), px(narrow ? 27 : 36));
+				groupingShortcut.Text = narrow ? "≡" : "Agrupar";
+				actionsShortcut.Text = narrow ? "⋯" : "Acciones";
+				groupingShortcut.Margin = actionsShortcut.Margin = new Padding(px(4), px(2), 0, 0);
 				tableLayoutPanel8.ColumnStyles[1].Width = px(narrow ? 74 : 109);
 				tableLayoutPanel8.ColumnStyles[2].Width = px(narrow ? 102 : 145);
 				tableLayoutPanel8.RowStyles[0].Height = px(narrow ? 23 : sofaMode ? 36 : 28);
@@ -1153,7 +1282,7 @@ internal partial class Program
 					style.Width = col == 0 ? (narrow ? 25 : 100) : narrow && col < 4 ? 25
 						: px(new[] { 0, 167, 118, 78, 84 }[col]);
 				}
-				tableLayoutPanel6.SetColumnSpan(input, narrow ? 4 : 1);
+				tableLayoutPanel6.SetColumnSpan(searchBox, narrow ? 4 : 1);
 				tableLayoutPanel6.SetCellPosition(filter, new TableLayoutPanelCellPosition(narrow ? 0 : 1, narrow ? 1 : 0));
 				tableLayoutPanel6.SetColumnSpan(filter, narrow ? 2 : 1);
 				tableLayoutPanel6.SetCellPosition(order, new TableLayoutPanelCellPosition(2, narrow ? 1 : 0));
@@ -1242,7 +1371,7 @@ internal partial class Program
 			ReadGamepadSettings());
 		keyboard.Bind(f, new Dictionary<ArcadeKeyAction, Action>
 		{
-			[ArcadeKeyAction.Search] = () => input.Focus(),
+			[ArcadeKeyAction.Search] = FocusSearch,
 			[ArcadeKeyAction.Favorite] = changeFavorite,
 			[ArcadeKeyAction.View] = () => density.PerformClick(),
 			[ArcadeKeyAction.Play] = () => play.PerformClick(),
@@ -1253,8 +1382,10 @@ internal partial class Program
 		});
 		f.KeyDown += (_, e) =>
 		{
-			if (e.Modifiers != Keys.None || e.KeyCode != Keys.Escape || !sofaMode) return;
-			toggleSofa();
+			if (e.Modifiers != Keys.None || e.KeyCode != Keys.Escape) return;
+			if (input.Focused && input.TextLength > 0) ClearSearch();
+			else if (sofaMode) toggleSofa();
+			else return;
 			e.SuppressKeyPress = true;
 		};
 		ToolTip hint = new ToolTip { UseAnimation = !ReduceArcadeMotion, UseFading = !ReduceArcadeMotion };
@@ -1266,12 +1397,17 @@ internal partial class Program
 			hint.SetToolTip(play, "Acción de juego (" + keyboard.Describe(ArcadeKeyAction.Play) + ")");
 			hint.SetToolTip(density, "Cambiar la vista (" + keyboard.Describe(ArcadeKeyAction.View) + ")");
 			hint.SetToolTip(sofaToggle, "Modo sofá (" + keyboard.Describe(ArcadeKeyAction.Sofa) + ")");
-			hint.SetToolTip(shelf, "Flechas para moverte · Intro o A para jugar");
+			hint.SetToolTip(shelf, "Flechas para moverte · Inicio y Fin para saltar · Intro o A para jugar");
+			hint.SetToolTip(clearSearch, "Borrar la búsqueda (Esc)");
+			hint.SetToolTip(groupingShortcut, "Agrupar (" + keyboard.Describe(ArcadeKeyAction.Group) + ")");
+			hint.SetToolTip(actionsShortcut, "Acciones (" + keyboard.Describe(ArcadeKeyAction.Actions) + ")");
+			hint.SetToolTip(diagnosis, "Ver disponibilidad y reparar rutas");
 		};
 		refreshKeyboardHints();
 		f.Disposed += delegate
 		{
 			hint.Dispose();
+			detailHints.Dispose();
 			searchDelay.Dispose();
 			gamepad?.Dispose();
 			portableMonitor?.Dispose();

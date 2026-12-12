@@ -30,6 +30,7 @@ internal partial class Program
         private int columns = 1;
         private int rowSize = 1;
         private int wheelRemainder;
+        private int preferredColumn = -1;
         private bool layingOut;
         private bool reading;
         private Poster loadingCard;
@@ -45,7 +46,22 @@ internal partial class Program
         public void RestoreScrollOffset(int offset) => SetScroll(offset);
         public void Reveal(Entry entry)
         {
-            if (positions.TryGetValue(entry, out int index)) GoTo(index);
+            if (entry != null && positions.TryGetValue(entry, out int index)) GoTo(index);
+        }
+
+        public void EnsureVisible(Entry entry)
+        {
+            if (entry != null && positions.TryGetValue(entry, out int index)) ScrollToIndex(index);
+        }
+
+        public void FocusSelection()
+        {
+            if (current != null && positions.TryGetValue(current, out int index))
+            {
+                ScrollToIndex(index);
+                if (visible.TryGetValue(index, out Poster card) && card.Focus()) return;
+            }
+            Focus();
         }
         private int layoutDpi;
 
@@ -62,7 +78,11 @@ internal partial class Program
             empty.Location = new Point(9, 15);
             empty.AutoSize = true;
             empty.Visible = false;
-            viewport.Resize += (_, __) => LayoutCards();
+            viewport.Resize += (_, _) =>
+            {
+                empty.MaximumSize = new Size(Math.Max(1, viewport.ClientSize.Width - Px(24, Dpi(this))), 0);
+                LayoutCards();
+            };
             scroll.ValueChanged += (_, __) => LayoutCards();
             MouseWheel += (_, e) => ScrollWheel(e);
             viewport.MouseWheel += (_, e) => ScrollWheel(e);
@@ -79,15 +99,22 @@ internal partial class Program
         public void ShowEntries(IReadOnlyList<Entry> result, string message, Func<Entry, string> describe,
             Func<Entry, bool> isFavorite, bool immediateArt)
         {
-            foreach (int i in visible.Keys.ToArray())
-                Release(i);
+            bool sameEntries = entries.Count == result.Count && entries.SequenceEqual(result);
+            if (!sameEntries)
+            {
+                foreach (int i in visible.Keys.ToArray()) Release(i);
+                preferredColumn = -1;
+                wheelRemainder = 0;
+            }
             entries = result;
             positions.Clear();
             for (int i = 0; i < result.Count; i++) positions[result[i]] = i;
             status = describe;
             favorite = isFavorite;
             empty.Text = message;
-            scroll.Value = 0;
+            if (!sameEntries) scroll.Value = 0;
+            else foreach (Poster card in visible.Values)
+                card.RefreshPresentation(status(card.Game), Compact);
             LayoutCards();
             if (immediateArt)
                 while (pending.Count > 0)
@@ -110,17 +137,39 @@ internal partial class Program
         {
             if (entries.Count == 0) return;
             int currentIndex = current != null && positions.TryGetValue(current, out int index) ? index : -1;
+            if (currentIndex < 0)
+            {
+                GoTo(rowDelta < 0 || columnDelta < 0 ? entries.Count - 1 : 0);
+                return;
+            }
+            int positionInRow = currentIndex % columns;
+            int row = currentIndex / columns;
+            if (columnDelta != 0)
+            {
+                preferredColumn = -1;
+                int start = row * columns;
+                int end = Math.Min(entries.Count - 1, start + columns - 1);
+                GoTo(Math.Max(start, Math.Min(end, currentIndex + columnDelta)));
+                return;
+            }
+            if (preferredColumn < 0) preferredColumn = positionInRow;
             int rows = page ? Math.Max(1, viewport.Height / rowSize - 1) : 1;
-            int next = currentIndex < 0 ? 0 : currentIndex + columnDelta + rowDelta * rows * columns;
-            GoTo(Math.Max(0, Math.Min(next, entries.Count - 1)));
+            int targetRow = Math.Max(0, Math.Min(row + rowDelta * rows, (entries.Count - 1) / columns));
+            if (row == targetRow) return;
+            GoTo(Math.Min(entries.Count - 1, targetRow * columns + preferredColumn));
         }
 
-        private void GoTo(int next)
+        private void ScrollToIndex(int next)
         {
             int top = next / columns * rowSize;
             if (top < scroll.Value) SetScroll(top);
             else if (top + rowSize > scroll.Value + viewport.Height)
-                SetScroll(top + rowSize - viewport.Height);
+                SetScroll(rowSize > viewport.Height ? top : top + rowSize - viewport.Height);
+        }
+
+        private void GoTo(int next)
+        {
+            ScrollToIndex(next);
             Selected?.Invoke(entries[next]);
             if (visible.TryGetValue(next, out Poster card)) card.Focus();
         }
@@ -135,9 +184,9 @@ internal partial class Program
                 case Keys.Down: MoveSelection(0, 1); return true;
                 case Keys.PageUp: MoveSelection(0, -1, true); return true;
                 case Keys.PageDown: MoveSelection(0, 1, true); return true;
-                case Keys.Home: if (entries.Count > 0) GoTo(0); return true;
-                case Keys.End: if (entries.Count > 0) GoTo(entries.Count - 1); return true;
-                case Keys.Enter: ActivateSelection?.Invoke(); return true;
+                case Keys.Home: preferredColumn = -1; if (entries.Count > 0) GoTo(0); return true;
+                case Keys.End: preferredColumn = -1; if (entries.Count > 0) GoTo(entries.Count - 1); return true;
+                case Keys.Enter: if (current != null && positions.ContainsKey(current)) ActivateSelection?.Invoke(); return true;
                 default: return base.ProcessCmdKey(ref msg, keyData);
             }
         }
@@ -172,9 +221,13 @@ internal partial class Program
                 int dpi = layoutDpi > 0 ? layoutDpi : Dpi(this);
                 int gap = Px(Compact ? 5 : 12, dpi);
                 int available = Math.Max(1, viewport.ClientSize.Width - gap);
+                int previousColumns = columns;
                 columns = Compact ? 1 : Math.Max(1, available / Px(140, dpi));
+                if (columns != previousColumns) preferredColumn = -1;
                 int width = Math.Max(1, (available - (columns - 1) * gap) / columns);
                 if (!Compact) width = Math.Min(width, Px(170, dpi));
+                int gridWidth = columns * width + (columns - 1) * gap;
+                int left = Compact ? 0 : Math.Max(0, (viewport.ClientSize.Width - gridWidth) / 2);
                 int height = Compact ? Px(49, dpi) : (int)(width * 1.5) + Px(59, dpi);
                 if (loadingCancellation != null && (Compact || ThumbnailWidth(width) != loadingWidth))
                     loadingCancellation.Cancel();
@@ -207,8 +260,7 @@ internal partial class Program
                         card.ReleaseArtwork();
                         artworkWidths.Remove(card);
                     }
-                    card.TabIndex = i;
-                    card.SetBounds(i % columns * (width + gap), i / columns * rowSize - offset, width, height);
+                    card.SetBounds(left + i % columns * (width + gap), i / columns * rowSize - offset, width, height);
                     card.Visible = true;
                     if (!Compact && !card.ArtworkLoaded) pending.Enqueue(card);
                 }
@@ -219,8 +271,20 @@ internal partial class Program
 
         private Poster CreateCard(Entry entry)
         {
-            Poster card = new Poster(entry);
-            card.Click += (_, __) => Selected?.Invoke(card.Game);
+            Poster card = new Poster(entry) { TabStop = false };
+            void Pick()
+            {
+                preferredColumn = -1;
+                Selected?.Invoke(card.Game);
+            }
+            card.Click += (_, _) => Pick();
+            card.MouseDown += (_, e) => { if (e.Button == MouseButtons.Right) Pick(); };
+            card.MouseDoubleClick += (_, e) =>
+            {
+                if (e.Button != MouseButtons.Left) return;
+                Pick();
+                ActivateSelection?.Invoke();
+            };
             card.MouseWheel += (_, e) => ScrollWheel(e);
             viewport.Controls.Add(card);
             return card;

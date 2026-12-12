@@ -132,6 +132,65 @@ internal partial class Program
                 "La segunda colección recupera su propia vista y filtra la ficha correcta.");
         }
 
+        using (Form form = Galaxy(library))
+        {
+            var controls = ControlsUnder(form).ToArray();
+            var input = Input(form);
+            var shelf = controls.OfType<LibraryShelf>().Single();
+            var clear = controls.OfType<Button>().Single(button => button.Name == "ClearLibrarySearch");
+            var actions = controls.OfType<Button>().Single(button => button.AccessibleName == "Acciones de biblioteca");
+            var group = controls.OfType<Button>().Single(button => button.AccessibleName == "Agrupar biblioteca");
+            var viewMenu = SearchMenu(form);
+            Require(controls.OfType<Label>().Any(label => label.Text == "3 juegos") &&
+                controls.OfType<ComboBox>().Any(combo => combo.AccessibleName == "Edición seleccionada") &&
+                actions.Enabled && group.Enabled, "La cabecera expone resultados, agrupación, acciones y edición.");
+            input.Text = "Niebla";
+            var enter = new KeyEventArgs(Keys.Enter);
+            typeof(Control).GetMethod("OnKeyDown", nonPublic).Invoke(input, new object[] { enter });
+            Require(enter.SuppressKeyPress && shelf.Entries.Single().id == "prueba-niebla" &&
+                controls.OfType<Label>().Any(label => label.Text == "1 juego"),
+                "Intro aplica la consulta antes de pasar a los resultados y el contador usa singular.");
+            Click(clear);
+            Require(input.TextLength == 0 && shelf.Entries.Count == 3,
+                "Borrar búsqueda restaura las fichas sin esperar al temporizador.");
+            Filter(form).SelectedItem = "Portátil";
+            input.Text = "sin-resultados";
+            typeof(Control).GetMethod("OnKeyDown", nonPublic).Invoke(input, new object[] { new KeyEventArgs(Keys.Enter) });
+            Require(shelf.Entries.Count == 0 && actions.Enabled &&
+                ControlsUnder(form).OfType<Label>().Any(label => label.Text.StartsWith("No se encontró", StringComparison.Ordinal)),
+                "La búsqueda vacía explica el problema y conserva disponible el menú de acciones.");
+            viewMenu.Items.Cast<ToolStripItem>().Single(item => item.Text == "Borrar búsqueda y filtros").PerformClick();
+            Require(input.TextLength == 0 && Filter(form).SelectedIndex == 0 && shelf.Entries.Count == 3,
+                "Restablecer la búsqueda y los filtros recompone la vista sin cambiar de sección.");
+        }
+
+        using (var shelf = new LibraryShelf { Size = new Size(960, 550), Visible = false })
+        {
+            var many = Enumerable.Range(1, 41).Select(i =>
+                new Entry { id = "prueba-pagina-" + i, title = "Ficha de prueba " + i, system = "PC" }).ToArray();
+            _ = shelf.Handle;
+            shelf.SetLayoutDpi(96);
+            Entry shelfSelection = null;
+            shelf.Selected += entry => { shelfSelection = entry; shelf.SetSelected(entry); };
+            shelf.ShowEntries(many, "", _ => "Ruta comprobada", _ => false, false);
+            var initial = shelf.Cards.ToArray();
+            Require(initial.Length > 0 && initial.All(card => !card.TabStop) && shelf.TabStop,
+                "La galería virtualizada representa un solo paso en el orden de tabulación.");
+            shelf.ShowEntries(many, "", _ => "Arranque pendiente", _ => false, false);
+            Require(shelf.Cards.SequenceEqual(initial) &&
+                shelf.Cards.All(card => card.AccessibleName.Contains("Arranque pendiente")),
+                "Actualizar disponibilidad conserva controles, posición y textos accesibles.");
+            shelf.Reveal(many[0]);
+            shelf.MoveSelection(-1, 0);
+            Require(shelfSelection == many[0], "La flecha izquierda se detiene en el borde de la fila.");
+            shelf.MoveSelection(0, 1, page: true);
+            Require(shelfSelection != null && shelfSelection != many[0] && shelf.ScrollOffset > 0,
+                "Avance de página selecciona una ficha y la revela en la galería.");
+            int beforeScroll = shelf.ScrollOffset;
+            shelf.ShowEntries(many, "", _ => "Ruta comprobada", _ => false, false);
+            Require(shelf.ScrollOffset == beforeScroll, "Actualizar la misma biblioteca conserva la posición de desplazamiento.");
+        }
+
         var sofaViewport = new Rectangle(0, 0, 1920, 1080);
         using (Form form = Galaxy(library, sofaDisplayBounds: _ => sofaViewport))
         {
