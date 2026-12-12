@@ -362,6 +362,28 @@ internal partial class Program
 		Button diagnosis = GButton("Diagnóstico");
 		diagnosis.Dock = DockStyle.Fill;
 		tableLayoutPanel8.Controls.Add(diagnosis, 2, 2);
+		void StyleLibrarySelector(ComboBox selector)
+		{
+			if (SystemInformation.HighContrast) return;
+			selector.DrawMode = DrawMode.OwnerDrawFixed;
+			selector.DrawItem += (_, e) =>
+			{
+				bool highlighted = (e.State & DrawItemState.Selected) != 0;
+				bool enabled = (e.State & DrawItemState.Disabled) == 0;
+				using var fill = new SolidBrush(highlighted ? GAccent : GPanel);
+				e.Graphics.FillRectangle(fill, e.Bounds);
+				string value = e.Index >= 0 && e.Index < selector.Items.Count ? selector.GetItemText(selector.Items[e.Index]) : selector.Text;
+				int inset = Math.Min(Px(4, Dpi(selector)), Math.Max(0, (e.Bounds.Width - 1) / 2));
+				var textBounds = Rectangle.Inflate(e.Bounds, -inset, 0);
+				TextRenderer.DrawText(e.Graphics, value, selector.Font, textBounds,
+					highlighted ? GBack : enabled ? GInk : GFog,
+					TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+				e.DrawFocusRectangle();
+			};
+		}
+		StyleLibrarySelector(filter);
+		StyleLibrarySelector(order);
+		StyleLibrarySelector(launchChoice);
 		Entry selected = null;
 		bool choosingEdition = false;
 		var advancedFilters = new LibraryFilters();

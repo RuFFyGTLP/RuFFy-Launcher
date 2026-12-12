@@ -330,7 +330,14 @@ internal partial class Program
 			}
 			using (Font font = Typeface(8f, FontStyle.Regular))
 			{
-				TextRenderer.DrawText(graphics, VisualState, font, new Rectangle(func(10), num + func(35), base.Width - func(20), func(18)), GFog, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
+				string badgeState = availability switch
+				{
+					"Ruta comprobada" => "✓ Lista",
+					"Arranque pendiente" => "! Por revisar",
+					"No detectado en el PC" => "– Sin instalar",
+					_ => VisualState
+				};
+				TextRenderer.DrawText(graphics, badgeState, font, new Rectangle(func(10), num + func(35), base.Width - func(20), func(18)), GFog, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
 			}
 			graphics.Restore(gstate);
 			using Pen pen2 = new Pen((Chosen || Focused) ? GAccent : (Hovered ? GFog : GEdge), (!Chosen && !Focused) ? 1 : 2);

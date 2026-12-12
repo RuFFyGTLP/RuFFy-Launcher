@@ -31,6 +31,7 @@ internal partial class Program
         private int rowSize = 1;
         private int wheelRemainder;
         private int preferredColumn = -1;
+        private bool scrollBarRequested = true;
         private bool layingOut;
         private bool reading;
         private Poster loadingCard;
@@ -216,6 +217,7 @@ internal partial class Program
         {
             if (layingOut || IsDisposed || viewport.Width <= 0 || viewport.Height <= 0) return;
             layingOut = true;
+            bool layoutAgain = false;
             try
             {
                 int dpi = layoutDpi > 0 ? layoutDpi : Dpi(this);
@@ -233,7 +235,14 @@ internal partial class Program
                     loadingCancellation.Cancel();
                 rowSize = Math.Max(1, height + gap);
                 int totalHeight = ((entries.Count + columns - 1) / columns) * rowSize;
-                scroll.Enabled = totalHeight > viewport.Height;
+                bool needsScroll = totalHeight > viewport.Height;
+                if (scrollBarRequested != needsScroll)
+                {
+                    scrollBarRequested = needsScroll;
+                    scroll.Visible = needsScroll;
+                    layoutAgain = true;
+                }
+                scroll.Enabled = needsScroll;
                 scroll.LargeChange = Math.Max(1, viewport.Height);
                 scroll.SmallChange = Math.Max(1, rowSize / 3);
                 scroll.Maximum = Math.Max(0, totalHeight - 1);
@@ -267,6 +276,7 @@ internal partial class Program
                 artwork.Enabled = pending.Count > 0;
             }
             finally { layingOut = false; }
+            if (layoutAgain) LayoutCards();
         }
 
         private Poster CreateCard(Entry entry)

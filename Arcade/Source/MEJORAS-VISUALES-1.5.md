@@ -114,6 +114,8 @@ Este inventario recoge cambios de la biblioteca, la vista agrupada, los ajustes 
 99. Validar conflictos de asignación al editarlos y bloquear Guardar.
 100. Cancelar los ajustes del mando sin persistir cambios.
 
+Los selectores de plataforma, orden y edición usan la paleta de la biblioteca. Las portadas mantienen el estado legible en una sola línea y la galería oculta su barra cuando todos los resultados caben.
+
 ## Comprobaciones
 
 - La suite de interfaz aislada cubre vista estrecha de sofá, búsqueda, filtros, selección, persistencia, estado vacío y virtualización.
