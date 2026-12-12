@@ -158,3 +158,8 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 
 - **14.** Arcade agrupa las notificaciones de retirada y llegada de volúmenes y vuelve a comprobar las rutas, aunque ambas lleguen antes del próximo sondeo y el GUID y la letra sigan siendo iguales. El ensayo envió mensajes Win32 a una ventana oculta y observó una sola actualización. La reconexión física sigue pendiente. [Notificaciones de dispositivos de Windows](https://learn.microsoft.com/en-us/windows/win32/devio/device-event-types)
 - **58.** La vista agrupada respeta la paleta de alto contraste de Arcade y dibuja un indicador de selección que se conserva al perder el foco. En el escritorio alternativo se comprobó el foco WinForms real y su render en grises en menú, portada clara, portada oscura, lista y árbol agrupado.
+
+## Entrega 1.5.3 · 12 de diciembre de 2026
+
+- **9.** Al lanzar dos juegos seguidos, el cierre del primero ya no solicita el foco de Arcade. Una prueba inicia dos procesos sintéticos desde la biblioteca, registra ambos en el historial y los cierra en orden para verificar una única solicitud de retorno. Sigue pendiente el traspaso visible de foco.
+- **Interfaz.** Botones redondeados con estados de interacción, iconos vectoriales para biblioteca y acciones, y una ficha con mayor jerarquía para Jugar. La vista estrecha conserva las acciones en formato de icono con nombres accesibles.

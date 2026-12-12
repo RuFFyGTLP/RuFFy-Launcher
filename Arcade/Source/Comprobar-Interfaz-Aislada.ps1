@@ -23,6 +23,13 @@ internal static class VisualFixture
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--escenario-retorno")
+        {
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (!File.Exists(args[1]) && wait.Elapsed.TotalSeconds < 15)
+                System.Threading.Thread.Sleep(35);
+            return File.Exists(args[1]) ? 0 : 1;
+        }
         if (args.Contains("--escenario-acciones"))
         {
             System.Threading.Thread.Sleep(4300);
@@ -471,6 +478,72 @@ internal partial class Program
                 Input(form).Text == "acciones" && !form.Visible,
                 "La acción rápida abre la edición preferida, registra el cierre y conserva la consulta.");
         }
+
+        string preferences = Path.Combine(Home, "Preferencias.txt");
+        SaveLibraryPreferences(preferences, null, null, true);
+        string firstExit = Path.Combine(Home, "Cerrar primera sesión.txt");
+        string secondExit = Path.Combine(Home, "Cerrar segunda sesión.txt");
+        Entry Session(string name, string exitFile)
+        {
+            string process = Path.Combine(Home, "Games", "Escenario-" + name + ".exe");
+            File.Copy(syntheticPath, process);
+            return new Entry
+            {
+                id = "retorno-" + name, title = "Sesión " + name, system = "PC",
+                exe = process, args = new[] { "--escenario-retorno", exitFile }
+            };
+        }
+        var firstSession = Session("primera", firstExit);
+        var secondSession = Session("segunda", secondExit);
+        string returnHistory = Path.Combine(Home, "Historial-arranques.tsv");
+        int returns = 0;
+        bool WaitFor(Func<bool> ready)
+        {
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (wait.Elapsed.TotalSeconds < 9)
+            {
+                Application.DoEvents();
+                if (ready()) return true;
+                System.Threading.Thread.Sleep(30);
+            }
+            return false;
+        }
+        bool Recorded(string id, string outcome)
+        {
+            using var stream = new FileStream(returnHistory, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream);
+            char tab = (char)9;
+            return reader.ReadToEnd().Split((char)10).Any(line =>
+                line.Contains(tab + id + tab) && line.Contains(tab + outcome + tab));
+        }
+        using (Form form = Galaxy(new List<Entry> { firstSession, secondSession }, openingEntry: firstSession.id,
+            returnWindow: _ => { returns++; return true; }))
+        {
+            var shelf = ControlsUnder(form).OfType<LibraryShelf>().Single();
+            Button playButton = ControlsUnder(form).OfType<Button>().Single(button => button.Text == "Jugar");
+            try
+            {
+                Click(playButton);
+                Require(WaitFor(() => Recorded(firstSession.id, "Confirmed")), "La primera sesión se detectó en ejecución.");
+                shelf.Reveal(secondSession);
+                Click(playButton);
+                Require(WaitFor(() => Recorded(secondSession.id, "Confirmed")), "La segunda sesión se detectó mientras seguía la primera.");
+                File.WriteAllText(firstExit, "");
+                Require(WaitFor(() => Recorded(firstSession.id, "Duration")), "La primera sesión terminó normalmente antes que la segunda.");
+                Application.DoEvents();
+                Require(returns == 0, "El cierre anterior no solicita foco mientras la sesión más reciente sigue activa.");
+                File.WriteAllText(secondExit, "");
+                Require(WaitFor(() => Recorded(secondSession.id, "Closed") && returns == 1),
+                    "Sólo el cierre de la última sesión solicita recuperar Arcade.");
+            }
+            finally
+            {
+                File.WriteAllText(firstExit, "");
+                File.WriteAllText(secondExit, "");
+                SaveLibraryPreferences(preferences, null, null, false);
+            }
+        }
+
         string missingRequirement = Path.Combine(Home, "Escenario-ausente.dat");
         string locatedRequirement = Path.Combine(Home, "Games", "Escenario localizado.dat");
         File.WriteAllText(locatedRequirement, "Recurso sintético.");

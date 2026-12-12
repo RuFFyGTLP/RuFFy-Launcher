@@ -18,7 +18,8 @@ using System.Windows.Forms;
 internal partial class Program
 {
 	private static Form Galaxy(List<Entry> games, string openingEntry = null, string openingCollection = null,
-		Func<Form, Entry, IEnumerable<Entry>, bool> showDiagnosis = null, Func<Form, Rectangle> sofaDisplayBounds = null)
+		Func<Form, Entry, IEnumerable<Entry>, bool> showDiagnosis = null, Func<Form, Rectangle> sofaDisplayBounds = null,
+		Func<Form, bool> returnWindow = null)
 	{
 		bool demoCapture = Environment.GetCommandLineArgs().Contains("--captura-demo");
 		bool test = demoCapture || ArcadePerformanceEnabled || Environment.GetCommandLineArgs().Any(
@@ -144,33 +145,27 @@ internal partial class Program
 			Margin = Padding.Empty
 		};
 		rail.Controls.Add(nav);
-		Panel panel2 = new Panel();
-		panel2.Dock = DockStyle.Bottom;
-		panel2.Height = 151;
-		panel2.BackColor = GSide;
-		Panel panel3 = panel2;
+		var panel3 = new TableLayoutPanel
+		{
+			Dock = DockStyle.Bottom, Height = 162, BackColor = GSide,
+			ColumnCount = 1, RowCount = 4, Padding = new Padding(12, 4, 12, 8)
+		};
+		panel3.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+		for (int i = 0; i < 4; i++) panel3.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
 		rail.Controls.Add(panel3);
-		Button button = GButton("Configuración");
-		button.Dock = DockStyle.Bottom;
-		button.Height = 37;
-		button.FlatAppearance.BorderSize = 0;
-		button.BackColor = GSide;
-		panel3.Controls.Add(button);
-		var sofaToggle = GButton("Modo sofá");
-		sofaToggle.Dock = DockStyle.Bottom;
-		sofaToggle.Height = 37;
-		sofaToggle.FlatAppearance.BorderSize = 0;
-		panel3.Controls.Add(sofaToggle);
-		Button button2 = GButton("Gestionar plataformas");
-		button2.Dock = DockStyle.Top;
-		button2.Height = 37;
-		button2.FlatAppearance.BorderSize = 0;
-		panel3.Controls.Add(button2);
-		var moreFilters = GButton("Filtros");
-		moreFilters.Dock = DockStyle.Fill;
-		moreFilters.FlatAppearance.BorderSize = 0;
-		panel3.Controls.Add(moreFilters);
-		moreFilters.BringToFront();
+		var button = GButton("Configuración", icon: "settings");
+		var sofaToggle = GButton("Modo sofá", icon: "sofa");
+		var button2 = GButton("Gestionar plataformas", icon: "platforms");
+		var moreFilters = GButton("Filtros", icon: "filter");
+		InterfaceButton[] footerActions = { button2, moreFilters, button, sofaToggle };
+		for (int i = 0; i < footerActions.Length; i++)
+		{
+			InterfaceButton action = footerActions[i];
+			action.Dock = DockStyle.Fill;
+			action.AlignIconLeft = true;
+			action.Margin = new Padding(0, 0, 0, 4);
+			panel3.Controls.Add(action, 0, i);
+		}
 		void FitRailItems()
 		{
 			int dpi = Dpi(rail);
@@ -181,7 +176,7 @@ internal partial class Program
 		rail.SizeChanged += delegate
 		{
 			int dpi = Dpi(rail);
-			nav.Height = Math.Max(Px(40, dpi), rail.ClientSize.Height - Px(235, dpi));
+			nav.Height = Math.Max(Px(32, dpi), rail.ClientSize.Height - nav.Top - panel3.Height - Px(4, dpi));
 			nav.Width = Math.Max(0, rail.ClientSize.Width - Px(20, dpi));
 			FitRailItems();
 		};
@@ -210,9 +205,9 @@ internal partial class Program
 			Dock = DockStyle.Right, AutoSize = true, WrapContents = false, Margin = Padding.Empty,
 			FlowDirection = FlowDirection.LeftToRight
 		};
-		var groupingShortcut = GButton("Agrupar");
+		var groupingShortcut = GButton("Agrupar", icon: "group");
 		groupingShortcut.AccessibleName = "Agrupar biblioteca";
-		var actionsShortcut = GButton("Acciones");
+		var actionsShortcut = GButton("Acciones", icon: "actions");
 		actionsShortcut.AccessibleName = "Acciones de biblioteca";
 		viewActions.Controls.AddRange(new Control[] { groupingShortcut, actionsShortcut });
 		header.Controls.Add(title);
@@ -226,10 +221,10 @@ internal partial class Program
 		TableLayoutPanel tableLayoutPanel6 = tableLayoutPanel5;
 		tableLayoutPanel6.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 167f));
+		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 193f));
 		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 118f));
 		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 78f));
-		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84f));
+		tableLayoutPanel6.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 114f));
 		TextBox input = new TextBox
 		{
 			Dock = DockStyle.Fill,
@@ -250,7 +245,7 @@ internal partial class Program
 			AccessibleName = "Filtrar por plataforma",
 			Margin = new Padding(10, 0, 0, 0)
 		};
-		var clearSearch = GButton("×");
+		var clearSearch = GButton("×", icon: "search-clear", iconOnly: true);
 		clearSearch.Name = "ClearLibrarySearch";
 		clearSearch.AccessibleName = "Borrar búsqueda";
 		clearSearch.Dock = DockStyle.Right;
@@ -290,7 +285,7 @@ internal partial class Program
 		tableLayoutPanel6.Controls.Add(order, 2, 0);
 		tableLayoutPanel6.Controls.Add(count, 3, 0);
 		tableLayoutPanel4.Controls.Add(tableLayoutPanel6, 0, 1);
-		Button density = GButton(compactHome ? "Portadas" : "Lista");
+		var density = GButton(compactHome ? "Portadas" : "Lista", icon: compactHome ? "grid" : "list");
 		density.Dock = DockStyle.Fill;
 		density.AccessibleName = "Cambiar entre vista de lista y portadas";
 		density.Margin = new Padding(3, 0, 0, 12);
@@ -301,7 +296,7 @@ internal partial class Program
 		shelfHost.Controls.Add(shelf);
 		shelfHost.Controls.Add(grouped);
 		tableLayoutPanel4.Controls.Add(shelfHost, 0, 2);
-		TableLayoutPanel tableLayoutPanel7 = new TableLayoutPanel();
+		TableLayoutPanel tableLayoutPanel7 = new GameDetailsSurface();
 		tableLayoutPanel7.Dock = DockStyle.Fill;
 		tableLayoutPanel7.BackColor = GPanel;
 		tableLayoutPanel7.ColumnCount = 3;
@@ -310,7 +305,7 @@ internal partial class Program
 		tableLayoutPanel7.Margin = new Padding(0, 8, 0, 0);
 		TableLayoutPanel tableLayoutPanel8 = tableLayoutPanel7;
 		tableLayoutPanel8.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-		tableLayoutPanel8.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 109f));
+		tableLayoutPanel8.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 123f));
 		tableLayoutPanel8.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145f));
 		tableLayoutPanel8.RowStyles.Add(new RowStyle(SizeType.Absolute, 28f));
 		tableLayoutPanel8.RowStyles.Add(new RowStyle(SizeType.Absolute, 27f));
@@ -324,8 +319,8 @@ internal partial class Program
 		dTitle.AccessibleName = "Título seleccionado";
 		dSub.AccessibleName = "Plataforma y disponibilidad";
 		dNote.AccessibleName = "Detalles de la ficha";
-		Button star = GButton("Favorito");
-		Button play = GButton("Jugar", primary: true);
+		var star = GButton("Favorito", icon: "star");
+		var play = GButton("Jugar", primary: true, icon: "play");
 		play.AccessibleName = "Jugar al seleccionado";
 		var detailHints = new ToolTip { UseAnimation = !ReduceArcadeMotion, UseFading = !ReduceArcadeMotion };
 		foreach (Label line in new[] { dTitle, dSub, dNote })
@@ -359,7 +354,7 @@ internal partial class Program
 			Visible = false
 		};
 		tableLayoutPanel8.Controls.Add(launchChoice, 1, 2);
-		Button diagnosis = GButton("Diagnóstico");
+		var diagnosis = GButton("Diagnóstico", icon: "diagnostic");
 		diagnosis.Dock = DockStyle.Fill;
 		tableLayoutPanel8.Controls.Add(diagnosis, 2, 2);
 		void StyleLibrarySelector(ComboBox selector)
@@ -428,6 +423,7 @@ internal partial class Program
 				compactHome = view.Compact;
 				shelf.Compact = compactHome || compactByWindow;
 				density.Text = shelf.Compact ? "Portadas" : "Lista";
+				density.IconKey = shelf.Compact ? "grid" : "list";
 				grouping = Math.Max(0, Math.Min(3, view.Group));
 				advancedFilters = new LibraryFilters
 				{
@@ -442,6 +438,7 @@ internal partial class Program
 		const int recentMode = 8;
 		var recentOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 		var launchesInProgress = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		long lastLaunchRequest = 0;
 		Entry[] choices = Array.Empty<Entry>();
 		bool narrowLayout = false;
 		string[] query = Array.Empty<string>();
@@ -466,11 +463,13 @@ internal partial class Program
 			dNote.Text = catalogRecoveryMessage ?? (!string.IsNullOrEmpty(reason) ? reason : entry?.note ?? userStateError ?? "");
 			star.Enabled = selected != null;
 			bool favoriteSelected = selected != null && favorites.Contains(GameGroupId(selected));
-			star.Text = favoriteSelected ? "★ Favorito" : "☆ Favorito";
+			star.Text = "Favorito";
+			star.IconKey = favoriteSelected ? "star-filled" : "star";
 			star.AccessibleName = favoriteSelected ? "Quitar de favoritos" : "Añadir a favoritos";
 			bool launchInProgress = entry != null && launchesInProgress.Contains(entry.id);
 			play.Enabled = entry != null && !launchInProgress;
 			play.Text = launchInProgress ? "Abriendo…" : ActionLabel(entry);
+			play.IconKey = !launchInProgress && entry != null && String.IsNullOrEmpty(reason) ? "play" : "diagnostic";
 			play.AccessibleName = play.Text;
 			diagnosis.Enabled = entry != null;
 		};
@@ -633,6 +632,7 @@ internal partial class Program
 				compactHome = compact;
 				SavePersonalView();
 				density.Text = compact ? "Portadas" : "Lista";
+				density.IconKey = compact ? "grid" : "list";
 				render();
 			}
 			catch (IOException ex) { dNote.Text = ex.Message; }
@@ -656,7 +656,7 @@ internal partial class Program
 				nav.Controls.Add(label3);
 			}
 			int n = num2;
-			RailItem b = new RailItem(names[num2], (new[] { "▦", "↓", "☆", "◇", "▤", "!", "○", "▷", "↺" })[num2], -1, GAccent);
+			RailItem b = new RailItem(names[num2], (new[] { "library", "installed", "star", "emulator", "pc", "review", "owned", "demo", "recent" })[num2], -1, GAccent);
 			Action navigate = delegate
 			{
 				SavePersonalView();
@@ -673,7 +673,7 @@ internal partial class Program
 			buttons.Add(b);
 			nav.Controls.Add(b);
 		}
-		var personal = new RailItem("Mis colecciones", "＋", -1, GAccent);
+		var personal = new RailItem("Mis colecciones", "collections", -1, GAccent);
 		Action openCollections = () =>
 		{
 			SavePersonalView();
@@ -690,7 +690,7 @@ internal partial class Program
 		navigationActions.Add(personal, openCollections);
 		buttons.Add(personal);
 		nav.Controls.Add(personal);
-		var upcoming = new RailItem("Próximos juegos", "☷", -1, GAccent);
+		var upcoming = new RailItem("Próximos juegos", "queue", -1, GAccent);
 		Action openUpcoming = () =>
 		{
 			SavePersonalView();
@@ -813,6 +813,7 @@ internal partial class Program
 		{
 			Entry entry = requested ?? effective();
 			if (test || entry == null || !launchesInProgress.Add(entry.id)) return;
+			long launchRequest = ++lastLaunchRequest;
 			string selectionAtLaunch = effective()?.id;
 			updateDetails();
 			string reported = null;
@@ -824,7 +825,9 @@ internal partial class Program
 					if (!f.IsDisposed && effective()?.id == entry.id) dNote.Text = status;
 				}, () =>
 				{
-					if (!returnFocus || !TryReturnToArcade(f)) return;
+					if (!returnFocus || launchRequest != lastLaunchRequest) return;
+					bool returned = returnWindow != null ? returnWindow(f) : TryReturnToArcade(f);
+					if (!returned) return;
 					if (!String.Equals(effective()?.id, selectionAtLaunch, StringComparison.OrdinalIgnoreCase)) return;
 					Entry played = shelf.Entries.FirstOrDefault(x => GameGroupId(x) == GameGroupId(entry));
 					if (played != null)
@@ -1245,12 +1248,12 @@ internal partial class Program
 			navigation.TextChanged += (_, __) => shortcut.Text = navigation.Text;
 			navigationMenu.Opening += (_, _) => shortcut.Checked = navigation is RailItem item && item.Chosen;
 		}
-		Button navigationShortcut = GButton("☰");
+		var navigationShortcut = GButton("☰", icon: "menu", iconOnly: true);
 		navigationShortcut.AccessibleName = "Colecciones, plataformas y configuración";
 		navigationShortcut.Visible = false;
 		navigationShortcut.Click += (_, __) => navigationMenu.Show(navigationShortcut, new Point(navigationShortcut.Width, 0));
 		rail.Controls.Add(navigationShortcut);
-		var narrowSofaExit = GButton("↩");
+		var narrowSofaExit = GButton("↩", icon: "back", iconOnly: true);
 		narrowSofaExit.AccessibleName = "Salir del modo sofá";
 		narrowSofaExit.Visible = false;
 		narrowSofaExit.Click += (_, _) => toggleSofa();
@@ -1274,7 +1277,7 @@ internal partial class Program
 					: new Padding(px(24), px(16), px(24), px(12));
 				tableLayoutPanel4.RowStyles[0].Height = px(narrow ? 33 : 66);
 				tableLayoutPanel4.RowStyles[1].Height = px(narrow ? 53 : 48);
-				tableLayoutPanel4.RowStyles[3].Height = px(narrow ? 84 : sofaMode ? 150 : 116);
+				tableLayoutPanel4.RowStyles[3].Height = px(narrow ? 87 : sofaMode ? 150 : 120);
 				title.Font = narrow ? narrowTitleFont : normalTitleFont;
 				foreach (Control control in new Control[] { label, value, label2, value2, nav, panel3 })
 					control.Visible = !narrow;
@@ -1283,12 +1286,13 @@ internal partial class Program
 				ConfigureNarrowSofaExit(narrowSofaExit, narrow, sofaMode, dpi);
 				clearSearch.Width = px(29);
 				searchBox.Height = input.PreferredHeight;
-				groupingShortcut.Size = new Size(px(narrow ? 32 : 82), px(narrow ? 27 : 36));
-				actionsShortcut.Size = new Size(px(narrow ? 32 : 90), px(narrow ? 27 : 36));
-				groupingShortcut.Text = narrow ? "≡" : "Agrupar";
-				actionsShortcut.Text = narrow ? "⋯" : "Acciones";
+				groupingShortcut.Size = new Size(px(narrow ? 32 : 119), px(narrow ? 27 : 36));
+				actionsShortcut.Size = new Size(px(narrow ? 32 : 119), px(narrow ? 27 : 36));
+				star.IconOnly = narrow;
+				groupingShortcut.IconOnly = narrow;
+				actionsShortcut.IconOnly = narrow;
 				groupingShortcut.Margin = actionsShortcut.Margin = new Padding(px(4), px(2), 0, 0);
-				tableLayoutPanel8.ColumnStyles[1].Width = px(narrow ? 74 : 109);
+				tableLayoutPanel8.ColumnStyles[1].Width = px(narrow ? 74 : 123);
 				tableLayoutPanel8.ColumnStyles[2].Width = px(narrow ? 102 : 145);
 				tableLayoutPanel8.RowStyles[0].Height = px(narrow ? 23 : sofaMode ? 36 : 28);
 				tableLayoutPanel8.RowStyles[1].Height = px(narrow ? 20 : sofaMode ? 36 : 27);
@@ -1302,7 +1306,7 @@ internal partial class Program
 					ColumnStyle style = tableLayoutPanel6.ColumnStyles[col];
 					style.SizeType = narrow && col < 4 || col == 0 ? SizeType.Percent : SizeType.Absolute;
 					style.Width = col == 0 ? (narrow ? 25 : 100) : narrow && col < 4 ? 25
-						: px(new[] { 0, 167, 118, 78, 84 }[col]);
+						: px(narrow ? 84 : new[] { 0, 193, 118, 78, 114 }[col]);
 				}
 				tableLayoutPanel6.SetColumnSpan(searchBox, narrow ? 4 : 1);
 				tableLayoutPanel6.SetCellPosition(filter, new TableLayoutPanelCellPosition(narrow ? 0 : 1, narrow ? 1 : 0));
@@ -1324,6 +1328,7 @@ internal partial class Program
 			{
 				shelf.Compact = compact;
 				density.Text = compact ? "Portadas" : "Lista";
+				density.IconKey = compact ? "grid" : "list";
 				render();
 			}
 		};

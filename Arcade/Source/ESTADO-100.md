@@ -14,7 +14,7 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 6 | Diagnóstico de dependencias locales. | Evidencia técnica | El requisito ausente se identifica por nombre. Diagnóstico de lanzamiento y demo reproducible. |
 | 7 | Previsualización del plan de arranque. | Evidencia técnica | Diagnóstico muestra una vista del mismo plan que se usa al lanzar. Construir el plan no crea procesos. |
 | 8 | Reintento desde el diagnóstico. | Evidencia técnica | Fixture WinForms de dos ediciones agrupadas: cancelar conserva las rutas y reintentar arranca la edición reparada con un clic, aunque la otra sea la preferida. |
-| 9 | Recuperar el foco al terminar. | Parcial | Solo se recupera la ficha al volver efectivamente a Arcade y si la selección no cambió. Un ensayo aislado verifica foco previo, autorización o denegación, restauración minimizada y bloqueo de ventana. Falta el traspaso de foco entre ventanas visibles. |
+| 9 | Recuperar el foco al terminar. | Parcial | Solo el último arranque solicitado puede pedir retorno. Dos procesos de prueba confirman que el cierre anterior no solicita foco. Verificados foco previo, denegación, restauración y bloqueo en ensayos aislados. Falta el traspaso de foco entre ventanas visibles. |
 | 10 | Informe local por intento. | Evidencia técnica | Historial exporta intento con campos saneados. Fixture excluye rutas, nombres y credenciales ficticias. |
 | 11 | Registrar y gestionar varias raíces de juegos locales. | Evidencia técnica | Alta, retirada y conservación de fichas en el fixture de bibliotecas portátiles. |
 | 12 | Reubicar una biblioteca completa. | Evidencia técnica | Previsualización de reubicación y restauración byte a byte. Las fichas ajenas no cambian. |

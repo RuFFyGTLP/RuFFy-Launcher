@@ -156,7 +156,13 @@ internal partial class Program
 			}
 			using (Font iconFont = Typeface(8f, FontStyle.Bold))
 			{
-				TextRenderer.DrawText(graphics, mark, iconFont, rectangle, ArcadeHighContrast ? GInk : accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
+				Color ink = ArcadeHighContrast ? GInk : accent;
+				int size = func(13);
+				var symbol = new Rectangle(rectangle.Left + (rectangle.Width - size) / 2,
+					rectangle.Top + (rectangle.Height - size) / 2, size, size);
+				if (!ArcadeIcons.Draw(graphics, mark, symbol, ink))
+					TextRenderer.DrawText(graphics, mark, iconFont, rectangle, ink,
+						TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
 			}
 			using (Font labelFont = Typeface(9f, flag ? FontStyle.Bold : FontStyle.Regular))
 			{
@@ -1035,9 +1041,9 @@ internal partial class Program
 		return label;
 	}
 
-	private static Button GButton(string s, bool primary = false)
+	private static InterfaceButton GButton(string s, bool primary = false, string icon = null, bool iconOnly = false)
 	{
-		Button button = new Button();
+		var button = new InterfaceButton { IconKey = icon, IconOnly = iconOnly };
 		button.Text = s;
 		button.UseMnemonic = false;
 		button.FlatStyle = FlatStyle.Flat;
@@ -1045,7 +1051,7 @@ internal partial class Program
 		button.ForeColor = primary ? (ArcadeHighContrast && SystemInformation.HighContrast ? SystemColors.HighlightText : GBack) : GInk;
 		button.Font = Typeface(10f, FontStyle.Bold);
 		button.Cursor = Cursors.Hand;
-		Button button2 = button;
+		var button2 = button;
 		button2.FlatAppearance.BorderColor = (primary ? GAccent : GEdge);
 		button2.FlatAppearance.MouseOverBackColor = ArcadeHighContrast ? button.BackColor :
 			(primary ? Color.FromArgb(226, 204, 254) : Color.FromArgb(51, 46, 65));
