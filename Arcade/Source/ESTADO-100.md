@@ -34,7 +34,7 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 26 | Comparar partidas antes de restaurar. | Evidencia técnica | Fixture verifica diferencias de archivos añadidos, cambiados y retirados y restaura la copia. |
 | 27 | Exportar e importar una copia portátil. | Evidencia técnica | Importación en otro perfil de prueba y de manifiesto verificado. El ZIP alterado se rechaza. |
 | 28 | Marcar versiones conocidas de un emulador. | Evidencia técnica | Registro de versión y huella ligado a un perfil. Fixture detecta el cambio de binario. |
-| 29 | Configurar controles y vídeo por juego cuando el motor lo permita. | Parcial | Dos procesos sintéticos Dolphin leen controles y vídeo diferentes desde sus directorios de usuario. Cemu separa dos carpetas mlc01. Al reactivar un perfil propio se recupera su carpeta válida. Queda el ensayo con motores y juegos reales. |
+| 29 | Configurar controles y vídeo por juego cuando el motor lo permita. | Evidencia técnica | Dos programas propios arrancan con el Dolphin real. El título del motor confirma Null y Software Renderer según el perfil. Una consulta del puerto emulado recibe respuesta según Always Connected. Cemu conserva la comprobación sintética de mlc01. |
 | 30 | Ficha de compatibilidad personal. | Evidencia técnica | Ficha de compatibilidad registra estado, fecha, huella y evidencia de sesión cuando existe. |
 | 31 | Identidad estable ante cambios de título. | Evidencia técnica | Título de origen, ID y ajustes manuales separados. Material de prueba del acceso estable. |
 | 32 | Cola de posibles duplicados. | Evidencia técnica | Cola con causa y confianza. Fixture incluye demo y edición, y conserva descartes independientes. |

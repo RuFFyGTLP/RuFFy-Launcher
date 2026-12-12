@@ -149,3 +149,7 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 
 - **22.** Arcade antepone el perfil de Dolphin a los argumentos de la ficha para que el separador de opciones no lo anule. Los alias conflictivos reciben un diagnóstico antes de ejecutar. Dos arranques con Dolphin real en escritorio alternativo generaron configuración, registros y SRAM en perfiles separados, conservando el primero al probar el segundo.
 - **29.** Se mantiene la comprobación sintética de controles y vídeo. El ensayo del motor real usó el backend sin render para verificar el arranque y la separación de perfiles. Falta observar ajustes distintos de controles y vídeo al jugar.
+
+### Verificación de controles y vídeo · 12 de diciembre de 2026
+
+**29.** Se ejecutaron dos programas propios con el Dolphin instalado y el plan de arranque de Arcade 1.5.1. El motor publicó Null en el perfil azul y Software Renderer en el verde. La misma consulta del programa al puerto emulado produjo respuesta sólo en el perfil configurado como siempre conectado. Los archivos originales del motor y los perfiles del usuario quedan fuera de la prueba. [Backend activo en Dolphin](https://github.com/dolphin-emu/dolphin/blob/master/Source/Core/Core/Core.cpp#L832) · [Respuesta del puerto](https://github.com/dolphin-emu/dolphin/blob/master/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp#L35)

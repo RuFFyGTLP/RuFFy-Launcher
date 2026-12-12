@@ -1,7 +1,8 @@
 ﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Dolphin,
-    [string]$Executable = (Join-Path $PSScriptRoot '..\RuFFy Arcade.exe')
+    [string]$Executable = (Join-Path $PSScriptRoot '..\RuFFy Arcade.exe'),
+    [switch]$Ajustes
 )
 $ErrorActionPreference = 'Stop'
 $dolphinPath = (Resolve-Path -LiteralPath $Dolphin).ProviderPath
@@ -11,7 +12,9 @@ if ([IO.Path]::GetFileName($dolphinPath) -ne 'Dolphin.exe') {
 }
 if ($PSVersionTable.PSEdition -eq 'Core') {
     $shell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-    & $shell -NoLogo -NoProfile -File $PSCommandPath -Dolphin $dolphinPath -Executable $launcherPath
+    $parameters = @('-Dolphin', $dolphinPath, '-Executable', $launcherPath)
+    if ($Ajustes) { $parameters += '-Ajustes' }
+    & $shell -NoLogo -NoProfile -File $PSCommandPath @parameters
     exit $LASTEXITCODE
 }
 
@@ -53,7 +56,11 @@ public static class IsolatedDolphin
  [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle,uint timeout);
  [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process,uint code);
  [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr handle,out uint code);
- public static void Run(string executable,string args,string cwd)
+ delegate bool EnumWindow(IntPtr window,IntPtr parameter);
+ [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr desktop,EnumWindow callback,IntPtr parameter);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out int process);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr window,StringBuilder title,int length);
+ public static string Run(string executable,string args,string cwd,string backend)
  {
   string name="RuFFy-Dolphin-"+Guid.NewGuid().ToString("N");
   IntPtr desktop=CreateDesktop(name,IntPtr.Zero,IntPtr.Zero,0,0x000F01FF,IntPtr.Zero);
@@ -67,14 +74,33 @@ public static class IsolatedDolphin
     throw new Win32Exception(Marshal.GetLastWin32Error());
    try
    {
-    if(WaitForSingleObject(child.Process,12000)!=0)
+    string proof=null;
+    var titles=new System.Collections.Generic.HashSet<string>();
+    var timeout=System.Diagnostics.Stopwatch.StartNew();
+    while(WaitForSingleObject(child.Process,50)!=0)
     {
-     TerminateProcess(child.Process,1);
-     WaitForSingleObject(child.Process,5000);
-     throw new TimeoutException("Dolphin no finalizó el programa propio.");
+     if(timeout.ElapsedMilliseconds>18000)
+     {
+      TerminateProcess(child.Process,1);
+      WaitForSingleObject(child.Process,5000);
+      throw new TimeoutException("Dolphin no finalizó el programa propio.");
+     }
+     if(backend!=null && backend.Length!=0) EnumDesktopWindows(desktop,(window,data)=>{
+      int owner; GetWindowThreadProcessId(window,out owner);
+      if(owner!=child.ProcessId) return true;
+      var title=new StringBuilder(512);
+      GetWindowText(window,title,title.Capacity);
+      if(title.Length!=0) titles.Add(title.ToString());
+      if(title.ToString().Contains(" | "+backend+" | ")) proof=title.ToString();
+      return true;
+     },IntPtr.Zero);
     }
     uint code;
     if(!GetExitCodeProcess(child.Process,out code)||code!=0) throw new InvalidOperationException("Salida de Dolphin: "+code);
+    if(!String.IsNullOrEmpty(backend) && proof==null)
+     throw new InvalidOperationException("No se observó en ejecución el backend " + backend +
+         ". Títulos observados: " + String.Join("; ", titles));
+    return proof;
    }
    finally {CloseHandle(child.Thread);CloseHandle(child.Process);}
   }
@@ -97,9 +123,18 @@ foreach($slot in 'azul','verde'){
  $id='dolphin-prueba-'+$slot
  $dol=Join-Path $root ($id+'.dol')
  $bytes=[byte[]]::new(288)
- # Cabecera DOL mínima y cuatro instrucciones PowerPC propias. El salto final
- # llama al punto de salida para homebrew de Dolphin.
+ # Cabecera DOL mínima. El programa de ajustes consulta el puerto 1 de GameCube,
+ # espera a que se publique el backend activo, y sale mediante el punto homebrew.
  $words=@{0='100';72='80003100';144='20';224='80003100';256='3C608000';260='60631800';264='7C6903A6';268='4E800420'}
+ if ($Ajustes) {
+     $bytes = [byte[]]::new(320)
+     $words = @{
+         0='100'; 72='80003100'; 144='40'; 224='80003100'
+         256='3C80CC00'; 260='3C604000'; 264='90646480'; 268='3C600003'; 272='60630801'; 276='90646434'
+         280='3C601800'; 284='7C6903A6'; 288='42000000'
+         292='3C608000'; 296='60631800'; 300='7C6903A6'; 304='4E800420'
+     }
+ }
  foreach($offset in $words.Keys){
   $word=[BitConverter]::GetBytes([Convert]::ToUInt32($words[$offset],16))
   [Array]::Reverse($word); [Array]::Copy($word,0,$bytes,$offset,4)
@@ -108,20 +143,32 @@ foreach($slot in 'azul','verde'){
  $profile=Join-Path $root ('Perfil-'+$slot)
  $config=Join-Path $profile 'Config'
  $null=New-Item -ItemType Directory -Path $config -Force
- [IO.File]::WriteAllLines((Join-Path $config 'Logger.ini'),[string[]]@('[Options]','WriteToFile = True','Verbosity = 4','[Logs]','BOOT = True','MASTER = True'))
+ [IO.File]::WriteAllLines((Join-Path $config 'Logger.ini'),[string[]]@('[Options]','WriteToFile = True','Verbosity = 4','[Logs]','BOOT = True','MASTER = True','SI = True'))
  [IO.File]::WriteAllLines((Join-Path $config 'Dolphin.ini'),[string[]]@('[Analytics]','PermissionAsked = True','Enabled = False','[AutoUpdate]','UpdateTrack =','[Interface]','ConfirmStop = False','[DSP]','Backend = No Audio Output'))
+ $driver = if($slot -eq 'azul') {'Null'} else {'Software Renderer'}
+ $pad = if($slot -eq 'azul') {'True'} else {'False'}
+ [IO.File]::AppendAllLines((Join-Path $config 'Dolphin.ini'),[string[]]@('[Core]',"GFXBackend = $driver",'SIDevice0 = 6'))
+ [IO.File]::WriteAllLines((Join-Path $config 'GCPadNew.ini'),[string[]]@('[GCPad1]','Device = Fixture/99/Inexistente',"Options/Always Connected = $pad"))
  $entry=[Activator]::CreateInstance($assembly.GetType('Entry',$true),$true)
  $entry.id=$id
  $entry.title=$id
  $entry.system='Dolphin'
  $entry.exe=$motorExe
  $entry.required=[string[]]@($dol)
- $entry.args=[string[]]@('--batch','--exec',$dol,'--video_backend','Null','--')
+ $entry.args=[string[]]@('--batch','--exec',$dol,'--')
  $null=$setProfile.Invoke($null,[object[]]@($entry.PSObject.BaseObject,$true,[string]$profile))
  $plan=$planMethod.Invoke($null,@($entry.PSObject.BaseObject))
- [IsolatedDolphin]::Run($plan.FileName,$plan.Arguments,$plan.WorkingDirectory)
+ $expectedDriver = if ($Ajustes) { $driver } else { $null }
+ $titleProof = [IsolatedDolphin]::Run($plan.FileName,$plan.Arguments,$plan.WorkingDirectory,$expectedDriver)
  $log=Join-Path $profile 'Logs\dolphin.log'
  if(!(Test-Path -LiteralPath $log) -or !(Get-Content -LiteralPath $log -Raw).Contains($id)){throw 'El perfil no registró el escenario previsto'}
+ if ($Ajustes) {
+     $answered = (Get-Content -LiteralPath $log -Raw).Contains('PAD - Direct (Request length: 3)')
+     if ($answered -ne ($slot -eq 'azul')) {
+         throw "El puerto de mando de $slot no respondió según el ajuste previsto."
+     }
+     Write-Output "Backend observado: $titleProof. Respuesta del mando emulado: $answered."
+ }
  $sram = Join-Path $profile 'GC\SRAM.raw'
  if (!(Test-Path -LiteralPath $sram -PathType Leaf) -or (Get-Item -LiteralPath $sram).Length -le 0) {
      throw 'El arranque no guardó la SRAM en el perfil.'
