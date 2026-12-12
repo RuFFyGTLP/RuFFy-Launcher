@@ -208,78 +208,244 @@ internal partial class Program
 
     private static void ShowLibraryMaintenance(Form parent, IEnumerable<Entry> games, Action<Entry> openGame = null)
     {
-        using (var dialog = new Form
+        using Form dialog = CreateLibraryMaintenance(parent, games, openGame);
+        try { dialog.ShowDialog(parent); }
+        finally { groupAliases = null; }
+    }
+
+    private static Form CreateLibraryMaintenance(Form parent, IEnumerable<Entry> games, Action<Entry> openGame)
+    {
+        var dialog = new Form
         {
-            Text = "Plataformas y detección",
-            StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(780, 560),
-            MinimumSize = new Size(560, 460),
+            Text = "Gestión",
+            StartPosition = FormStartPosition.Manual,
+            ClientSize = new Size(700, 500),
+            AutoScaleDimensions = new SizeF(96, 96),
+            AutoScaleMode = AutoScaleMode.Dpi,
+            ShowInTaskbar = false,
             BackColor = GSide,
             ForeColor = GInk,
             Font = Typeface(10f, FontStyle.Regular)
-        })
+        };
+        Icon icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        dialog.Icon = icon;
+        dialog.Disposed += (_, _) => icon?.Dispose();
+        dialog.Load += (_, _) =>
         {
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(12) };
+            Rectangle work = Screen.FromControl(parent).WorkingArea;
+            dialog.MinimumSize = new Size(Math.Min(Px(440, Dpi(dialog)), work.Width), Math.Min(Px(320, Dpi(dialog)), work.Height));
+            dialog.Size = new Size(Math.Min(dialog.Width, work.Width), Math.Min(dialog.Height, work.Height));
+            dialog.Location = new Point(
+                Math.Max(work.Left, Math.Min(work.Right - dialog.Width, parent.Left + (parent.Width - dialog.Width) / 2)),
+                Math.Max(work.Top, Math.Min(work.Bottom - dialog.Height, parent.Top + (parent.Height - dialog.Height) / 2)));
+        };
+        try
+        {
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(14)
+            };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 54));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 46));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true };
-            var changes = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, AccessibleName = "Cambios detectados" };
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 51));
+            var title = GLabel("Gestión de Arcade", 19f, GInk, bold: true);
+            title.AutoSize = true;
+            title.Margin = new Padding(2, 0, 0, 10);
+            layout.Controls.Add(title, 0, 0);
+
+            var navigation = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = Padding.Empty };
+            var content = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 8) };
+            layout.Controls.Add(navigation, 0, 1);
+            layout.Controls.Add(content, 0, 2);
+            var sections = new List<(InterfaceButton Button, Control Page)>();
+            void SelectSection(int selected)
+            {
+                for (int i = 0; i < sections.Count; i++)
+                {
+                    var (button, page) = sections[i];
+                    bool current = i == selected;
+                    page.Visible = current;
+                    button.BackColor = current ? GAccent : GPanel;
+                    button.ForeColor = current ? (ArcadeHighContrast && SystemInformation.HighContrast ? SystemColors.HighlightText : GBack) : GInk;
+                    button.FlatAppearance.BorderColor = current ? GAccent : GEdge;
+                    button.AccessibleDescription = current ? "Sección actual" : "";
+                }
+            }
+
+            void AddSection(string label, Control page)
+            {
+                int index = sections.Count;
+                var button = GButton(label);
+                button.Dock = DockStyle.Fill;
+                button.Margin = new Padding(2);
+                button.Click += (_, _) => SelectSection(index);
+                navigation.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+                navigation.Controls.Add(button, index, 0);
+                page.Dock = DockStyle.Fill;
+                page.Visible = false;
+                content.Controls.Add(page);
+                sections.Add((button, page));
+            }
+
+            var detection = new TableLayoutPanel { ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
+            detection.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            detection.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
+            detection.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            detection.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            var commands = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Margin = Padding.Empty };
+            commands.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            commands.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            commands.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            commands.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            detection.Controls.Add(commands, 0, 0);
+            var changes = new CheckedListBox
+            {
+                Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false, Margin = Padding.Empty,
+                AccessibleName = "Cambios detectados", BackColor = GPanel, ForeColor = GInk, BorderStyle = BorderStyle.FixedSingle
+            };
             var details = new TextBox
             {
-                Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both,
-                WordWrap = false, AccessibleName = "Informe de plataformas"
+                Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+                WordWrap = true, AccessibleName = "Informe de plataformas", BackColor = GPanel, ForeColor = GInk,
+                BorderStyle = BorderStyle.FixedSingle, Margin = Padding.Empty
             };
-            var status = GLabel(catalogRecoveryMessage ?? "Selecciona Buscar instalaciones para previsualizar cambios.", 9f, GFog);
+            void AddReport(string label, Control control, int row)
+            {
+                var panel = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(2, 6, 2, 0) };
+                panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+                var heading = GLabel(label, 9.5f, GInk, bold: true);
+                heading.AutoSize = true;
+                heading.Margin = new Padding(0, 0, 0, 4);
+                panel.Controls.Add(heading, 0, 0);
+                panel.Controls.Add(control, 0, 1);
+                detection.Controls.Add(panel, 0, row);
+            }
+            AddReport("Cambios detectados", changes, 1);
+            AddReport("Informe de plataformas", details, 2);
+            AddSection("Detección", detection);
+
+            TableLayoutPanel ActionPage(string label)
+            {
+                var viewport = new Panel { AutoScroll = true, Padding = new Padding(2) };
+                var rows = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1 };
+                rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                viewport.Controls.Add(rows);
+                AddSection(label, viewport);
+                return rows;
+            }
+            var libraries = ActionPage("Bibliotecas");
+            var catalog = ActionPage("Catálogo");
+            var arcade = ActionPage("Arcade");
+
+            InterfaceButton ActionButton(string label, string glyph, bool primary = false)
+            {
+                var button = GButton(label, primary, glyph);
+                button.AlignIconLeft = true;
+                button.Dock = DockStyle.Fill;
+                button.Margin = new Padding(2, 2, 2, 4);
+                return button;
+            }
+            Button AddAction(TableLayoutPanel page, string label, string glyph)
+            {
+                int row = page.RowStyles.Count;
+                page.RowCount = row + 1;
+                page.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
+                var button = ActionButton(label, glyph);
+                page.Controls.Add(button, 0, row);
+                return button;
+            }
+            var scan = ActionButton("Buscar instalaciones", "filter", primary: true);
+            var apply = ActionButton("Aplicar selección", "installed");
+            var restore = ActionButton("Deshacer cambio", "back");
+            commands.Controls.Add(scan, 0, 0);
+            commands.Controls.Add(apply, 1, 0);
+            commands.Controls.Add(restore, 0, 1);
+
+            var portable = AddAction(libraries, "Bibliotecas locales", "library");
+            var folder = AddAction(libraries, "Añadir biblioteca Steam", "collections");
+            var steam = AddAction(libraries, "Cuenta Steam", "owned");
+            var galaxy = AddAction(libraries, "Actualizar Galaxy", "recent");
+
+            var manual = AddAction(catalog, "Añadir o editar juego", "pc");
+            var metadata = AddAction(catalog, "Editar metadatos", "list");
+            var batch = AddAction(catalog, "Editar por lotes", "grid");
+            var quality = AddAction(catalog, "Campos pendientes", "review");
+            var editions = AddAction(catalog, "Vincular ediciones", "group");
+            var relationships = AddAction(catalog, "Relaciones y duplicados", "collections");
+            var thumbnails = AddAction(catalog, "Miniaturas", "grid");
+
+            var history = AddAction(arcade, "Historial de arranques", "recent");
+            var transfer = AddAction(arcade, "Transferir configuración", "settings");
+            var auxiliary = AddAction(arcade, "Complementos y herramientas", "platforms");
+            var update = AddAction(arcade, "Instalar actualización", "installed");
+            var about = AddAction(arcade, "Estado y ayuda", "diagnostic");
+
+            var status = GLabel(catalogRecoveryMessage ?? "Busca instalaciones para revisar los cambios antes de aplicarlos.", 9f, GFog);
             status.Dock = DockStyle.Fill;
-            status.AutoSize = true;
-            layout.Controls.Add(buttons, 0, 0);
-            layout.Controls.Add(changes, 0, 1);
-            layout.Controls.Add(details, 0, 2);
-            var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true };
+            status.AutoSize = false;
+            status.TextAlign = ContentAlignment.MiddleLeft;
+            status.Margin = new Padding(2, 0, 6, 0);
+            var statusHint = new ToolTip();
+            statusHint.SetToolTip(status, status.Text);
+            status.TextChanged += (_, _) => statusHint.SetToolTip(status, status.Text);
+            dialog.Disposed += (_, _) => statusHint.Dispose();
+            var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+            footer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 115));
-            var cancel = GButton("Cancelar");
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 114));
+            var cancel = GButton("Cerrar");
             cancel.Dock = DockStyle.Fill;
+            cancel.MinimumSize = new Size(0, 35);
             footer.Controls.Add(status, 0, 0);
             footer.Controls.Add(cancel, 1, 0);
             layout.Controls.Add(footer, 0, 3);
             dialog.Controls.Add(layout);
+            dialog.CancelButton = cancel;
+            cancel.DialogResult = DialogResult.None;
 
-            Button AddButton(string label)
+            void SizeSections(int dpi)
             {
-                Button button = GButton(label);
-                button.AutoSize = true;
-                button.MinimumSize = new Size(118, 34);
-                buttons.Controls.Add(button);
-                return button;
+                int px(int value) => Px(value, dpi);
+                layout.SuspendLayout();
+                layout.Padding = new Padding(px(14));
+                title.Margin = new Padding(px(2), 0, 0, px(10));
+                layout.RowStyles[1].Height = px(43);
+                layout.RowStyles[3].Height = px(51);
+                content.Margin = new Padding(0, px(8), 0, px(8));
+                detection.RowStyles[0].Height = px(86);
+                footer.ColumnStyles[1].Width = px(114);
+                cancel.MinimumSize = new Size(0, px(35));
+                status.Margin = new Padding(px(2), 0, px(6), 0);
+                cancel.Margin = new Padding(px(2), px(7), px(2), px(7));
+                foreach (var (button, _) in sections)
+                    button.Margin = new Padding(px(2));
+                foreach (var page in new[] { libraries, catalog, arcade })
+                {
+                    page.Parent.Padding = new Padding(px(2));
+                    foreach (RowStyle row in page.RowStyles) row.Height = px(43);
+                }
+                foreach (var page in new[] { commands, libraries, catalog, arcade })
+                    foreach (Control button in page.Controls)
+                        button.Margin = new Padding(px(2), px(2), px(2), px(4));
+                layout.ResumeLayout(true);
             }
-
-            var scan = AddButton("Buscar instalaciones");
-            var apply = AddButton("Aplicar selección");
-            var restore = AddButton("Deshacer último cambio");
-            var folder = AddButton("Añadir biblioteca Steam");
-            var galaxy = AddButton("Actualizar Galaxy");
-            var steam = AddButton("Cuenta Steam");
-            var history = AddButton("Historial de arranques");
-            var editions = AddButton("Vincular ediciones");
-            var portable = AddButton("Bibliotecas locales");
-            var manual = AddButton("Añadir o editar juego");
-            var metadata = AddButton("Editar metadatos");
-            var transfer = AddButton("Transferir configuración");
-            var quality = AddButton("Campos pendientes");
-            var relationships = AddButton("Relaciones y duplicados");
-            var batch = AddButton("Editar por lotes");
-            var about = AddButton("Estado y ayuda");
-            var auxiliary = AddButton("Complementos y herramientas");
-            var thumbnails = AddButton("Miniaturas");
-            var update = AddButton("Instalar actualización");
+            dialog.Load += (_, _) => SizeSections(Dpi(dialog));
+            dialog.DpiChanged += (_, e) => SizeSections(e.DeviceDpiNew);
+            SelectSection(0);
             ScanReport preview = null;
             bool busy = false;
             Action requestCancel = null;
             cancel.Click += (_, _) =>
             {
+                if (!busy)
+                {
+                    dialog.Close();
+                    return;
+                }
                 if (requestCancel == null) return;
                 try
                 {
@@ -292,11 +458,15 @@ internal partial class Program
 
             void UpdateControls()
             {
-                buttons.Enabled = !busy;
+                navigation.Enabled = content.Enabled = !busy;
                 changes.Enabled = !busy;
-                scan.Enabled = restore.Enabled = folder.Enabled = galaxy.Enabled = steam.Enabled = !IsArcadeDemo;
+                bool canChangeSources = !IsArcadeDemo && !busy;
+                scan.Enabled = restore.Enabled = folder.Enabled = galaxy.Enabled = steam.Enabled = canChangeSources;
+                scan.BackColor = canChangeSources ? GAccent : GPanel;
+                scan.FlatAppearance.BorderColor = canChangeSources ? GAccent : GEdge;
                 apply.Enabled = !IsArcadeDemo && !busy && preview?.changes?.Count > 0;
-                cancel.Enabled = busy && requestCancel != null;
+                cancel.Text = busy ? "Cancelar" : "Cerrar";
+                cancel.Enabled = !busy || requestCancel != null;
             }
 
             void ShowSync()
@@ -470,10 +640,10 @@ internal partial class Program
             about.Click += (_, _) => ShowArcadeStatus(dialog, games.ToArray(), new[]
             {
                 new KeyValuePair<string, Action>("Versión e integridad", () => ShowArcadeAbout(dialog)),
-                new KeyValuePair<string, Action>("Fuentes y sincronización", ShowSync),
+                new KeyValuePair<string, Action>("Fuentes y sincronización", () => { ShowSync(); SelectSection(0); }),
                 new KeyValuePair<string, Action>("Historial de arranques", () => ShowSessionHistory(dialog, games)),
                 new KeyValuePair<string, Action>("Campos pendientes", () => openFromPanel(ShowCatalogQuality(dialog, games))),
-                new KeyValuePair<string, Action>("Conservar o restaurar catálogo", () => restore.PerformClick())
+                new KeyValuePair<string, Action>("Conservar o restaurar catálogo", () => { SelectSection(0); restore.PerformClick(); })
             });
             auxiliary.Click += (_, _) => ShowAuxiliaryContent(dialog, games, entry => ShowLaunchDiagnosis(dialog, entry));
             thumbnails.Click += (_, _) => ShowThumbnailOptions(dialog);
@@ -483,8 +653,12 @@ internal partial class Program
             try { ShowSync(); }
             catch (Exception error) { status.Text = error.Message; }
             UpdateControls();
-            dialog.ShowDialog(parent);
-            groupAliases = null;
+            return dialog;
+        }
+        catch
+        {
+            dialog.Dispose();
+            throw;
         }
     }
 }

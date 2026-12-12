@@ -192,3 +192,7 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 - Se repararon caracteres dañados en los textos de bibliotecas locales y de la comprobación de ventanas.
 
 - **57.** Con el binario instalado 1.5.9 se escribió una consulta mediante mensajes de teclado en un escritorio aislado. Flecha abajo aplicó el filtro y enfocó la ficha. UIA expuso el recuento filtrado, la ficha seleccionada con plataforma y disponibilidad, y la acción Jugar. Intro inició un ejecutable sintético que escribió un marcador. Pendiente el recorrido escuchado con Narrador.
+
+## Entrega 1.5.10 · 12 de diciembre de 2026
+
+- **Interfaz.** La ventana Gestión separa Detección, Bibliotecas, Catálogo y Arcade, con vista previa e informe en Detección y un botón Cerrar fijo. Se verificaron la navegación de las cuatro secciones y el ancho de sus controles en una ventana estrecha al 300 %.

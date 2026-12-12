@@ -349,6 +349,70 @@ internal partial class Program
             Require(cancelled, "Atrás cierra el historial desde el filtro de fecha.");
         });
 
+        GamepadContrastFixture.RunOnHiddenDesktop(() =>
+        {
+            using var owner = new Form();
+            using Form management = CreateLibraryMaintenance(owner, new[] { first, second }, null);
+            IEnumerable<Control> ControlsInside(Control parent)
+            {
+                foreach (Control child in parent.Controls)
+                {
+                    yield return child;
+                    foreach (Control descendant in ControlsInside(child)) yield return descendant;
+                }
+            }
+
+            Exception failure = null;
+            management.Shown += (_, __) =>
+            {
+                try
+                {
+                    int dpi = Dpi(management);
+                    management.ClientSize = new Size(Px(440, dpi), Px(365, dpi));
+                    management.PerformLayout();
+                    var buttons = ControlsInside(management).OfType<InterfaceButton>().ToArray();
+                    InterfaceButton Button(string label) => buttons.Single(button => button.Text == label);
+                    void CheckPage(string section, string action, string image)
+                    {
+                        Button(section).PerformClick();
+                        var visible = buttons.Where(button => button.Visible).ToArray();
+                        Rectangle client = management.RectangleToScreen(management.ClientRectangle);
+                        Require(visible.All(button =>
+                        {
+                            Rectangle area = button.RectangleToScreen(button.ClientRectangle);
+                            return area.Left >= client.Left && area.Right <= client.Right;
+                        }), "Los controles de " + section + " permanecen dentro del ancho de la ventana.");
+                        Require(Button(action).Visible && Button(section).AccessibleDescription == "Sección actual",
+                            "La sección " + section + " muestra sus acciones en una ventana estrecha.");
+                        Require(visible.All(button =>
+                            TextRenderer.MeasureText(button.Text, button.Font).Width + Px(button.IconKey == null ? 22 : 46, dpi) <= button.Width),
+                            "Los rótulos de " + section + " caben completos en sus botones. DPI=" + dpi + ". " + String.Join(", ", visible.Select(b => b.Text + "=" + b.Width + "/" + TextRenderer.MeasureText(b.Text, b.Font).Width)));
+                        if (image != null)
+                        {
+                            Size narrow = management.ClientSize;
+                            management.ClientSize = new Size(Px(535, dpi), Px(465, dpi));
+                            Button(section).Focus();
+                            using var screenshot = RenderHiddenControl(management.Controls[0]);
+                            screenshot.Save(Path.Combine(fixture, image));
+                            management.ClientSize = narrow;
+                        }
+                    }
+                    CheckPage("Detección", "Buscar instalaciones", "Gestion-deteccion.png");
+                    CheckPage("Bibliotecas", "Bibliotecas locales", null);
+                    CheckPage("Catálogo", "Relaciones y duplicados", "Gestion-catalogo.png");
+                    CheckPage("Arcade", "Instalar actualización", null);
+                    Button("Cerrar").PerformClick();
+                }
+                catch (Exception error)
+                {
+                    failure = error;
+                    management.Close();
+                }
+            };
+            management.ShowDialog(owner);
+            if (failure != null) throw failure;
+        });
+
         using (var grouped = new GroupedLibraryView())
         {
             _ = grouped.Handle;
