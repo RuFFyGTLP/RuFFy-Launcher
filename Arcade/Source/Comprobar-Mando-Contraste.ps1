@@ -307,17 +307,27 @@ internal partial class Program
                 "La portada ausente usa el fondo uniforme de alto contraste al renderizar.");
             card.Art = new Bitmap(1, 1);
             ((Bitmap)card.Art).SetPixel(0, 0, Color.Magenta);
+            card.Game.system = "";
             using var plainCover = RenderHiddenControl(card);
+            card.Game.system = "Switch: adaptación";
+            using var platformCover = RenderHiddenControl(card);
             card.SetPresentation(false, true);
             using var favoriteCover = RenderHiddenControl(card);
-            int opaquePixels = 0;
-            for (int y = Px(12, dpiPoster); y < Px(26, dpiPoster); y++)
-                for (int x = card.Width - Px(28, dpiPoster); x < card.Width - Px(12, dpiPoster); x++)
-                    if (plainCover.GetPixel(x, y).ToArgb() != GBack.ToArgb() &&
-                        favoriteCover.GetPixel(x, y).ToArgb() == GBack.ToArgb())
-                        opaquePixels++;
-            Require(opaquePixels > 20,
-                "La insignia de favorito tiene fondo opaco sobre portada al renderizar.");
+            int artworkBottom = card.Height - Px(3, dpiPoster) - Px(Poster.ArtworkFooterHeight, dpiPoster);
+            int artworkChanges = 0;
+            int platformPixels = 0;
+            int favoritePixels = 0;
+            for (int y = 0; y < card.Height; y++)
+                for (int x = 0; x < card.Width; x++)
+                {
+                    bool platformChanged = platformCover.GetPixel(x, y).ToArgb() != plainCover.GetPixel(x, y).ToArgb();
+                    bool favoriteChanged = favoriteCover.GetPixel(x, y).ToArgb() != platformCover.GetPixel(x, y).ToArgb();
+                    if (y < artworkBottom && (platformChanged || favoriteChanged)) artworkChanges++;
+                    if (y >= artworkBottom && platformChanged) platformPixels++;
+                    if (y >= artworkBottom && x >= card.Width - Px(29, dpiPoster) && favoriteChanged) favoritePixels++;
+                }
+            Require(artworkChanges == 0 && platformPixels > 20 && favoritePixels > 20,
+                "La plataforma y el favorito aparecen en el pie sin modificar los píxeles de la portada.");
             card.Bind(card.Game, "Instalado", true);
             card.Height = Px(51, dpiPoster);
             using var unselectedCard = RenderHiddenControl(card);

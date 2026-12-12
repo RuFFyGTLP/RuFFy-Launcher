@@ -177,3 +177,7 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 ## Entrega 1.5.6 · 12 de diciembre de 2026
 
 - **59.** Arcade guarda el origen del área de trabajo del monitor. Si Windows cambia la posición del monitor en la disposición, al reabrir conserva el desplazamiento dentro de ese monitor. Se comprobó con el monitor primario y un origen guardado simulado, además de la lectura de la configuración anterior y el caso de monitor ausente. Queda probar con dos monitores físicos.
+
+## Entrega 1.5.7 · 12 de diciembre de 2026
+
+- **Galería.** La plataforma y la estrella de favorito se muestran en el pie de la tarjeta. La portada conserva su tamaño y queda libre de esas etiquetas. La prueba de render compara los píxeles antes y después de mostrar los dos indicadores.

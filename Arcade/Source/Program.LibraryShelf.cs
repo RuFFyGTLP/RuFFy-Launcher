@@ -230,7 +230,7 @@ internal partial class Program
                 if (!Compact) width = Math.Min(width, Px(170, dpi));
                 int gridWidth = columns * width + (columns - 1) * gap;
                 int left = Compact ? 0 : Math.Max(0, (viewport.ClientSize.Width - gridWidth) / 2);
-                int height = Compact ? Px(49, dpi) : (int)(width * 1.5) + Px(59, dpi);
+                int height = Compact ? Px(49, dpi) : (int)(width * 1.5) + Px(Poster.ArtworkFooterHeight + 1, dpi);
                 if (loadingCancellation != null && (Compact || ThumbnailWidth(width) != loadingWidth))
                     loadingCancellation.Cancel();
                 rowSize = Math.Max(1, height + gap);
