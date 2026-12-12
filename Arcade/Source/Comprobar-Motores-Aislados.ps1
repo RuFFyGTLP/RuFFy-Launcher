@@ -38,17 +38,20 @@ internal static class ProfileFixture
     private static int RunSyntheticEngine(string[] args)
     {
         string engine = Path.GetFileName(Assembly.GetExecutingAssembly().Location);
-        string option = engine == "Dolphin.exe" ? "--user" : engine == "Cemu.exe" ? "-mlc" : "";
-        if (option.Length == 0 || args.Length != 5 || args[0] != "--escenario" || args[3] != option ||
-            !Directory.Exists(args[4]))
+        bool dolphin = engine == "Dolphin.exe";
+        int scenarioIndex = dolphin ? 3 : 0;
+        int optionIndex = dolphin ? 0 : 3;
+        string option = dolphin ? "--user" : engine == "Cemu.exe" ? "-mlc" : "";
+        if (option.Length == 0 || args.Length != (dolphin ? 6 : 5) || args[scenarioIndex] != "--escenario" ||
+            (dolphin && args[2] != "--") || args[optionIndex] != option || !Directory.Exists(args[optionIndex + 1]))
             return 4;
 
-        string folder = args[4];
-        string observed = engine == "Dolphin.exe"
+        string folder = args[optionIndex + 1];
+        string observed = dolphin
             ? File.ReadAllText(Path.Combine(folder, "Config", "GCPadNew.ini")) + "|" +
                 File.ReadAllText(Path.Combine(folder, "Config", "GFX.ini"))
             : File.ReadAllText(Path.Combine(folder, "mlc-inicial.txt"));
-        File.WriteAllText(Path.Combine(folder, "sesion.txt"), args[1] + "|" + args[2] + "|" + observed);
+        File.WriteAllText(Path.Combine(folder, "sesion.txt"), args[scenarioIndex + 1] + "|" + args[scenarioIndex + 2] + "|" + observed);
         return 0;
     }
 }
@@ -78,7 +81,9 @@ internal partial class Program
                 var game = new Entry
                 {
                     id = identity, title = identity, exe = executable, system = engine,
-                    args = new[] { "--escenario", identity, gamePath }, required = new[] { gamePath }
+                    args = engine == "Dolphin" ? new[] { "--", "--escenario", identity, gamePath } :
+                        new[] { "--escenario", identity, gamePath },
+                    required = new[] { gamePath }
                 };
                 if (!Emulator(game) || Emulator(new Entry { id = "prueba-titulo", title = engine }) || Emulator(null))
                     throw new InvalidOperationException("La ficha no debe deducir el motor del título ni necesitar un ID reservado.");
@@ -140,10 +145,11 @@ internal partial class Program
                 lastFolder = folder;
 
                 string[] initialArgs = game.args;
-                string[] aliases = engine == "Dolphin" ? new[] { "--user", "-u" } : new[] { "--mlc", "-mlc", "-m" };
+                string[] aliases = engine == "Dolphin" ? new[] { "--user", "-u", "--u", "--us", "--use", "--user=" + folder,
+                        "-u" + folder, "-bu" + folder } : new[] { "--mlc", "-mlc", "-m" };
                 foreach (string alias in aliases)
                 {
-                    game.args = initialArgs.Concat(new[] { alias, folder }).ToArray();
+                    game.args = new[] { alias, folder }.Concat(initialArgs).ToArray();
                     bool conflict = false;
                     try { Plan(game); }
                     catch (InvalidOperationException) { conflict = true; }

@@ -27,7 +27,7 @@ Revisión del 11 de diciembre de 2026. Evidencia técnica identifica un criterio
 | 19 | Añadir accesos de juego por asistente. | Evidencia técnica | Fixture WinForms con un .lnk real verifica argumentos, carpeta de trabajo, borrador si falta el destino y recuperación con el mismo ID. |
 | 20 | Recargar cambios desde la propia biblioteca. | Evidencia técnica | Prueba de recarga conserva selección, consulta y filtro mientras incorpora la ficha nueva. |
 | 21 | Catálogo de motores configurados. | Evidencia técnica | Cambio de binario con vista previa de dos fichas, comparación de versiones y conservación de copia. Verifica VerifyMotorReplacement. |
-| 22 | Perfiles múltiples para un mismo motor. | Parcial | Cuatro procesos sintéticos escriben por separado desde los planes reales. Cancelar o rechazar una carpeta conserva el perfil compartido. La ejecución con juegos y motores reales sigue pendiente. |
+| 22 | Perfiles múltiples para un mismo motor. | Evidencia técnica | Dolphin real arrancó dos programas propios desde los planes de Arcade. Cada perfil escribió configuración, registro y SRAM en su carpeta y el segundo dejó intacto el primero. Cemu conserva la comprobación sintética. |
 | 23 | Detección asistida de carpetas de guardado. | Evidencia técnica | Fixture de sugerencia Dolphin. El selector permite elegir cuando hay varios candidatos. |
 | 24 | Copias incrementales verificadas. | Evidencia técnica | Tres instantáneas de dos archivos reutilizan objetos y preservan ambas versiones. |
 | 25 | Política de conservación configurable. | Evidencia técnica | Simulación de conservación protege copias fijadas y conserva datos compartidos por otras copias. |

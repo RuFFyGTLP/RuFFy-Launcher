@@ -14,6 +14,8 @@ Desde la raíz, ejecuta `& .\Arcade\Source\Comprobar-Interfaz-Aislada.ps1`. Requ
 
 Para comprobar accesibilidad, ejecuta `powershell.exe -NoProfile -File .\Arcade\Source\Comprobar-Arbol-Accesible.ps1`. Usa un escritorio alternativo de Windows y una biblioteca sintética. El informe `Arbol-accesible.txt` recoge el nombre, estado y acción de las fichas antes y después de reciclarlas. La activación de la acción por MSAA selecciona una ficha y actualiza sus detalles. El recorrido con Narrador se verifica en E1.
 
+La prueba del motor real se ejecuta con `.ArcadeSourceComprobar-Dolphin-Real.ps1 -Dolphin <ruta a Dolphin.exe>`. Usa una copia temporal del motor y dos programas PowerPC generados por el script. Un escritorio alternativo contiene ambos arranques y sus cierres. El resultado verifica registros, configuración y SRAM en carpetas separadas. [Opciones de Dolphin](https://github.com/dolphin-emu/dolphin#command-line-usage)
+
 ## E1 · Escritorio y teclado
 
 **Punto de partida.** Una demostración nueva, con los atajos de fábrica. Arranca la copia y elige **Terminar ahora** si aparece el primer inicio.

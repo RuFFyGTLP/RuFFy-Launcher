@@ -144,3 +144,8 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 ## Piloto acompañado de la demo 1.4.12 · 11 de diciembre de 2026
 
 - **91 y 99.** La entrevista opcional registra perfiles de juego, dificultades recientes, interés en cada vía y tiempo de ayuda medido por el acompañante. El resumen admite informes históricos, distingue respuestas omitidas y se probó con datos sintéticos. Falta recoger resultados de participantes y contrastar soporte y mantenimiento reales.
+
+## Entrega 1.5.1 · 12 de diciembre de 2026
+
+- **22.** Arcade antepone el perfil de Dolphin a los argumentos de la ficha para que el separador de opciones no lo anule. Los alias conflictivos reciben un diagnóstico antes de ejecutar. Dos arranques con Dolphin real en escritorio alternativo generaron configuración, registros y SRAM en perfiles separados, conservando el primero al probar el segundo.
+- **29.** Se mantiene la comprobación sintética de controles y vídeo. El ensayo del motor real usó el backend sin render para verificar el arranque y la separación de perfiles. Falta observar ajustes distintos de controles y vídeo al jugar.

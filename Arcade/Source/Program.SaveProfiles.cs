@@ -74,12 +74,23 @@ internal partial class Program
         string option = ProfileArgument(game);
         if (option == null || !File.Exists(GameSavePreference(game)))
             return;
-        string[] aliases = option == CemuProfileArgument ? new[] { "-m", CemuProfileArgument, "--mlc" } : new[] { "-u", "--user" };
-        if ((game.args ?? Array.Empty<string>()).Any(argument => aliases.Any(alias =>
-            argument.Equals(alias, StringComparison.OrdinalIgnoreCase) || argument.StartsWith(alias + "=", StringComparison.OrdinalIgnoreCase))))
+        string[] arguments = game.args ?? Array.Empty<string>();
+        bool dolphin = option == "--user";
+        bool profileAlreadySet = dolphin
+            ? arguments.Any(argument =>
+                Regex.IsMatch(argument, @"\A(?:--u(?:s(?:e(?:r)?)?)?(?:=|\z)|-[bdlc]*u)", RegexOptions.CultureInvariant))
+            : arguments.Any(argument => new[] { "-m", CemuProfileArgument, "--mlc" }.Any(alias =>
+                argument.Equals(alias, StringComparison.OrdinalIgnoreCase) || argument.StartsWith(alias + "=", StringComparison.OrdinalIgnoreCase)));
+        if (profileAlreadySet)
             throw new InvalidOperationException("Este acceso ya indica un perfil del motor. Revisa los argumentos antes de elegir otro.");
+
         string folder = GameSaveStore(game).RequireLaunchFolder(game.exe);
-        plan.Arguments += " " + option + " " + Quote(folder);
+        string profile = option + " " + Quote(folder);
+        // Dolphin's option parser treats everything after "--" as a positional argument.
+        if (dolphin)
+            plan.Arguments = String.IsNullOrEmpty(plan.Arguments) ? profile : profile + " " + plan.Arguments;
+        else
+            plan.Arguments += " " + profile;
     }
 
     private static void ShowSaveProfiles(Form parent, Entry game)
