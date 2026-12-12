@@ -378,6 +378,8 @@ internal static class GamepadDialogNavigation
                     check.ThreeState && check.CheckState == CheckState.Checked ? CheckState.Indeterminate : CheckState.Unchecked;
             else if (active is RadioButton radio && radio.AutoCheck)
                 radio.Checked = true;
+            else if (active is DateTimePicker date && date.ShowCheckBox)
+                date.Checked = !date.Checked;
             else if (active is ComboBox combo && combo.Items.Count > 0 && combo.Visible)
                 combo.DroppedDown = !combo.DroppedDown;
             else if ((active is ListBox || active is ListView || active is TreeView) &&
@@ -444,6 +446,12 @@ internal static class GamepadDialogNavigation
         {
             if (direction > 0) number.DownButton();
             else number.UpButton();
+            return true;
+        }
+        if (control is DateTimePicker date && date.ShowCheckBox && date.Checked)
+        {
+            DateTime next = date.Value.AddDays(direction);
+            date.Value = next < date.MinDate ? date.MinDate : next > date.MaxDate ? date.MaxDate : next;
             return true;
         }
         if (control is TrackBar slider)

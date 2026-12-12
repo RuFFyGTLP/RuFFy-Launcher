@@ -126,7 +126,7 @@ internal partial class Program
         if (VisibleWindowBounds(new Rectangle(2000, -760, 1500, 750), area) != area ||
             VisibleWindowBounds(new Rectangle(-120, 450, 900, 500), area) != new Rectangle(0, 220, 900, 500) ||
             VisibleWindowBounds(new Rectangle(1270, 710, 200, 150), area, new Size(750, 470)) != new Rectangle(530, 250, 750, 470))
-            throw new InvalidOperationException("La ventana quedÃ³ fuera del monitor disponible.");
+            throw new InvalidOperationException("La ventana quedó fuera del monitor disponible.");
 
         Screen primary = Screen.PrimaryScreen;
         Rectangle work = primary.WorkingArea;
@@ -139,7 +139,7 @@ internal partial class Program
         };
         if (!ApplyWindowPlacement(form, saved) || form.Bounds.Right != work.Right || form.Bounds.Bottom != work.Bottom ||
             !work.Contains(form.Bounds))
-            throw new InvalidOperationException("El tamaÃ±o mÃ­nimo empujÃ³ la ventana fuera del monitor guardado.");
+            throw new InvalidOperationException("El tamaño mínimo empujó la ventana fuera del monitor guardado.");
 
         saved.Width = minimum.Width;
         saved.Height = minimum.Height;
@@ -155,13 +155,13 @@ internal partial class Program
         saved.Monitor = "RuFFy-Monitor-Ausente";
         if (!ApplyWindowPlacement(form, saved) || form.Left != work.Left + (work.Width - form.Width) / 2 ||
             form.Top != work.Top + (work.Height - form.Height) / 2 || !work.Contains(form.Bounds) || form.Visible)
-            throw new InvalidOperationException("La ventana no se centrÃ³ en el monitor principal al faltar el guardado.");
+            throw new InvalidOperationException("La ventana no se centró en el monitor principal al faltar el guardado.");
 
         WindowDisplay primaryDisplay = (new Rectangle(0, 0, 1280, 760), area, true);
         WindowDisplay secondary = (new Rectangle(-1920, 0, 1920, 1080), new Rectangle(-1920, 0, 1920, 1040), false);
         Rectangle active = new Rectangle(-1800, 150, 1000, 800);
         if (BoundsAfterDisplayChange(active, new[] { primaryDisplay, secondary }, minimum) != active ||
             BoundsAfterDisplayChange(active, new[] { primaryDisplay }, minimum) != new Rectangle(140, 0, 1000, 720))
-            throw new InvalidOperationException("Al retirar un monitor, la ventana abierta no se recolocÃ³ dentro del Ã¡rea utilizable.");
+            throw new InvalidOperationException("Al retirar un monitor, la ventana abierta no se recolocó dentro del área utilizable.");
     }
 }

@@ -50,7 +50,7 @@ internal sealed class PortableLibraryMap
         string drive = Path.GetPathRoot(location);
         string volume = volumeForDrive(drive);
         if (String.IsNullOrEmpty(volume))
-            throw new InvalidOperationException("Windows no identificÃƒÂ³ el volumen de esa carpeta.");
+            throw new InvalidOperationException("Windows no identificó el volumen de esa carpeta.");
 
         return new PortableLibraryRoot
         {
@@ -155,11 +155,11 @@ internal sealed class PortableLibraryMap
             if (root == null)
                 continue;
             if (!root.Enabled)
-                return "Biblioteca local retirada. Vuelve a activarla o reubÃƒÂ­cala en Gestionar plataformas.";
+                return "Biblioteca local retirada. Vuelve a activarla o reubícala en Gestionar plataformas.";
             if (AnchorFolder(root) == null)
                 return "Unidad de la biblioteca desconectada. Conecta el volumen original o reubica la biblioteca.";
             if (MountedFolder(root) == null)
-                return "Falta la carpeta de la biblioteca. ReubÃƒÂ­cala desde Gestionar plataformas.";
+                return "Falta la carpeta de la biblioteca. Reubícala desde Gestionar plataformas.";
         }
         return "";
     }
@@ -251,11 +251,11 @@ internal partial class Program
         {
             if (root == null || !Guid.TryParseExact(root.Id, "N", out _) || !ids.Add(root.Id) ||
                 String.IsNullOrEmpty(root.Volume) || root.RelativeFolder == null)
-                throw new InvalidDataException("La configuraciÃƒÂ³n de bibliotecas contiene una identificaciÃƒÂ³n invÃƒÂ¡lida.");
+                throw new InvalidDataException("La configuración de bibliotecas contiene una identificación inválida.");
             string location = PortableLibraryMap.LocalFolder(root.Location);
             if (!String.Equals(location.Substring(Path.GetPathRoot(location).Length), root.RelativeFolder,
                 StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("La configuraciÃƒÂ³n de una biblioteca no coincide con su carpeta de origen.");
+                throw new InvalidDataException("La configuración de una biblioteca no coincide con su carpeta de origen.");
             root.Location = location;
             root.PreviousLocations = (root.PreviousLocations ?? Array.Empty<string>())
                 .Select(PortableLibraryMap.LocalFolder).ToArray();
@@ -270,7 +270,7 @@ internal partial class Program
         catch (Exception error) when (error is InvalidDataException || error is ArgumentException ||
             error is InvalidOperationException || error is UnauthorizedAccessException || error is IOException)
         {
-            portableConfigWarning = "Revisa la configuraciÃƒÂ³n de bibliotecas locales. " + error.Message;
+            portableConfigWarning = "Revisa la configuración de bibliotecas locales. " + error.Message;
             string backup = PortableLibrariesPath + ".bak";
             if (File.Exists(backup))
             {
@@ -376,7 +376,7 @@ internal partial class Program
                 return previous;
             }
             if (ParsePortableLibraries(current).Length != 1)
-                throw new InvalidOperationException("No hay una configuraciÃƒÂ³n anterior.");
+                throw new InvalidOperationException("No hay una configuración anterior.");
             return "[]";
         });
         RefreshPortableVolumes();
@@ -405,7 +405,7 @@ internal partial class Program
                     current = Path.GetDirectoryName(current))
                 {
                     if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                        throw new IOException("Selecciona la carpeta fÃƒÂ­sica de la biblioteca.");
+                        throw new IOException("Selecciona la carpeta física de la biblioteca.");
                 }
             }
             return accepted;
@@ -449,8 +449,8 @@ internal partial class Program
                 string path = map.MountedFolder(root);
                 string state = !root.Enabled ? "Retirada" : path != null ? "Disponible" :
                     map.AnchorFolder(root) == null ? "Unidad desconectada" : "Carpeta no encontrada";
-                e.Value = root.Location + "  Ã‚Â·  " + state +
-                    (path != null && !String.Equals(path, root.Location, StringComparison.OrdinalIgnoreCase) ? "  Ã‚Â·  " + path : "");
+                e.Value = root.Location + "  ·  " + state +
+                    (path != null && !String.Equals(path, root.Location, StringComparison.OrdinalIgnoreCase) ? "  ·  " + path : "");
             };
 
             void RefreshList()
@@ -491,7 +491,7 @@ internal partial class Program
                     throw new InvalidOperationException("Selecciona una biblioteca.");
             }
 
-            AddButton("AÃƒÂ±adir carpeta", () =>
+            AddButton("Añadir carpeta", () =>
             {
                 if (!PickPortableFolder(dialog, out string folder))
                     return;
@@ -523,7 +523,7 @@ internal partial class Program
                     return;
                 if (!Directory.Exists(moved.Location) || !String.Equals(moved.Volume,
                     VolumeAt(Path.GetPathRoot(moved.Location)), StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("La unidad de destino cambiÃƒÂ³. Vuelve a revisar la reubicaciÃƒÂ³n.");
+                    throw new IOException("La unidad de destino cambió. Vuelve a revisar la reubicación.");
 
                 UpdatePortableLibraries(current =>
                 {
@@ -541,13 +541,13 @@ internal partial class Program
                     Id = root.Id, Location = root.Location, Volume = root.Volume, RelativeFolder = root.RelativeFolder,
                     PreviousLocations = root.PreviousLocations, Enabled = !root.Enabled
                 }));
-                status.Text = root.Enabled ? "Biblioteca retirada. Se conservan las fichas para revisiÃƒÂ³n." : "Biblioteca reactivada.";
+                status.Text = root.Enabled ? "Biblioteca retirada. Se conservan las fichas para revisión." : "Biblioteca reactivada.";
                 RefreshList();
             });
-            AddButton("Deshacer ÃƒÂºltimo cambio", () =>
+            AddButton("Deshacer último cambio", () =>
             {
                 RestorePortableLibraries();
-                status.Text = "ConfiguraciÃƒÂ³n anterior recuperada.";
+                status.Text = "Configuración anterior recuperada.";
                 RefreshList();
             });
             AddButton("Actualizar estado", RefreshList);
@@ -575,7 +575,7 @@ internal partial class Program
     {
         PortableLibraryRoot current = roots.SingleOrDefault(root => root.Id == previous.Id);
         if (current == null || SteamJson().Serialize(current) != SteamJson().Serialize(previous))
-            throw new InvalidOperationException("La biblioteca cambiÃƒÂ³ en otra ventana. Actualiza el estado y vuelve a intentarlo.");
+            throw new InvalidOperationException("La biblioteca cambió en otra ventana. Actualiza el estado y vuelve a intentarlo.");
 
         return roots.Select(root => root.Id == previous.Id ? replacement : root).ToArray();
     }
@@ -586,7 +586,7 @@ internal partial class Program
         void Add(string previous, string current)
         {
             if (!String.Equals(previous, current, StringComparison.OrdinalIgnoreCase))
-                text.Add("  " + previous + "  Ã¢â€ â€™  " + current +
+                text.Add("  " + previous + "  →  " + current +
                     (!String.IsNullOrWhiteSpace(current) && !File.Exists(current) ? "  (falta en destino)" : ""));
         }
         Add(before.exe, after.exe);
@@ -602,7 +602,7 @@ internal partial class Program
     {
         using (var preview = new Form
         {
-            Text = "Previsualizar reubicaciÃƒÂ³n",
+            Text = "Previsualizar reubicación",
             StartPosition = FormStartPosition.CenterParent,
             ClientSize = new Size(820, 480),
             BackColor = GSide
@@ -612,7 +612,7 @@ internal partial class Program
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var summary = GLabel(source + "  Ã¢â€ â€™  " + destination + "  Ã‚Â·  " + changes.Length + " fichas", 10f, GInk);
+            var summary = GLabel(source + "  →  " + destination + "  ·  " + changes.Length + " fichas", 10f, GInk);
             summary.AutoSize = true;
             var details = new TextBox
             {
@@ -621,7 +621,7 @@ internal partial class Program
                 AccessibleName = "Cambios en rutas de juegos"
             };
             var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
-            Button apply = GButton("Aplicar reubicaciÃƒÂ³n", true);
+            Button apply = GButton("Aplicar reubicación", true);
             apply.AutoSize = true;
             apply.DialogResult = DialogResult.OK;
             Button cancel = GButton("Cancelar");

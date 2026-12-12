@@ -14,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -254,6 +255,100 @@ internal partial class Program
             Require(mainConfirmations == 1 && Choose(true) == DialogResult.Cancel && selected == 1,
                 "Volver al juego con Confirmar mantenido no ejecuta la ficha y Atrás conserva la edición seleccionada.");
         });
+        GamepadContrastFixture.RunOnHiddenDesktop(() =>
+        {
+            using var owner = new Form();
+            using var navigation = new GamepadNavigation(owner, (_, __) => { }, () => { },
+                () => { }, () => { }, () => { });
+            GamepadSettings saved = null;
+            var devices = new[] { X(), WindowsPad() };
+            using Form settings = BuildGamepadSettings(navigation, new GamepadSettings(),
+                value => saved = value, () => devices);
+            Exception failure = null;
+            settings.Shown += (_, __) =>
+            {
+                try
+                {
+                    Require(GamepadDialogNavigation.IsOwnedModal(settings, owner),
+                        "Arcade reconoce los ajustes reales como diálogo propio.");
+                    int now = 0;
+                    void Pulse(ushort button)
+                    {
+                        navigation.Route(settings, true, devices, now += 80);
+                        navigation.Route(settings, true, new[] { X(button), WindowsPad() }, now += 80);
+                    }
+
+                    Pulse(2);
+                    Pulse(2);
+                    for (int step = 0; step < 7; step++) Pulse(8);
+                    Pulse(0x1000);
+                    if (settings.DialogResult != DialogResult.OK)
+                        throw new InvalidOperationException("La cruceta y Confirmar no alcanzaron Guardar en los ajustes.");
+                }
+                catch (Exception error)
+                {
+                    failure = error;
+                    settings.DialogResult = DialogResult.Abort;
+                }
+            };
+            DialogResult result = settings.ShowDialog(owner);
+            if (failure != null) throw failure;
+            Require(result == DialogResult.OK && saved?.PreferredDevice == "winmm:1",
+                "La cruceta cambia el mando preferido en el diálogo real y Confirmar guarda la elección.");
+        });
+
+        GamepadContrastFixture.RunOnHiddenDesktop(() =>
+        {
+            using var owner = new Form();
+            using var navigation = new GamepadNavigation(owner, (_, __) => { }, () => { },
+                () => { }, () => { }, () => { });
+            using var timer = new System.Windows.Forms.Timer { Interval = 30 };
+            Exception failure = null;
+            bool cancelled = false;
+            timer.Tick += (_, __) =>
+            {
+                Form history = Application.OpenForms.OfType<Form>().SingleOrDefault(form => form.Modal);
+                if (history == null) return;
+                timer.Stop();
+                try
+                {
+                    Require(GamepadDialogNavigation.IsOwnedModal(history, owner),
+                        "Arcade reconoce el historial real como diálogo propio.");
+                    DateTimePicker from = history.Controls.OfType<FlowLayoutPanel>().SelectMany(panel => panel.Controls.OfType<DateTimePicker>())
+                        .Single(picker => picker.AccessibleName == "Fecha inicial");
+                    Require(from.Focus() && !from.Checked, "El filtro de fecha inicial recibe el foco y comienza desactivado.");
+                    DateTime initial = from.Value;
+                    int now = 0;
+                    void Pulse(ushort button)
+                    {
+                        navigation.Route(history, true, new[] { X() }, now += 80);
+                        navigation.Route(history, true, new[] { X(button) }, now += 80);
+                    }
+
+                    Pulse(0x1000);
+                    Pulse(2);
+                    Require(from.Checked && from.Value.Date == initial.Date.AddDays(1),
+                        "Confirmar activa la fecha y la cruceta avanza un día en el historial real.");
+                    Pulse(1);
+                    Pulse(0x1000);
+                    Require(!from.Checked && from.Value.Date == initial.Date,
+                        "La cruceta retrocede un día y Confirmar desactiva el filtro.");
+                    Pulse(0x2000);
+                    cancelled = history.DialogResult != DialogResult.None;
+                    if (!cancelled) history.Close();
+                }
+                catch (Exception error)
+                {
+                    failure = error;
+                    history.Close();
+                }
+            };
+            timer.Start();
+            ShowSessionHistory(owner, new[] { first, second });
+            if (failure != null) throw failure;
+            Require(cancelled, "Atrás cierra el historial desde el filtro de fecha.");
+        });
+
         using (var grouped = new GroupedLibraryView())
         {
             _ = grouped.Handle;

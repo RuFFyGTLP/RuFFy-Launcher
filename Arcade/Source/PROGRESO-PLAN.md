@@ -185,3 +185,8 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 ## Entrega 1.5.8 · 12 de diciembre de 2026
 
 - **14.** Una ruta que coincide por igual con dos bibliotecas tras reasignar una letra queda pendiente de revisión. La prueba simula dos volúmenes y verifica que se recupera la ruta original al retirar la coincidencia. La reconexión física sigue pendiente.
+
+## Entrega 1.5.9 · 12 de diciembre de 2026
+
+- **52 y 54.** Confirmar activa o desactiva un filtro de fecha del historial y la cruceta cambia el día. En un escritorio aislado se comprobó el diálogo de historial y se cambió y guardó el mando preferido en Ajustes usando entradas simuladas. Quedan los ensayos físicos.
+- Se repararon caracteres dañados en los textos de bibliotecas locales y de la comprobación de ventanas.
