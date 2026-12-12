@@ -181,3 +181,7 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 ## Entrega 1.5.7 · 12 de diciembre de 2026
 
 - **Galería.** La plataforma y la estrella de favorito se muestran en el pie de la tarjeta. La portada conserva su tamaño y queda libre de esas etiquetas. La prueba de render compara los píxeles antes y después de mostrar los dos indicadores.
+
+## Entrega 1.5.8 · 12 de diciembre de 2026
+
+- **14.** Una ruta que coincide por igual con dos bibliotecas tras reasignar una letra queda pendiente de revisión. La prueba simula dos volúmenes y verifica que se recupera la ruta original al retirar la coincidencia. La reconexión física sigue pendiente.

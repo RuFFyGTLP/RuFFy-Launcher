@@ -10,6 +10,7 @@ Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object Extension -in '.cs
 
 @'
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -59,6 +60,21 @@ internal partial class Program
         if (PortableLibraries().MountedFolder(anchor) != library || Reason(game) != "" ||
             Plan(game).FileName != executable)
             throw new InvalidOperationException("No se resolvió la biblioteca anclada al GUID del volumen real.");
+
+        var other = PortableLibraryMap.Anchor(previous, Guid.NewGuid().ToString("N"),
+            Array.Empty<string>(), _ => "segundo-volumen");
+        var volumes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [anchor.Volume] = Path.GetPathRoot(library), [other.Volume] = Path.GetPathRoot(previous)
+        };
+        var reassigned = new PortableLibraryMap(new[] { anchor, other }, volumes, _ => true);
+        if (!reassigned.Issue(game).StartsWith("La ruta coincide con dos bibliotecas", StringComparison.Ordinal) ||
+            reassigned.Resolve(game).exe != game.exe || reassigned.IsTrusted(game.exe) ||
+            reassigned.AppliesTo(anchor, game) || reassigned.AppliesTo(other, game))
+            throw new InvalidOperationException("La letra reasignada permitió resolver una ruta ambigua.");
+        var recovered = new PortableLibraryMap(new[] { anchor }, volumes, Directory.Exists);
+        if (recovered.Issue(game) != "" || recovered.Resolve(game).exe != executable)
+            throw new InvalidOperationException("Al retirar la coincidencia, no se recuperó el volumen original.");
 
         File.Move(executable, executable + ".retirado");
         if (PortableLibraries().Issue(game) != "" || Reason(game) != "No se encuentra el ejecutable")
