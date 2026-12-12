@@ -190,3 +190,5 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 
 - **52 y 54.** Confirmar activa o desactiva un filtro de fecha del historial y la cruceta cambia el día. En un escritorio aislado se comprobó el diálogo de historial y se cambió y guardó el mando preferido en Ajustes usando entradas simuladas. Quedan los ensayos físicos.
 - Se repararon caracteres dañados en los textos de bibliotecas locales y de la comprobación de ventanas.
+
+- **57.** Con el binario instalado 1.5.9 se escribió una consulta mediante mensajes de teclado en un escritorio aislado. Flecha abajo aplicó el filtro y enfocó la ficha. UIA expuso el recuento filtrado, la ficha seleccionada con plataforma y disponibilidad, y la acción Jugar. Intro inició un ejecutable sintético que escribió un marcador. Pendiente el recorrido escuchado con Narrador.

@@ -13,6 +13,20 @@ $binary = (Resolve-Path -LiteralPath $Executable).ProviderPath
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('RuFFy-Arbol-Accesible-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $fixture
 
+Add-Type -OutputType WindowsApplication -OutputAssembly (Join-Path $fixture 'EscenarioTeclado.exe') -TypeDefinition @'
+using System.IO;
+public static class KeyboardScenario
+{
+    public static void Main(string[] args)
+    {
+        if (args.Length == 1) File.WriteAllText(args[0], "ok");
+    }
+}
+'@
+
+$routes = @{'aislada-80' = @{Executable = (Join-Path $fixture 'EscenarioTeclado.exe')}}
+$routes | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $fixture 'Rutas-manuales.json') -Encoding UTF8
+
 Add-Type -AssemblyName System.Windows.Forms,Accessibility,UIAutomationClient,UIAutomationTypes,WindowsBase
 Add-Type -ReferencedAssemblies System,System.Core,System.Windows.Forms,System.Drawing,Accessibility,UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition @"
 using Accessibility;
@@ -35,6 +49,9 @@ public static class ArcadeAccessibleTreeProbe
     private static extern bool SetThreadDesktop(IntPtr desktop);
     [DllImport("user32.dll")]
     private static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool PostMessage(IntPtr window, uint message, IntPtr key, IntPtr flags);
+
     [DllImport("oleacc.dll")]
     private static extern int AccessibleObjectFromWindow(IntPtr window, uint id, ref Guid iid,
         [MarshalAs(UnmanagedType.Interface)] out IAccessible accessible);
@@ -93,6 +110,11 @@ public static class ArcadeAccessibleTreeProbe
                     entry.GetProperty("system").SetValue(game, "PC", null);
                     entry.GetProperty("engine").SetValue(game, "", null);
                     entry.GetProperty("exe").SetValue(game, "", null);
+                    if (i == 80)
+                    {
+                        entry.GetProperty("exe").SetValue(game, Path.Combine(folder, "EscenarioTeclado.exe"), null);
+                        entry.GetProperty("args").SetValue(game, new[] { Path.Combine(folder, "Lanzado-con-teclado.txt") }, null);
+                    }
                     library.Add(game);
                 }
                 var galaxy = program.GetMethod("Galaxy", staticPrivate);
@@ -130,6 +152,30 @@ public static class ArcadeAccessibleTreeProbe
             if (FindNamed(root, ControlType.Button, "Ficha aislada 02. PC. Arranque pendiente. Seleccionado") != null)
                 throw new InvalidOperationException("El árbol UIA conserva el nombre anterior tras reciclar fichas.");
             results.Add("El árbol UIA refleja la ficha al final de la biblioteca virtualizada.");
+            IntPtr searchHandle = (IntPtr)window.Invoke((Func<IntPtr>)(() =>
+            {
+                shelf.GetType().GetMethod("Reveal").Invoke(shelf, new[] { library[0] });
+                var search = Descendants(window).OfType<TextBox>().Single(control => control.AccessibleName == "Buscar juego");
+                if (!search.Focus()) throw new InvalidOperationException("No se pudo enfocar el buscador.");
+                return search.Handle;
+            }));
+            foreach (char character in "Ficha aislada 80") SendKey(searchHandle, 0x0102, character);
+            SendKey(searchHandle, 0x0100, (int)Keys.Down);
+            if (!SpinWait.SpinUntil(() => (bool)window.Invoke((Func<bool>)(() =>
+                Descendants(shelf).Any(control => control.Focused && control.AccessibleName != null &&
+                    control.AccessibleName.StartsWith("Ficha aislada 80.", StringComparison.Ordinal)))), 3000))
+                throw new InvalidOperationException("Flecha abajo no aplicó la búsqueda ni trasladó el foco a la ficha.");
+            IntPtr resultHandle = (IntPtr)window.Invoke((Func<IntPtr>)(() =>
+                Descendants(shelf).Single(control => control.Focused).Handle));
+            Sample(window, shelf, "Ficha aislada 80", results);
+            if (FindNamed(root, ControlType.Text, "1 juego") == null ||
+                FindNamed(root, ControlType.Button, "Jugar") == null)
+                throw new InvalidOperationException("UIA no contiene el recuento filtrado ni la acción de la ficha lista.");
+            SendKey(resultHandle, 0x0100, (int)Keys.Enter);
+            if (!SpinWait.SpinUntil(() => File.Exists(Path.Combine(folder, "Lanzado-con-teclado.txt")), 5000))
+                throw new InvalidOperationException("Intro no ejecutó el escenario de la ficha enfocada.");
+            results.Add("Se escribió la consulta, se enfocó el resultado con Flecha abajo y se ejecutó la ficha con Intro.");
+
         }
         finally
         {
@@ -138,6 +184,12 @@ public static class ArcadeAccessibleTreeProbe
             uiThread.Join(5000);
             ready.Dispose();
         }
+    }
+
+    private static void SendKey(IntPtr handle, uint message, int key)
+    {
+        if (!PostMessage(handle, message, new IntPtr(key), new IntPtr(1)))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
 
     private static void AttachDesktop(IntPtr desktop)
@@ -219,5 +271,5 @@ try {
     throw "$($_.Exception.ToString()) Evidencia: $fixture"
 }
 Get-Content -LiteralPath (Join-Path $fixture 'Arbol-accesible.txt') -Encoding UTF8 |
-    Where-Object { $_ -match '^Selecci|^MSAA HWND|^UIA HWND|^La acción MSAA|^El árbol UIA' }
+    Where-Object { $_ -match '^Selecci|^MSAA HWND|^UIA HWND|^La acción MSAA|^El árbol UIA|^Se escribi' }
 "Evidencia: $fixture"
