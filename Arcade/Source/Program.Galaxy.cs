@@ -1277,103 +1277,43 @@ internal partial class Program
 		rail.Controls.Add(narrowSofaExit);
 		Font normalTitleFont = title.Font;
 		Font narrowTitleFont = Typeface(15f, FontStyle.Bold);
-		fitWindow = delegate
+		var layoutHost = new GalaxyLayoutHost
 		{
-			int dpi = Dpi(f);
-			shelf.SetLayoutDpi(dpi);
-			Func<int, int> px = units => Px(units, dpi);
-			bool narrow = f.ClientSize.Width < px(760);
-			compactByWindow = f.ClientSize.Height < px(395);
-			tableLayoutPanel2.SuspendLayout();
-			tableLayoutPanel6.SuspendLayout();
-			try
-			{
-				narrowLayout = narrow;
-				libraryWorkspace.ColumnStyles[0].Width = px(narrow ? 47 : 219);
-                versionBadge.Width = px(81);
-                appToolbar.Padding = new Padding(px(8), px(6), px(8), 0);
-                foreach (InterfaceButton action in appActions)
-                {
-                    int labelWidth = TextRenderer.MeasureText(action.Text, action.Font, Size.Empty,
-                        TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
-                    int width = Math.Max(px(52), labelWidth + px(String.IsNullOrEmpty(action.IconKey) ? 27 : 52));
-                    action.Size = new Size(width, px(34));
-                    action.Margin = new Padding(0, 0, px(4), 0);
-                }
-                int barNeed = versionBadge.Width + appToolbar.Padding.Horizontal +
-                    appActions.Sum(action => action.Width + action.Margin.Horizontal);
-                tableLayoutPanel2.RowStyles[0].Height = px(46) +
-                    (f.ClientSize.Width < barNeed ? SystemInformation.HorizontalScrollBarHeight : 0);
-				tableLayoutPanel4.Padding = narrow ? new Padding(px(7), px(6), px(7), px(5))
-					: new Padding(px(24), px(16), px(24), px(12));
-				tableLayoutPanel4.RowStyles[0].Height = px(narrow ? 33 : 66);
-				tableLayoutPanel4.RowStyles[1].Height = px(narrow ? 53 : 48);
-				tableLayoutPanel4.RowStyles[3].Height = px(narrow ? 87 : sofaMode ? 150 : 120);
-				title.Font = narrow ? narrowTitleFont : normalTitleFont;
-				foreach (Control control in new Control[] { label, value, label2, value2, nav, panel3 })
-					control.Visible = !narrow;
-				navigationShortcut.Visible = narrow;
-				navigationShortcut.SetBounds(px(3), px(5), px(41), px(34));
-				ConfigureNarrowSofaExit(narrowSofaExit, narrow, sofaMode, dpi);
-				int toolbarHeight = px(narrow ? 27 : 36);
-				if (!SystemInformation.HighContrast)
-				{
-					filter.ItemHeight = order.ItemHeight = px(narrow ? 19 : 29);
-					launchChoice.ItemHeight = px(narrow ? 16 : 20);
-				}
-				searchBox.Height = toolbarHeight;
-				density.Height = toolbarHeight;
-				count.Height = px(narrow ? 23 : 36);
-				scanInstalledButton.Size = new Size(px(narrow ? 32 : 172), px(narrow ? 27 : 36));
-				groupingShortcut.Size = new Size(px(narrow ? 32 : 119), px(narrow ? 27 : 36));
-				actionsShortcut.Size = new Size(px(narrow ? 32 : 119), px(narrow ? 27 : 36));
-				star.IconOnly = narrow;
-				diagnosis.IconOnly = narrow;
-				scanInstalledButton.IconOnly = narrow;
-				groupingShortcut.IconOnly = narrow;
-				actionsShortcut.IconOnly = narrow;
-				scanInstalledButton.Margin = new Padding(0, px(2), 0, 0);
-				groupingShortcut.Margin = actionsShortcut.Margin = new Padding(px(4), px(2), 0, 0);
-				tableLayoutPanel8.ColumnStyles[1].Width = px(narrow ? 74 : 123);
-				tableLayoutPanel8.ColumnStyles[2].Width = px(narrow ? 130 : 170);
-				tableLayoutPanel8.RowStyles[0].Height = px(narrow ? 23 : sofaMode ? 36 : 28);
-				tableLayoutPanel8.RowStyles[1].Height = px(narrow ? 20 : sofaMode ? 36 : 27);
-				tableLayoutPanel6.RowCount = narrow ? 2 : 1;
-				if (tableLayoutPanel6.RowStyles.Count == 1)
-					tableLayoutPanel6.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-				tableLayoutPanel6.RowStyles[0].Height = narrow ? 50 : 100;
-				tableLayoutPanel6.RowStyles[1].Height = narrow ? 50 : 0;
-				for (int col = 0; col < 5; col++)
-				{
-					ColumnStyle style = tableLayoutPanel6.ColumnStyles[col];
-					style.SizeType = narrow && col < 4 || col == 0 ? SizeType.Percent : SizeType.Absolute;
-					style.Width = col == 0 ? (narrow ? 25 : 100) : narrow && col < 4 ? 25
-						: px(narrow ? 84 : new[] { 0, 193, 139, 78, 114 }[col]);
-				}
-				tableLayoutPanel6.SetColumnSpan(searchBox, narrow ? 4 : 1);
-				tableLayoutPanel6.SetCellPosition(filter, new TableLayoutPanelCellPosition(narrow ? 0 : 1, narrow ? 1 : 0));
-				tableLayoutPanel6.SetColumnSpan(filter, narrow ? 2 : 1);
-				tableLayoutPanel6.SetCellPosition(order, new TableLayoutPanelCellPosition(2, narrow ? 1 : 0));
-				tableLayoutPanel6.SetColumnSpan(order, narrow ? 2 : 1);
-				tableLayoutPanel6.SetCellPosition(count, new TableLayoutPanelCellPosition(narrow ? 4 : 3, narrow ? 1 : 0));
-				filter.Margin = narrow ? new Padding(0, 0, px(3), 0) : new Padding(px(10), 0, 0, 0);
-				density.Margin = narrow ? Padding.Empty : new Padding(px(3), 0, 0, 0);
-				density.Enabled = !compactByWindow;
-			}
-			finally
-			{
-				tableLayoutPanel6.ResumeLayout();
-				tableLayoutPanel2.ResumeLayout();
-			}
-			bool compact = compactHome || compactByWindow;
-			if (shelf.Compact != compact)
-			{
-				shelf.Compact = compact;
-				density.Text = compact ? "Portadas" : "Lista";
-				density.IconKey = compact ? "grid" : "list";
-				render();
-			}
+			Form = f,
+			Shelf = shelf,
+			RootPanel = tableLayoutPanel2,
+			LibraryWorkspace = libraryWorkspace,
+			MainPanel = tableLayoutPanel4,
+			SearchBarPanel = tableLayoutPanel6,
+			DetailsPanel = tableLayoutPanel8,
+			VersionBadge = versionBadge,
+			AppToolbar = appToolbar,
+			AppActions = appActions,
+			Title = title,
+			NormalTitleFont = normalTitleFont,
+			NarrowTitleFont = narrowTitleFont,
+			WideRailControls = new Control[] { label, value, label2, value2, nav, panel3 },
+			NavigationShortcut = navigationShortcut,
+			NarrowSofaExit = narrowSofaExit,
+			Filter = filter,
+			Order = order,
+			LaunchChoice = launchChoice,
+			SearchBox = searchBox,
+			DensityButton = density,
+			CountLabel = count,
+			ScanInstalledButton = scanInstalledButton,
+			GroupingShortcut = groupingShortcut,
+			ActionsShortcut = actionsShortcut,
+			StarButton = star,
+			DiagnosisButton = diagnosis,
+			GetSofaMode = () => sofaMode,
+			GetCompactHome = () => compactHome,
+			GetCompactByWindow = () => compactByWindow,
+			SetCompactByWindow = value => compactByWindow = value,
+			SetNarrowLayout = value => narrowLayout = value,
+			Render = () => render()
 		};
+		fitWindow = () => ApplyGalaxyWindowLayout(layoutHost);
 		bool restoredPlacement = !test && RestoreWindowPlacement(f);
 		var displayMonitor = test ? null : WatchWindowDisplays(f, displays =>
 		{
