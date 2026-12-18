@@ -620,56 +620,35 @@ internal partial class Program
 			where Source(x) == "Steam" && !demo(x)
 			select x.title.Trim(), StringComparer.OrdinalIgnoreCase);
 		Func<Entry, bool> pairedDemo = x => Source(x) == "Steam" && demo(x) && fullSteam.Contains(demoBase(x));
-		render = delegate
+		var renderHost = new GalaxyRenderHost
 		{
-			if (mode == recentMode && !test)
-				recentOrder = RecentSessionEditions(games).Select((session, index) => new { session.Edition.id, index })
-					.ToDictionary(row => row.id, row => row.index, StringComparer.OrdinalIgnoreCase);
-			string text = Searchable(input.Text);
-			query = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-			Entry[] scope = games.Where(entry => mode == 7 ? demo(entry) : mode == 2 || !pairedDemo(entry))
-				.Where(view).ToArray();
-			var ranks = scope.ToDictionary(x => x.id, x => searchIndex.Rank(x, text, query));
-			bool suggestions = query.Length > 0 && ranks.Values.All(rank => rank == Int32.MaxValue);
-			if (suggestions)
-				ranks = scope.ToDictionary(x => x.id, x => searchIndex.SuggestionRank(x, query));
-			IEnumerable<Entry> source = scope.Where(entry => ranks[entry.id] != Int32.MaxValue).GroupBy(GameGroupId)
-				.Select(group => PreferEdition(group.Where(entry => ranks[entry.id] == group.Min(x => ranks[x.id]))));
-			IEnumerable<Entry> ordered = order.SelectedIndex == 1 && !suggestions ? source.OrderBy(SortTitle)
-				: order.SelectedIndex == 2 && !suggestions ? source.OrderByDescending(SortTitle)
-				: order.SelectedIndex == 3 && !suggestions ? source.OrderBy(x => String.IsNullOrWhiteSpace(x.series))
-					.ThenBy(x => x.series).ThenBy(x => x.seriesOrder ?? Int32.MaxValue)
-					.ThenBy(x => x.releaseYear ?? Int32.MaxValue).ThenBy(SortTitle)
-				: order.SelectedIndex == 4 && !suggestions ? source.OrderBy(x => x.releaseYear ?? Int32.MaxValue).ThenBy(SortTitle)
-				: source.OrderBy(x => ranks[x.id]).ThenBy(x => !covers.Contains(x.id) && !manualCoveredIds.Contains(x.id)).ThenBy(x => x.ownedOnly)
-					.ThenBy(x => x.id != "oot").ThenBy(SortTitle);
-			if (mode == recentMode) ordered = source.OrderBy(x => recentOrder[x.id]);
-			else if (personalCollection?.Smart == false && query.Length == 0 && order.SelectedIndex == 0)
-				ordered = source.OrderBy(x => personalCollection.Members.IndexOf(GameGroupId(x)));
-			if (suggestions) ordered = ordered.Take(12);
-			List<Entry> list = ordered.ToList();
-			string emptyMessage = query.Length > 0 ? "No se encontró ningún juego. Prueba otro título o borra la búsqueda."
-				: mode == 2 ? "Aún no tienes favoritos. Marca un juego con la estrella."
-				: mode == recentMode ? "Aquí aparecerán las ediciones que hayas abierto."
-				: mode == 5 ? "No hay fichas por revisar con esta selección."
-				: "No hay juegos con estos filtros.";
-			shelf.ShowEntries(list, emptyMessage, x => states[x.id], x => favorites.Contains(GameGroupId(x)), test);
-			count.Text = list.Count.ToString("N0") + (suggestions && list.Count > 0
-				? list.Count == 1 ? " sugerencia" : " sugerencias"
-				: list.Count == 1 ? " juego" : " juegos");
-			count.AccessibleName = count.Text;
-			Entry next = selected == null ? null : list.FirstOrDefault(x => GameGroupId(x) == GameGroupId(selected));
-			select(next ?? list.FirstOrDefault());
-			if (next != null) shelf.EnsureVisible(next);
-			bool showGroups = grouping != 0 && list.Count != 0;
-			shelf.Visible = !showGroups;
-			grouped.Visible = showGroups;
-			if (grouping != 0)
-			{
-				grouped.ShowGroups(list, x => grouping == 1 ? Source(x) : grouping == 2
-					? (String.IsNullOrWhiteSpace(x.series) ? "Sin saga" : x.series) : states[x.id], selected);
-			}
+			Test = test,
+			RecentMode = recentMode,
+			GetMode = () => mode,
+			GetGames = () => games,
+			GetRecentOrder = () => recentOrder,
+			SetRecentOrder = value => recentOrder = value,
+			Input = input,
+			SetQuery = value => query = value,
+			IsDemo = demo,
+			IsPairedDemo = pairedDemo,
+			ViewFilter = view,
+			GetSearchIndex = () => searchIndex,
+			PreferEdition = PreferEdition,
+			Order = order,
+			Covers = covers,
+			ManualCoveredIds = manualCoveredIds,
+			GetPersonalCollection = () => personalCollection,
+			Shelf = shelf,
+			GetStates = () => states,
+			Favorites = favorites,
+			CountLabel = count,
+			GetSelected = () => selected,
+			SelectEntry = select,
+			GetGrouping = () => grouping,
+			Grouped = grouped
 		};
+		render = () => RenderGalaxyShelf(renderHost);
 		density.Click += delegate
 		{
 			bool compact = !shelf.Compact;
