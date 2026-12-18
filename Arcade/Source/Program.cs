@@ -872,10 +872,31 @@ internal partial class Program
 		return null;
 	}
 
+	private static string SteamAppId(Entry x)
+	{
+		if (x.args != null && x.args.Length == 2 && x.args[0] == "-applaunch" && x.args[1].All(char.IsDigit))
+			return x.args[1];
+		if (!String.IsNullOrEmpty(x.id))
+		{
+			if (x.id.StartsWith("steam-", StringComparison.OrdinalIgnoreCase))
+			{
+				string suffix = x.id.Substring("steam-".Length);
+				if (suffix.Length > 0 && suffix.All(char.IsDigit)) return suffix;
+			}
+			if (x.id.StartsWith("galaxy-steam_", StringComparison.OrdinalIgnoreCase))
+			{
+				string suffix = x.id.Substring("galaxy-steam_".Length);
+				if (suffix.Length > 0 && suffix.All(char.IsDigit)) return suffix;
+			}
+		}
+		return null;
+	}
+
 	private static IEnumerable<string> ArtworkCandidates(Entry x)
 	{
 		List<string> list = new List<string>();
 		list.Add(Path.Combine(Home, "Portadas", x.id + ".jpg"));
+		list.Add(Path.Combine(Home, "Portadas", x.id + ".png"));
 		List<string> list2 = list;
 		if (x.id == "oot")
 		{
@@ -883,10 +904,11 @@ internal partial class Program
 				where a.EndsWith(".nup", StringComparison.OrdinalIgnoreCase)
 				select Path.ChangeExtension(a, ".png"));
 		}
-		if (x.args != null && x.args.Length == 2 && x.args[0] == "-applaunch" && x.args[1].All(char.IsDigit))
+		string steamAppId = SteamAppId(x);
+		if (steamAppId != null)
 		{
 			string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam\\appcache\\librarycache");
-			string text = x.args[1];
+			string text = steamAppId;
 			string text2 = Path.Combine(path, text);
 			list2.AddRange(new string[3]
 			{

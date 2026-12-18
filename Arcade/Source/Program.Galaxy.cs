@@ -260,11 +260,13 @@ internal partial class Program
 			Dock = DockStyle.Right, AutoSize = true, WrapContents = false, Margin = Padding.Empty,
 			FlowDirection = FlowDirection.LeftToRight
 		};
+		var scanInstalledButton = GButton("Revisar instalados", icon: "installed");
+		scanInstalledButton.AccessibleName = "Revisar juegos instalados";
 		var groupingShortcut = GButton("Agrupar", icon: "group");
 		groupingShortcut.AccessibleName = "Agrupar biblioteca";
 		var actionsShortcut = GButton("Acciones", icon: "actions");
 		actionsShortcut.AccessibleName = "Acciones de biblioteca";
-		viewActions.Controls.AddRange(new Control[] { groupingShortcut, actionsShortcut });
+		viewActions.Controls.AddRange(new Control[] { scanInstalledButton, groupingShortcut, actionsShortcut });
 		header.Controls.Add(title);
 		header.Controls.Add(viewActions);
 		tableLayoutPanel4.Controls.Add(header, 0, 0);
@@ -452,7 +454,7 @@ internal partial class Program
 					Search = input.Text, System = filter.SelectedItem as string, Order = order.SelectedIndex,
 					Compact = compactHome, Group = grouping, Genre = advancedFilters.Genre,
 					Availability = advancedFilters.Availability, FavoritesOnly = advancedFilters.FavoritesOnly,
-					ShowHidden = advancedFilters.ShowHidden
+					ShowHidden = advancedFilters.ShowHidden, HideUnsubscribedXbox = advancedFilters.HideUnsubscribedXbox
 				});
 			}
 			catch (Exception error) { dNote.Text = error.Message; }
@@ -477,7 +479,8 @@ internal partial class Program
 				advancedFilters = new LibraryFilters
 				{
 					Genre = view.Genre, Availability = Math.Max(0, Math.Min(3, view.Availability)),
-					FavoritesOnly = view.FavoritesOnly, ShowHidden = view.ShowHidden
+					FavoritesOnly = view.FavoritesOnly, ShowHidden = view.ShowHidden,
+					HideUnsubscribedXbox = view.HideUnsubscribedXbox
 				};
 				moreFilters.Text = advancedFilters.Count > 0 ? "Filtros (" + advancedFilters.Count + ")" : "Filtros";
 			}
@@ -1006,6 +1009,7 @@ internal partial class Program
 			}
 		}
         Action openPlatforms = () => OpenAdvanced();
+        scanInstalledButton.Click += (_, _) => OpenAdvanced(ArcadeSettingsPage.Detection);
         Action openFilters = () =>
 		{
 			advancedFilters = PickLibraryFilters(f, games, advancedFilters);
@@ -1478,12 +1482,15 @@ internal partial class Program
 				searchBox.Height = toolbarHeight;
 				density.Height = toolbarHeight;
 				count.Height = px(narrow ? 23 : 36);
+				scanInstalledButton.Size = new Size(px(narrow ? 32 : 172), px(narrow ? 27 : 36));
 				groupingShortcut.Size = new Size(px(narrow ? 32 : 119), px(narrow ? 27 : 36));
 				actionsShortcut.Size = new Size(px(narrow ? 32 : 119), px(narrow ? 27 : 36));
 				star.IconOnly = narrow;
 				diagnosis.IconOnly = narrow;
+				scanInstalledButton.IconOnly = narrow;
 				groupingShortcut.IconOnly = narrow;
 				actionsShortcut.IconOnly = narrow;
+				scanInstalledButton.Margin = new Padding(0, px(2), 0, 0);
 				groupingShortcut.Margin = actionsShortcut.Margin = new Padding(px(4), px(2), 0, 0);
 				tableLayoutPanel8.ColumnStyles[1].Width = px(narrow ? 74 : 123);
 				tableLayoutPanel8.ColumnStyles[2].Width = px(narrow ? 130 : 170);
@@ -1615,6 +1622,7 @@ internal partial class Program
 			hint.SetToolTip(sofaToggle, "Modo sofá (" + keyboard.Describe(ArcadeKeyAction.Sofa) + ")");
 			hint.SetToolTip(shelf, "Flechas para moverte · Inicio y Fin para saltar · Intro o A para jugar");
 			hint.SetToolTip(clearSearch, "Borrar la búsqueda (Esc)");
+			hint.SetToolTip(scanInstalledButton, "Buscar y revisar instalaciones en el PC y plataformas");
 			hint.SetToolTip(groupingShortcut, "Agrupar (" + keyboard.Describe(ArcadeKeyAction.Group) + ")");
 			hint.SetToolTip(actionsShortcut, "Acciones (" + keyboard.Describe(ArcadeKeyAction.Actions) + ")");
 			hint.SetToolTip(diagnosis, "Ver disponibilidad y reparar rutas");
@@ -1712,35 +1720,4 @@ internal partial class Program
 		}
 		return f;
 	}
-
-	private static string Searchable(string value)
-	{
-		string clean = new string(value.Normalize(NormalizationForm.FormD)
-			.Where(ch => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch)
-				!= System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
-		return Regex.Replace(clean.ToLowerInvariant(), @"[^\p{L}\p{N}]+", " ").Trim();
-	}
-
-
-	private static string LibraryHomePreference(string text)
-	{
-		if (text.Trim() == "instalados") return "instalados";
-		string line = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-			.FirstOrDefault(x => x.StartsWith("inicio=", StringComparison.Ordinal));
-		return line?.Substring("inicio=".Length) ?? "todos";
-	}
-
-	private static void SaveLibraryPreferences(string path, string initialHome, bool? compact, bool? returnFocus = null)
-	{
-		LibraryUserState.Update(path, current =>
-		{
-			string home = initialHome ?? LibraryHomePreference(current);
-			bool list = compact ?? current.Contains("vista=lista");
-			bool returnAfterPlay = returnFocus ?? current.Contains("volverAlCerrar=si");
-			return "inicio=" + home + Environment.NewLine
-				+ "vista=" + (list ? "lista" : "portadas") + Environment.NewLine
-				+ "volverAlCerrar=" + (returnAfterPlay ? "si" : "no") + Environment.NewLine;
-		});
-	}
-
 }

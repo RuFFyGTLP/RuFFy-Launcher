@@ -126,6 +126,23 @@ internal partial class Program
 			}
 		}
 
+		private static Color MixPosterColor(Color from, Color to, double amount) => Color.FromArgb(
+			(int)(from.R + (to.R - from.R) * amount),
+			(int)(from.G + (to.G - from.G) * amount),
+			(int)(from.B + (to.B - from.B) * amount));
+
+		private bool IsReadyInstalled => String.Equals(availability, "Ruta comprobada", StringComparison.Ordinal);
+		private bool IsUninstalled => String.Equals(availability, "No instalado", StringComparison.Ordinal) ||
+			String.Equals(availability, "No detectado en el PC", StringComparison.Ordinal);
+
+		private Color AvailabilityInk() => ArcadeHighContrast ? GFog : availability switch
+		{
+			"Ruta comprobada" => Color.FromArgb(138, 224, 174),
+			"Arranque pendiente" => Color.FromArgb(242, 198, 108),
+			"No instalado" or "No detectado en el PC" => Color.FromArgb(164, 158, 180),
+			_ => GFog
+		};
+
         internal const int ArtworkFooterHeight = 75;
 
         private void DrawPlatform(Graphics graphics, Rectangle area)
@@ -200,8 +217,11 @@ internal partial class Program
 			if (compact)
 			{
 				using GraphicsPath outline = RoundRect(rectangle, func(7));
-				using SolidBrush fill = new SolidBrush(!ArcadeHighContrast && (Hovered || Chosen) ? Color.FromArgb(65, 49, 82) : GPanel);
-				using Pen edge = new Pen(Focused || Chosen ? GAccent : GEdge, Focused ? 2 : 1);
+				Color compactFill = !ArcadeHighContrast && (Hovered || Chosen)
+					? MixPosterColor(GPanel, GAccent, Chosen ? 0.18 : 0.08)
+					: GPanel;
+				using SolidBrush fill = new SolidBrush(compactFill);
+				using Pen edge = new Pen(Focused || Chosen ? GAccent : (Hovered && !ArcadeHighContrast ? Color.FromArgb(165, GAccent) : GEdge), Focused ? 2 : 1);
 				using Font itemTitle = Typeface(10f, FontStyle.Bold);
 				using Font itemStatus = Typeface(8.5f, FontStyle.Regular);
 				graphics.FillPath(fill, outline);
@@ -211,13 +231,20 @@ internal partial class Program
 					using var marker = new SolidBrush(ArcadeHighContrast ? GInk : GAccent);
 					graphics.FillRectangle(marker, func(3), func(12), func(2), Math.Max(1, Height - func(24)));
 				}
-				int textWidth = Math.Max(1, Width - func(24));
-				TextRenderer.DrawText(graphics, (Fav ? "★  " : "") + Text, itemTitle,
-					new Rectangle(func(12), func(5), textWidth, func(20)), GInk,
+				int starReserve = Fav ? func(24) : 0;
+				int textWidth = Math.Max(1, Width - func(24) - starReserve);
+				Color titleInk = !ArcadeHighContrast && IsUninstalled ? GFog : GInk;
+				TextRenderer.DrawText(graphics, Text, itemTitle,
+					new Rectangle(func(12), func(5), textWidth, func(20)), titleInk,
 					TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 				TextRenderer.DrawText(graphics, Game.system + "  ·  " + VisualState, itemStatus,
-					new Rectangle(func(12), func(26), textWidth, func(17)), GFog,
+					new Rectangle(func(12), func(26), textWidth, func(17)), AvailabilityInk(),
 					TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+				if (Fav)
+				{
+					var starBox = new Rectangle(Width - func(28), (Height - func(16)) / 2, func(16), func(16));
+					ArcadeIcons.Draw(graphics, "star-filled", starBox, ArcadeHighContrast ? GInk : GGold);
+				}
 				if (Focused) DrawArcadeFocus(graphics, rectangle, dpi);
 				return;
 			}
@@ -237,7 +264,10 @@ internal partial class Program
 			using GraphicsPath graphicsPath = RoundRect(rectangle, func(9));
 			GraphicsState gstate = graphics.Save();
 			graphics.SetClip(graphicsPath);
-			using (SolidBrush brush = new SolidBrush(GPanel))
+			Color cardSurface = !ArcadeHighContrast && (Hovered || Chosen)
+				? MixPosterColor(GPanel, GAccent, Chosen ? 0.14 : 0.06)
+				: GPanel;
+			using (SolidBrush brush = new SolidBrush(cardSurface))
 			{
 				graphics.FillRectangle(brush, rectangle);
 			}
@@ -258,6 +288,18 @@ internal partial class Program
 				int num4 = Math.Max(1, (int)Math.Ceiling((float)Art.Width * num3));
 				int num5 = Math.Max(1, (int)Math.Ceiling((float)Art.Height * num3));
 				graphics.DrawImage(Art, rect.Left + (rect.Width - num4) / 2, rect.Top + (rect.Height - num5) / 2, num4, num5);
+				if (!ArcadeHighContrast && IsUninstalled)
+				{
+					using var dim = new SolidBrush(Color.FromArgb(115, GBack));
+					graphics.FillRectangle(dim, rect);
+				}
+				if (!ArcadeHighContrast)
+				{
+					int fadeHeight = Math.Max(func(18), rect.Height / 4);
+					var fadeRect = new Rectangle(rect.Left, rect.Bottom - fadeHeight, rect.Width, fadeHeight);
+					using var vignette = new LinearGradientBrush(fadeRect, Color.FromArgb(0, cardSurface), Color.FromArgb(150, cardSurface), LinearGradientMode.Vertical);
+					graphics.FillRectangle(vignette, fadeRect);
+				}
 				graphics.Restore(gstate2);
 			}
 			else
@@ -310,7 +352,8 @@ internal partial class Program
 			}
 			using (Font font = Typeface(9f, FontStyle.Bold))
 			{
-				TextRenderer.DrawText(graphics, Text, font, new Rectangle(func(10), num + func(6), base.Width - func(20), func(29)), GInk, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
+				Color gridTitleInk = !ArcadeHighContrast && IsUninstalled ? GFog : GInk;
+				TextRenderer.DrawText(graphics, Text, font, new Rectangle(func(10), num + func(6), base.Width - func(20), func(29)), gridTitleInk, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
 			}
 			using (Font font = Typeface(8f, FontStyle.Regular))
 			{
@@ -321,10 +364,26 @@ internal partial class Program
 					"No detectado en el PC" => "– Sin instalar",
 					_ => VisualState
 				};
-				TextRenderer.DrawText(graphics, badgeState, font, new Rectangle(func(10), num + func(35), base.Width - func(20), func(18)), GFog, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
+				var badgeBounds = new Rectangle(func(10), num + func(35), base.Width - func(20), func(18));
+				if (!ArcadeHighContrast && IsReadyInstalled)
+				{
+					int pillWidth = Math.Min(badgeBounds.Width, TextRenderer.MeasureText(badgeState, font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + func(12));
+					var pillRect = new Rectangle(badgeBounds.Left, badgeBounds.Top + func(1), pillWidth, badgeBounds.Height - func(2));
+					using GraphicsPath pill = RoundRect(pillRect, func(5));
+					using var pillFill = new SolidBrush(Color.FromArgb(34, 74, 54));
+					using var pillBorder = new Pen(Color.FromArgb(88, 138, 224, 174));
+					graphics.FillPath(pillFill, pill);
+					graphics.DrawPath(pillBorder, pill);
+					TextRenderer.DrawText(graphics, badgeState, font, pillRect, AvailabilityInk(), TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
+				}
+				else
+				{
+					TextRenderer.DrawText(graphics, badgeState, font, badgeBounds, AvailabilityInk(), TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
+				}
 			}
 			graphics.Restore(gstate);
-			using Pen pen2 = new Pen((Chosen || Focused) ? GAccent : (Hovered ? GFog : GEdge), (!Chosen && !Focused) ? 1 : 2);
+			Color borderInk = (Chosen || Focused) ? GAccent : (Hovered ? (ArcadeHighContrast ? GInk : Color.FromArgb(165, GAccent)) : GEdge);
+			using Pen pen2 = new Pen(borderInk, (!Chosen && !Focused) ? 1 : 2);
 			graphics.DrawPath(pen2, graphicsPath);
 			if (Focused) DrawArcadeFocus(graphics, rectangle, dpi);
 		}

@@ -14,6 +14,7 @@ internal sealed class CollectionViewPreference
     public int Availability { get; set; }
     public bool FavoritesOnly { get; set; }
     public bool ShowHidden { get; set; }
+    public bool HideUnsubscribedXbox { get; set; }
 }
 
 internal partial class Program

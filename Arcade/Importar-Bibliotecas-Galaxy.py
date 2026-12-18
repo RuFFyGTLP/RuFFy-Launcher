@@ -53,6 +53,35 @@ def cache_lock(cache):
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
 
+def sync_galaxy_covers(games, portadas_dir):
+    try:
+        from PIL import Image
+    except ImportError:
+        return
+    webcache = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "GOG.com" / "Galaxy" / "webcache"
+    if not webcache.is_dir():
+        return
+    portadas_dir.mkdir(exist_ok=True)
+    vertical_dir = portadas_dir.parent / "Portadas-Verticales"
+    for game in games:
+        key = game.get("key") or ""
+        if "_" not in key:
+            continue
+        eid = "galaxy-" + key
+        dest = portadas_dir / f"{eid}.jpg"
+        if dest.exists() or (vertical_dir / f"{eid}.jpg").exists():
+            continue
+        grp, pid = key.split("_", 1)
+        matches = list(webcache.glob(f"*/{grp}/{pid}/*vertical_cover*"))
+        if not matches:
+            continue
+        try:
+            with Image.open(matches[0]) as image:
+                image.convert("RGB").save(dest, "JPEG", quality=88)
+        except OSError:
+            pass
+
+
 def write_json(path, data):
     pending = None
     try:
@@ -261,6 +290,7 @@ def synchronize(database, cache, report, cancel_file=None, progress_file=None):
                 "databaseStamp": stable_stamp,
                 "sourceChecks": result["sources"],
             })
+        sync_galaxy_covers(games, cache.parent / "Portadas")
         result["status"] = (
             "partial" if any(source["status"] == "stale" for source in result["sources"].values())
             else "ok"

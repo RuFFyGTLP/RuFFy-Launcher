@@ -10,13 +10,15 @@ internal sealed class LibraryFilters
     internal int Availability;
     internal bool FavoritesOnly;
     internal bool ShowHidden;
+    internal bool HideUnsubscribedXbox;
 
     internal int Count => (String.IsNullOrEmpty(Genre) ? 0 : 1) + (Availability == 0 ? 0 : 1) +
-        (FavoritesOnly ? 1 : 0) + (ShowHidden ? 1 : 0);
+        (FavoritesOnly ? 1 : 0) + (ShowHidden ? 1 : 0) + (HideUnsubscribedXbox ? 1 : 0);
 
     internal bool Includes(Entry entry, string state, bool favorite)
     {
         if ((entry.hidden && !ShowHidden) || (FavoritesOnly && !favorite)) return false;
+        if (HideUnsubscribedXbox && Program.IsUnsubscribedGamePassOrXbox(entry)) return false;
         if (!String.IsNullOrEmpty(Genre) && !String.Equals(entry.genre, Genre, StringComparison.OrdinalIgnoreCase)) return false;
         switch (Availability)
         {
@@ -30,12 +32,21 @@ internal sealed class LibraryFilters
 
 internal partial class Program
 {
+    internal static bool IsUnsubscribedGamePassOrXbox(Entry entry)
+    {
+        if (entry == null) return false;
+        string diagnostic = DirectGameDiagnostic(entry);
+        if (diagnostic != null && diagnostic.IndexOf("Game Pass", StringComparison.OrdinalIgnoreCase) >= 0)
+            return true;
+        return entry.ownedOnly && String.Equals(Source(entry), "Xbox / Microsoft", StringComparison.Ordinal);
+    }
+
     private static LibraryFilters PickLibraryFilters(Form parent, IEnumerable<Entry> games, LibraryFilters existing)
     {
         using (var dialog = new Form
         {
             Text = "Filtros de la biblioteca", StartPosition = FormStartPosition.CenterParent,
-            ClientSize = new Size(480, 210), Font = Typeface(10f, FontStyle.Regular),
+            ClientSize = new Size(480, 240), Font = Typeface(10f, FontStyle.Regular),
             BackColor = GSide, ForeColor = GInk
         })
         {
@@ -64,8 +75,10 @@ internal partial class Program
             layout.Controls.Add(favorites, 1, 2);
             var hidden = new CheckBox { Text = "Mostrar fichas ocultas", Checked = existing.ShowHidden, AutoSize = true, ForeColor = GInk };
             layout.Controls.Add(hidden, 1, 3);
+            var hideGamePass = new CheckBox { Text = "Ocultar Game Pass / Xbox sin licencia", Checked = existing.HideUnsubscribedXbox, AutoSize = true, ForeColor = GInk };
+            layout.Controls.Add(hideGamePass, 1, 4);
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-            layout.Controls.Add(buttons, 1, 4);
+            layout.Controls.Add(buttons, 1, 5);
 
             LibraryFilters result = existing;
             var apply = GButton("Aplicar", true);
@@ -83,7 +96,8 @@ internal partial class Program
                     Genre = genreChoice.SelectedIndex > 0 ? (string)genreChoice.SelectedItem : null,
                     Availability = availability.SelectedIndex,
                     FavoritesOnly = favorites.Checked,
-                    ShowHidden = hidden.Checked
+                    ShowHidden = hidden.Checked,
+                    HideUnsubscribedXbox = hideGamePass.Checked
                 };
                 dialog.Close();
             };
