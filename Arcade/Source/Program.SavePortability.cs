@@ -89,9 +89,11 @@ internal sealed partial class SaveProfileStore
                     foreach (string hash in manifest.Files.Values.Distinct())
                     {
                         string file = Path.Combine(objects, hash);
-                        using (Stream entry = archive.GetEntry("Contenido/" + hash).Open())
+                        ZipArchiveEntry entry = archive.GetEntry("Contenido/" + hash)
+                            ?? throw new InvalidDataException("Falta el contenido de respaldo " + hash + " en el paquete.");
+                        using (Stream contentStream = entry.Open())
                         using (var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                            entry.CopyTo(output);
+                            contentStream.CopyTo(output);
                         VerifyObject(file, hash);
                     }
                 }

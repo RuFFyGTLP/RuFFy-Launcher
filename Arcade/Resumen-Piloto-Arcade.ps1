@@ -56,21 +56,33 @@ foreach ($path in $Resultados) {
         }
         $contexts.Add($context)
     }
-    $trials[$report.Prueba] = $record
+    $trials[$report.Prueba] = [pscustomobject]@{ Primero = $report.Primero; Tareas = $record }
     $orders[$report.Primero]++
 }
 
 $comparisons = foreach ($task in $tasks) {
     $pairs = @(
         foreach ($trial in $trials.Values) {
-            if ($trial.ContainsKey("A-$task") -and $trial.ContainsKey("B-$task")) {
-                [pscustomobject]@{ A = $trial["A-$task"]; B = $trial["B-$task"] }
+            if ($trial.Tareas.ContainsKey("A-$task") -and $trial.Tareas.ContainsKey("B-$task")) {
+                [pscustomobject]@{ A = $trial.Tareas["A-$task"]; B = $trial.Tareas["B-$task"]; Primero = $trial.Primero }
             }
         }
     )
     $completed = @($pairs | Where-Object { $_.A.Resultado -eq 'completada' -and $_.B.Resultado -eq 'completada' })
     $withHelp = @($pairs | Where-Object { $null -ne $_.A.Ayuda -and $null -ne $_.B.Ayuda })
     $withErrors = @($pairs | Where-Object { $null -ne $_.A.Errores -and $null -ne $_.B.Errores })
+    $byOrder = foreach ($first in 'A', 'B') {
+        $group = @($pairs | Where-Object { $_.Primero -eq $first })
+        $finished = @($completed | Where-Object { $_.Primero -eq $first })
+        [ordered]@{
+            Primero = if ($first -eq 'A') { 'Windows' } else { 'Arcade' }
+            ParesRegistrados = $group.Count
+            ParesCompletados = $finished.Count
+            MedianaDiferenciaArcadeMenosWindowsMs = Median ($finished | ForEach-Object {
+                [long]$_.B.Milisegundos - [long]$_.A.Milisegundos
+            })
+        }
+    }
     [ordered]@{
         Tarea = $task
         ParesRegistrados = $pairs.Count
@@ -80,6 +92,7 @@ $comparisons = foreach ($task in $tasks) {
         MedianaWindowsMs = Median ($completed | ForEach-Object { [long]$_.A.Milisegundos })
         MedianaArcadeMs = Median ($completed | ForEach-Object { [long]$_.B.Milisegundos })
         MedianaDiferenciaArcadeMenosWindowsMs = Median ($completed | ForEach-Object { [long]$_.B.Milisegundos - [long]$_.A.Milisegundos })
+        PorOrden = @($byOrder)
         ParesConDatoDeAyuda = $withHelp.Count
         ConAyudaWindows = @($withHelp | Where-Object { $_.A.Ayuda }).Count
         ConAyudaArcade = @($withHelp | Where-Object { $_.B.Ayuda }).Count

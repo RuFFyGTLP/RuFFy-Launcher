@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -78,9 +78,10 @@ internal partial class Program
 			catch (IOException ex) { userStateError = ex.Message; }
 			catch (UnauthorizedAccessException ex) { userStateError = ex.Message; }
 		}
-		var f = new ArcadeShellForm(demoCapture)
+		string runningVersion = "v" + typeof(Program).Assembly.GetName().Version.ToString(3);
+        var f = new ArcadeShellForm(demoCapture)
 		{
-			Text = "RuFFy Arcade | Bibliotecas conectadas",
+			Text = "RuFFy Arcade " + runningVersion + " | Bibliotecas conectadas",
 			ClientSize = new Size(1330, 850),
 			MinimumSize = new Size(750, 470),
 			StartPosition = FormStartPosition.CenterScreen,
@@ -97,21 +98,43 @@ internal partial class Program
 		TableLayoutPanel tableLayoutPanel = new TableLayoutPanel();
 		tableLayoutPanel.Dock = DockStyle.Fill;
 		tableLayoutPanel.ColumnCount = 2;
-		tableLayoutPanel.RowCount = 1;
+		tableLayoutPanel.RowCount = 2;
 		tableLayoutPanel.BackColor = GBack;
 		tableLayoutPanel.Margin = Padding.Empty;
 		TableLayoutPanel tableLayoutPanel2 = tableLayoutPanel;
+		tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Absolute, 46f));
 		tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 		tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 219f));
 		tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 		f.Controls.Add(tableLayoutPanel2);
+        var workspace = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, TabIndex = 1 };
+        tableLayoutPanel2.Controls.Add(workspace, 0, 1);
+        tableLayoutPanel2.SetColumnSpan(workspace, 2);
+        var libraryWorkspace = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = GBack, ColumnCount = 2, RowCount = 1
+        };
+        libraryWorkspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        libraryWorkspace.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 219));
+        libraryWorkspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        workspace.Controls.Add(libraryWorkspace);
+        Control settingsWorkspace = null;
+        bool SettingsOpen() => settingsWorkspace != null;
+        void CloseSettingsWorkspace()
+        {
+            if (settingsWorkspace == null) return;
+            workspace.Controls.Remove(settingsWorkspace);
+            settingsWorkspace.Dispose();
+            settingsWorkspace = null;
+            libraryWorkspace.Visible = true;
+        }
 		Panel rail = new Panel
 		{
 			Dock = DockStyle.Fill,
 			BackColor = GSide,
 			Margin = Padding.Empty
 		};
-		tableLayoutPanel2.Controls.Add(rail, 0, 0);
+		libraryWorkspace.Controls.Add(rail, 0, 0);
 		Label label = GLabel("RuFFy Arcade", 14f, GInk, bold: true);
 		label.SetBounds(60, 22, 157, 30);
 		rail.Controls.Add(label);
@@ -148,17 +171,17 @@ internal partial class Program
 		rail.Controls.Add(nav);
 		var panel3 = new TableLayoutPanel
 		{
-			Dock = DockStyle.Bottom, Height = 162, BackColor = GSide,
-			ColumnCount = 1, RowCount = 4, Padding = new Padding(12, 4, 12, 8)
+			Dock = DockStyle.Bottom, Height = 126, BackColor = GSide,
+			ColumnCount = 1, RowCount = 3, Padding = new Padding(12, 4, 12, 8)
 		};
 		panel3.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-		for (int i = 0; i < 4; i++) panel3.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
+		for (int i = 0; i < 3; i++) panel3.RowStyles.Add(new RowStyle(SizeType.Percent, 1f));
 		rail.Controls.Add(panel3);
 		var button = GButton("Configuración", icon: "settings");
 		var sofaToggle = GButton("Modo sofá", icon: "sofa");
 		var button2 = GButton("Gestionar plataformas", icon: "platforms");
 		var moreFilters = GButton("Filtros", icon: "filter");
-		InterfaceButton[] footerActions = { button2, moreFilters, button, sofaToggle };
+		InterfaceButton[] footerActions = { button2, moreFilters, sofaToggle };
 		for (int i = 0; i < footerActions.Length; i++)
 		{
 			InterfaceButton action = footerActions[i];
@@ -167,6 +190,36 @@ internal partial class Program
 			action.Margin = new Padding(0, 0, 0, 4);
 			panel3.Controls.Add(action, 0, i);
 		}
+		        var libraryButton = GButton("Biblioteca");
+        var viewButton = GButton("Vista");
+        var toolsButton = GButton("Herramientas");
+        var helpButton = GButton("Ayuda");
+        var updateButton = GButton("Actualizaciones");
+        var appToolbar = new FlowLayoutPanel
+        {
+            Name = "ArcadeAppToolbar", AccessibleName = "Controles generales",
+            Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = GSide,
+            FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoScroll = true, TabIndex = 0
+        };
+        InterfaceButton[] appActions = { libraryButton, viewButton, button, toolsButton, helpButton, updateButton };
+        for (int i = 0; i < appActions.Length; i++)
+        {
+            appActions[i].TabIndex = i;
+            appActions[i].AccessibleName = appActions[i].Text;
+            appToolbar.Controls.Add(appActions[i]);
+        }
+        rail.TabIndex = 1;
+        var toolbarFrame = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = GSide, TabIndex = 0 };
+        var versionBadge = GLabel(runningVersion, 10f, GAccent, bold: true);
+        versionBadge.Name = "ArcadeRunningVersion";
+        versionBadge.AccessibleName = "Versi\u00f3n en ejecuci\u00f3n " + runningVersion;
+        versionBadge.AutoSize = false;
+        versionBadge.Dock = DockStyle.Right;
+        versionBadge.TextAlign = ContentAlignment.MiddleCenter;
+        toolbarFrame.Controls.Add(appToolbar);
+        toolbarFrame.Controls.Add(versionBadge);
+        tableLayoutPanel2.Controls.Add(toolbarFrame, 0, 0);
+        tableLayoutPanel2.SetColumnSpan(toolbarFrame, 2);
 		void FitRailItems()
 		{
 			int dpi = Dpi(rail);
@@ -194,7 +247,8 @@ internal partial class Program
 		tableLayoutPanel4.RowStyles.Add(new RowStyle(SizeType.Absolute, 48f));
 		tableLayoutPanel4.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 		tableLayoutPanel4.RowStyles.Add(new RowStyle(SizeType.Absolute, 116f));
-		tableLayoutPanel2.Controls.Add(tableLayoutPanel4, 1, 0);
+		tableLayoutPanel4.TabIndex = 2;
+		libraryWorkspace.Controls.Add(tableLayoutPanel4, 1, 0);
 		Label title = GLabel("Todos los juegos", 24f, GInk, bold: true);
 		title.Dock = DockStyle.Fill;
 		title.AutoEllipsis = true;
@@ -920,11 +974,13 @@ internal partial class Program
 		var portableMonitor = test || IsArcadeDemo ? null : PortableLibraryMonitor(reloadLibrary, f);
 		var libraryMonitor = test || IsArcadeDemo ? null : LibraryChangeMonitor(() => games, reloadLibrary);
 		GamepadNavigation gamepad = null;
-		Action openPlatforms = () =>
+		void OpenAdvanced(ArcadeSettingsPage page = ArcadeSettingsPage.Detection)
 		{
 			if (test) return;
 			Entry requested = null;
-			ShowLibraryMaintenance(f, games, entry => requested = entry);
+			ShowLibraryMaintenance(f, games, entry => requested = entry, page,
+                owner => ShowGamepadSettings(owner, gamepad),
+                owner => { if (ShowArcadeAccessibilitySettings(owner, keyboard)) refreshKeyboardHints(); });
 			reloadLibrary();
 			if (requested != null)
 			{
@@ -948,8 +1004,9 @@ internal partial class Program
 					}
 				}
 			}
-		};
-		Action openFilters = () =>
+		}
+        Action openPlatforms = () => OpenAdvanced();
+        Action openFilters = () =>
 		{
 			advancedFilters = PickLibraryFilters(f, games, advancedFilters);
 			moreFilters.Text = advancedFilters.Count > 0 ? "Filtros (" + advancedFilters.Count + ")" : "Filtros";
@@ -964,109 +1021,194 @@ internal partial class Program
 			try { ShowArcadeWelcome(f, games, openPlatforms, entry => shelf.Reveal(entry)); }
 			catch (Exception error) { dNote.Text = error.Message; }
 		};
-		Action openSettings = delegate
-		{
-			Form dialog = new Form
-			{
-				Text = "Configuración",
-				ClientSize = new Size(424, 312),
-				FormBorderStyle = FormBorderStyle.FixedDialog,
-				MaximizeBox = false,
-				MinimizeBox = false,
-				StartPosition = FormStartPosition.CenterParent,
-				BackColor = GSide,
-				ForeColor = GInk
-			};
-			try
-			{
-				Label label5 = GLabel("Vista de la biblioteca", 15f, GInk, bold: true);
-				label5.SetBounds(17, 12, 390, 36);
-				dialog.Controls.Add(label5);
-				Label info = GLabel("Filtra por plataforma o cambia el orden. No se modifica la configuración de los juegos.", 10f, GFog);
-				info.SetBounds(18, 54, 383, 44);
-				dialog.Controls.Add(info);
-				var homes = new List<KeyValuePair<string, string>>
-				{
-					new KeyValuePair<string, string>("todos", "Todos los juegos"),
-					new KeyValuePair<string, string>("instalados", "Instalados"),
-					new KeyValuePair<string, string>("recientes", "Recientes")
-				};
-				homes.AddRange(ReadCollections(LibraryUserState.Read(CollectionsPath))
-					.Select(x => new KeyValuePair<string, string>("coleccion-" + x.Id, x.Name)));
-				var startup = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Vista de inicio" };
-				startup.Items.AddRange(homes.Select(x => "Abrir en " + x.Value).ToArray());
-				startup.SelectedIndex = Math.Max(0, homes.FindIndex(x => x.Key == initialHome));
-				startup.SetBounds(18, 100, 380, 30);
-				dialog.Controls.Add(startup);
-				var returnAfterPlay = new CheckBox
-				{
-					Text = "Volver a Arcade al cerrar un juego detectado",
-					Checked = returnFocus, ForeColor = GInk, BackColor = GSide
-				};
-				returnAfterPlay.SetBounds(18, 131, 380, 30);
-				dialog.Controls.Add(returnAfterPlay);
-				Button button3 = GButton("Restablecer filtros");
-				button3.SetBounds(18, 179, 184, 36);
-				button3.Click += delegate
-				{
-					filter.SelectedIndex = 0;
-					order.SelectedIndex = 0;
-					input.Clear();
-					advancedFilters = new LibraryFilters();
-					moreFilters.Text = "Filtros";
-					mode = 0;
-					personalCollection = null;
-					sourceFilter = null;
-					title.Text = names[0];
-					ChooseRail(buttons[0]);
-					render();
-					dialog.Close();
-				};
-				Button button4 = GButton("Guardar", primary: true);
-				button4.SetBounds(268, 179, 131, 36);
-				button4.Click += delegate
-				{
-					try
-					{
-						SaveLibraryPreferences(prefPath, homes[startup.SelectedIndex].Key, null, returnAfterPlay.Checked);
-						initialHome = homes[startup.SelectedIndex].Key;
-						returnFocus = returnAfterPlay.Checked;
-						dialog.Close();
-					}
-					catch (Exception ex5)
-					{
-						info.Text = "No se pudo guardar: " + ex5.Message;
-					}
-				};
-				dialog.AcceptButton = button4;
-				dialog.Controls.AddRange(new Control[2] { button3, button4 });
-				Button controllerSettings = GButton("Configurar mando");
-				controllerSettings.SetBounds(18, 220, 184, 34);
-				controllerSettings.Click += (_, _) => ShowGamepadSettings(dialog, gamepad);
-				dialog.Controls.Add(controllerSettings);
-				Button welcome = GButton("Primer inicio");
-				welcome.SetBounds(217, 220, 182, 34);
-				welcome.Click += (_, _) => { dialog.Close(); openWelcome(); };
-				dialog.Controls.Add(welcome);
-				Button accessibility = GButton("Accesibilidad y atajos");
-				accessibility.SetBounds(18, 262, 184, 34);
-				accessibility.Click += (_, _) =>
-				{
-					if (ShowArcadeAccessibilitySettings(dialog, keyboard)) refreshKeyboardHints();
-				};
-				dialog.Controls.Add(accessibility);
-				dialog.ShowDialog(f);
-			}
-			finally
-			{
-				if (dialog != null)
-				{
-					((IDisposable)dialog).Dispose();
-				}
-			}
-		};
-		button.Click += (_, __) => openSettings();
+		void ShowSettingsWorkspace(bool advancedPage)
+        {
+            CloseSettingsWorkspace();
+            libraryWorkspace.Visible = false;
+            var page = new Panel
+            {
+                Name = "ArcadeSettingsWorkspace", AccessibleName = "Configuraci\u00f3n",
+                Dock = DockStyle.Fill, AutoScroll = true, BackColor = GBack
+            };
+            settingsWorkspace = page;
+            var content = new Panel { Name = "ArcadeSettingsContent", BackColor = GBack, Margin = Padding.Empty };
+            page.Controls.Add(content);
+            workspace.Controls.Add(page);
+            page.BringToFront();
+
+            var back = GButton("Volver a la biblioteca", icon: "back");
+            back.Name = "BackToLibrary";
+            back.Click += (_, _) => { CloseSettingsWorkspace(); button.Focus(); };
+            var kicker = GLabel(advancedPage ? "RUFFY ARCADE   /   AJUSTES AVANZADOS" : "RUFFY ARCADE   /   PREFERENCIAS", 9f, GAccent, bold: true);
+            var heading = GLabel(advancedPage ? "Configuraci\u00f3n avanzada" : "Configuraci\u00f3n", 23f, GInk, bold: true);
+            var lead = GLabel(advancedPage
+                ? "Entra en la secci\u00f3n que necesitas. Abrirla no aplica cambios."
+                : "Decide c\u00f3mo se comporta Arcade en el d\u00eda a d\u00eda.", 10f, GFog);
+            var switchLevel = GButton(advancedPage ? "Volver a lo esencial" : "Ver ajustes avanzados", icon: "settings");
+            switchLevel.Name = "SwitchSettingsLevel";
+            switchLevel.Click += (_, _) => ShowSettingsWorkspace(!advancedPage);
+            content.Controls.AddRange(new Control[] { back, kicker, heading, lead, switchLevel });
+            var blocks = new List<(Panel Card, Label Heading, Label Description, Control Input, int Height)>();
+            void AddBlock(string caption, string description, Control input, int height = 112)
+            {
+                var card = new Panel { BackColor = GPanel, AccessibleName = caption };
+                var section = GLabel(caption, 12f, GInk, bold: true);
+                var explainer = GLabel(description, 9.5f, GFog);
+                card.Controls.AddRange(new[] { section, explainer, input });
+                content.Controls.Add(card);
+                blocks.Add((card, section, explainer, input, height));
+            }
+            Button save = null, cancel = null;
+            Label status = null;
+            if (!advancedPage)
+            {
+                var homes = new List<KeyValuePair<string, string>>
+                {
+                    new KeyValuePair<string, string>("todos", "Todos los juegos"),
+                    new KeyValuePair<string, string>("instalados", "Instalados"),
+                    new KeyValuePair<string, string>("recientes", "Recientes")
+                };
+                homes.AddRange(ReadCollections(LibraryUserState.Read(CollectionsPath))
+                    .Select(x => new KeyValuePair<string, string>("coleccion-" + x.Id, x.Name)));
+                var startup = new LibraryComboBox
+                {
+                    DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Vista de inicio",
+                    ForeColor = GInk, BackColor = GPanel
+                };
+                StyleLibrarySelector(startup);
+                startup.Items.AddRange(homes.Select(x => x.Value).ToArray());
+                startup.SelectedIndex = Math.Max(0, homes.FindIndex(x => x.Key == initialHome));
+                var listByDefault = new LibraryComboBox
+                {
+                    DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Aspecto de la biblioteca",
+                    ForeColor = GInk, BackColor = GPanel
+                };
+                StyleLibrarySelector(listByDefault);
+                listByDefault.Items.AddRange(new[] { "Portadas", "Lista" });
+                listByDefault.SelectedIndex = defaultCompact ? 1 : 0;
+                var after = new CheckBox
+                {
+                    Text = "Volver al cerrar el juego", AutoSize = false,
+                    ForeColor = GInk, BackColor = GPanel, Checked = returnFocus
+                };
+                AddBlock("Al abrir", "Elige la vista de inicio; tus colecciones tambi\u00e9n aparecen aqu\u00ed.", startup);
+                AddBlock("C\u00f3mo ves la biblioteca", "Portadas para explorar; lista para ver m\u00e1s t\u00edtulos de un vistazo.", listByDefault);
+                AddBlock("Al terminar de jugar", "Arcade puede recuperar el foco si ha detectado el cierre.", after);
+                save = GButton("Guardar cambios", primary: true);
+                save.Name = "SaveArcadeSettings";
+                cancel = GButton("Cancelar");
+                cancel.Click += (_, _) => { CloseSettingsWorkspace(); button.Focus(); };
+                status = GLabel("No hay cambios pendientes.", 9.5f, GFog);
+                void MarkChanges()
+                {
+                    bool dirty = homes[startup.SelectedIndex].Key != initialHome ||
+                        (listByDefault.SelectedIndex == 1) != defaultCompact || after.Checked != returnFocus;
+                    status.Text = dirty ? "Cambios sin guardar." : "No hay cambios pendientes.";
+                    save.Enabled = dirty;
+                }
+                startup.SelectedIndexChanged += (_, _) => MarkChanges();
+                listByDefault.SelectedIndexChanged += (_, _) => MarkChanges();
+                after.CheckedChanged += (_, _) => MarkChanges();
+                save.Click += (_, _) =>
+                {
+                    try
+                    {
+                        string home = homes[startup.SelectedIndex].Key;
+                        bool compact = listByDefault.SelectedIndex == 1;
+                        SaveLibraryPreferences(prefPath, home, compact, after.Checked);
+                        initialHome = home;
+                        returnFocus = after.Checked;
+                        defaultCompact = compact;
+                        if (personalCollection == null)
+                        {
+                            compactHome = compact;
+                            shelf.Compact = compactHome || compactByWindow;
+                            density.Text = shelf.Compact ? "Portadas" : "Lista";
+                            density.IconKey = shelf.Compact ? "grid" : "list";
+                            SavePersonalView();
+                            render();
+                        }
+                        MarkChanges();
+                        status.Text = "Preferencias guardadas.";
+                    }
+                    catch (Exception error) { status.Text = "No se pudo guardar: " + error.Message; }
+                };
+                content.Controls.AddRange(new Control[] { status, save, cancel });
+                MarkChanges();
+            }
+            else
+            {
+                void AddArea(string titleText, string description, string labelText, string iconKey, Action run)
+                {
+                    var action = GButton(labelText, icon: iconKey);
+                    action.Click += (_, _) => run();
+                    AddBlock(titleText, description, action);
+                }
+                AddArea("Detecci\u00f3n", "Busca instalaciones y revisa sus cambios antes de incorporarlas.",
+                    "Abrir detecci\u00f3n", "search", () => OpenAdvanced(ArcadeSettingsPage.Detection));
+                AddArea("Bibliotecas y cuentas", "Rutas locales, bibliotecas port\u00e1tiles, Steam y sincronizaci\u00f3n de Galaxy.",
+                    "Abrir bibliotecas", "library", () => OpenAdvanced(ArcadeSettingsPage.Libraries));
+                AddArea("Cat\u00e1logo y ediciones", "Metadatos por lotes, duplicados, relaciones y miniaturas.",
+                    "Abrir cat\u00e1logo", "collections", () => OpenAdvanced(ArcadeSettingsPage.Catalog));
+                AddArea("Mando y accesibilidad", "Atajos, alto contraste, movimiento reducido y controles.",
+                    "Abrir controles", "sofa", () => OpenAdvanced(ArcadeSettingsPage.Controls));
+                AddArea("Sistema y mantenimiento", "Historial, versiones, copias, herramientas y actualizaciones locales.",
+                    "Abrir mantenimiento", "diagnostic", () => OpenAdvanced(ArcadeSettingsPage.System));
+            }
+            void FitWorkspaceSettings()
+            {
+                if (page.IsDisposed) return;
+                int dpi = Dpi(f);
+                int px(int value) => Px(value, dpi);
+                int canvas = Math.Max(px(305), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
+                int width = Math.Min(px(840), canvas - px(36));
+                bool tight = width < px(520);
+                bool split = width >= px(620);
+                int first = tight ? 238 : 171;
+                int gap = split ? 10 : 13;
+                int CardHeight(int normal) => split ? 82 : tight ? normal + 19 : normal;
+                int bottom = first + blocks.Sum(block => CardHeight(block.Height) + gap) + (save == null ? 16 : 80);
+                if (content.Size != new Size(width, px(bottom))) content.Size = new Size(width, px(bottom));
+                int left = Math.Max(px(18), (canvas - width) / 2);
+                content.Location = new Point(left + page.AutoScrollPosition.X, page.AutoScrollPosition.Y);
+                var extent = new Size(canvas > page.ClientSize.Width ? canvas : 0, px(bottom + 10));
+                if (page.AutoScrollMinSize != extent) page.AutoScrollMinSize = extent;
+                back.SetBounds(0, px(14), px(211), px(35));
+                kicker.SetBounds(0, px(61), width, px(20));
+                heading.SetBounds(0, px(82), width, px(48));
+                lead.SetBounds(0, px(133), width, px(tight ? 52 : 30));
+                switchLevel.SetBounds(tight ? 0 : width - px(215), px(tight ? 192 : 14), px(215), px(35));
+                int top = first;
+                foreach (var (card, section, detail, input, height) in blocks)
+                {
+                    int cardHeight = CardHeight(height);
+                    int textWidth = width - px(split ? 273 : 32);
+                    card.SetBounds(0, px(top), width, px(cardHeight));
+                    section.SetBounds(px(16), px(10), textWidth, px(25));
+                    detail.SetBounds(px(16), px(37), textWidth, px(split || tight ? 39 : 28));
+                    if (input is ComboBox combo && !SystemInformation.HighContrast) combo.ItemHeight = px(25);
+                    input.SetBounds(split ? width - px(241) : px(16),
+                        px(split ? 25 : tight ? 86 : 70), split ? px(225) : width - px(32), px(32));
+                    top += cardHeight + gap;
+                }
+                if (save != null)
+                {
+                    status.SetBounds(0, px(top), width, px(25));
+                    cancel.SetBounds(0, px(top + 31), px(112), px(36));
+                    save.SetBounds(width - px(148), px(top + 31), px(148), px(36));
+                }
+            }
+            page.SizeChanged += (_, _) => FitWorkspaceSettings();
+            DpiChangedEventHandler fitOnDpi = (_, _) => FitWorkspaceSettings();
+            f.DpiChanged += fitOnDpi;
+            page.Disposed += (_, _) => f.DpiChanged -= fitOnDpi;
+            FitWorkspaceSettings();
+            back.Focus();
+        }
+        Action openSettings = () => ShowSettingsWorkspace(false);
+        button.Click += (_, __) => openSettings();
 		navigationActions.Add(button, openSettings);
+		
 		Timer searchDelay = new Timer { Interval = 145 };
 		void ApplySearch()
 		{
@@ -1115,8 +1257,8 @@ internal partial class Program
 		{
 			if (!reloading) render();
 		};
-		ContextMenuStrip navigationMenu = new ContextMenuStrip();
-		var groupingMenu = new ContextMenuStrip();
+		ContextMenuStrip navigationMenu = ArcadeMenu(showsCheckmarks: true);
+		var groupingMenu = ArcadeMenu(showsCheckmarks: true);
 		foreach (string groupingLabel in new[] { "Galería", "Agrupar por plataforma", "Agrupar por saga", "Agrupar por estado" })
 		{
 			int group = groupingMenu.Items.Count;
@@ -1135,7 +1277,7 @@ internal partial class Program
 		};
 		groupingShortcut.Click += (_, _) => groupingMenu.Show(groupingShortcut, new Point(0, groupingShortcut.Height));
 		moreFilters.ContextMenuStrip = groupingMenu;
-		var quickActions = new ContextMenuStrip();
+		var quickActions = ArcadeMenu();
 		var revealAction = quickActions.Items.Add("Seleccionar ficha");
 		revealAction.Click += (_, __) =>
 		{
@@ -1236,6 +1378,40 @@ internal partial class Program
 		};
 		sofaToggle.Click += (_, _) => toggleSofa();
 		navigationActions.Add(sofaToggle, toggleSofa);
+        void AddAppMenu(Button owner, params (string Title, Action Run)[] entries) =>
+            AttachAppMenu(f, owner, owner == libraryButton || owner == viewButton ? CloseSettingsWorkspace : null, entries);
+        AddAppMenu(libraryButton,
+            ("Todos los juegos", () => navigationActions[buttons[0]]()),
+            ("Instalados", () => navigationActions[buttons[1]]()),
+            ("Favoritos", () => navigationActions[buttons[2]]()),
+            ("Recientes", () => navigationActions[buttons[8]]()),
+            ("Mis colecciones", openCollections), ("Pr\u00f3ximos juegos", openUpcoming),
+            ("", null),
+            ("Gestionar bibliotecas", () => OpenAdvanced(ArcadeSettingsPage.Libraries)),
+            ("Actualizar vista de biblioteca", () => { if (!test) reloadLibrary(); }));
+        AddAppMenu(viewButton,
+            ("Buscar juego", FocusSearch), ("Filtros", openFilters),
+            ("Agrupar biblioteca", () => groupingShortcut.PerformClick()),
+            ("Cambiar entre portadas y lista", () => density.PerformClick()),
+            ("Entrar o salir del modo sof\u00e1", toggleSofa));
+        AddAppMenu(toolsButton,
+            ("Configuraci\u00f3n avanzada", () => ShowSettingsWorkspace(true)),
+            ("Detectar instalaciones", () => OpenAdvanced(ArcadeSettingsPage.Detection)),
+            ("Cat\u00e1logo, ediciones y duplicados", () => OpenAdvanced(ArcadeSettingsPage.Catalog)),
+            ("Mando, accesibilidad y atajos", () => OpenAdvanced(ArcadeSettingsPage.Controls)),
+            ("Mantenimiento, copias e historial", () => OpenAdvanced(ArcadeSettingsPage.System)));
+        AddAppMenu(helpButton,
+            ("Primeros pasos", openWelcome),
+            ("Estado y diagn\u00f3stico", () => ShowArcadeStatus(f, games.ToArray(), new[]
+            {
+                new KeyValuePair<string, Action>("Versi\u00f3n e integridad", () => ShowArcadeAbout(f)),
+                new KeyValuePair<string, Action>("Historial de arranques", () => ShowSessionHistory(f, games))
+            })),
+            ("Preparar informe de incidencia", () => ShowArcadeIncident(f)),
+            ("Acerca de RuFFy Arcade", () => ShowArcadeAbout(f)));
+        AddAppMenu(updateButton,
+            ("Revisar e instalar un paquete local", () => { if (!test) ShowArcadeUpdate(f); }),
+            ("Ver versi\u00f3n instalada", () => ShowArcadeAbout(f)));
 		foreach (Button navigation in buttons.Concat(new[] { moreFilters, sofaToggle, button2, button }))
 		{
 			var shortcut = (ToolStripMenuItem)navigationMenu.Items.Add(navigation.Text);
@@ -1267,7 +1443,21 @@ internal partial class Program
 			try
 			{
 				narrowLayout = narrow;
-				tableLayoutPanel2.ColumnStyles[0].Width = px(narrow ? 47 : 219);
+				libraryWorkspace.ColumnStyles[0].Width = px(narrow ? 47 : 219);
+                versionBadge.Width = px(81);
+                appToolbar.Padding = new Padding(px(8), px(6), px(8), 0);
+                foreach (InterfaceButton action in appActions)
+                {
+                    int labelWidth = TextRenderer.MeasureText(action.Text, action.Font, Size.Empty,
+                        TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+                    int width = Math.Max(px(52), labelWidth + px(String.IsNullOrEmpty(action.IconKey) ? 27 : 52));
+                    action.Size = new Size(width, px(34));
+                    action.Margin = new Padding(0, 0, px(4), 0);
+                }
+                int barNeed = versionBadge.Width + appToolbar.Padding.Horizontal +
+                    appActions.Sum(action => action.Width + action.Margin.Horizontal);
+                tableLayoutPanel2.RowStyles[0].Height = px(46) +
+                    (f.ClientSize.Width < barNeed ? SystemInformation.HorizontalScrollBarHeight : 0);
 				tableLayoutPanel4.Padding = narrow ? new Padding(px(7), px(6), px(7), px(5))
 					: new Padding(px(24), px(16), px(24), px(12));
 				tableLayoutPanel4.RowStyles[0].Height = px(narrow ? 33 : 66);
@@ -1376,22 +1566,25 @@ internal partial class Program
 		gamepad = test ? null : new GamepadNavigation(f,
 			(dx, dy) =>
 			{
-				if (grouping == 0) shelf.MoveSelection(dx, dy);
+				if (SettingsOpen()) return;
+                if (grouping == 0) shelf.MoveSelection(dx, dy);
 				else grouped.MoveSelection(dx, dy);
 			},
 			() =>
 			{
-				if (grouping == 0 || grouped.HasSelectedGame) PlayWithGamepad();
+				if (SettingsOpen()) return;
+                if (grouping == 0 || grouped.HasSelectedGame) PlayWithGamepad();
 				else grouped.ActivateGamepadSelection();
 			},
 			() =>
 			{
-				if (grouping == 0 || grouped.HasSelectedGame) changeFavorite();
+				if (SettingsOpen()) return;
+                if (grouping == 0 || grouped.HasSelectedGame) changeFavorite();
 			},
-			() => navigationActions[buttons[(Array.IndexOf(names, title.Text) + 1) % names.Length]](),
-			() => navigationActions[buttons[(Math.Max(0, Array.IndexOf(names, title.Text)) + names.Length - 1) % names.Length]](),
+			() => { if (!SettingsOpen()) navigationActions[buttons[(Array.IndexOf(names, title.Text) + 1) % names.Length]](); },
+			() => { if (!SettingsOpen()) navigationActions[buttons[(Math.Max(0, Array.IndexOf(names, title.Text)) + names.Length - 1) % names.Length]](); },
 			ReadGamepadSettings());
-		keyboard.Bind(f, new Dictionary<ArcadeKeyAction, Action>
+		var libraryKeys = new Dictionary<ArcadeKeyAction, Action>
 		{
 			[ArcadeKeyAction.Search] = FocusSearch,
 			[ArcadeKeyAction.Favorite] = changeFavorite,
@@ -1401,11 +1594,12 @@ internal partial class Program
 			[ArcadeKeyAction.Actions] = () => quickActions.Show(input, new Point(0, input.Height)),
 			[ArcadeKeyAction.Group] = () => groupingMenu.Show(input, new Point(0, input.Height)),
 			[ArcadeKeyAction.Sofa] = toggleSofa
-		});
+		};
+        keyboard.Bind(f, libraryKeys.ToDictionary(item => item.Key, item => (Action)(() => { if (!SettingsOpen()) item.Value(); })));
 		f.KeyDown += (_, e) =>
 		{
 			if (e.Modifiers != Keys.None || e.KeyCode != Keys.Escape) return;
-			if (input.Focused && input.TextLength > 0) ClearSearch();
+			if (SettingsOpen()) { CloseSettingsWorkspace(); button.Focus(); }			else if (input.Focused && input.TextLength > 0) ClearSearch();
 			else if (sofaMode) toggleSofa();
 			else return;
 			e.SuppressKeyPress = true;
@@ -1483,156 +1677,38 @@ internal partial class Program
 				}
 			}
 		}
-		if (Environment.GetCommandLineArgs().Contains("--check"))
+		bool runCheck = Environment.GetCommandLineArgs().Contains("--check");
+		bool runPreview = Environment.GetCommandLineArgs().Contains("--render-real-preview");
+		if (runCheck || runPreview)
 		{
-			VerifySteamImport();
-			ArcadeSearch.Verify();
-			VerifyCoverCrop();
-			VerifyWindowPlacement();
-			VerifySessionWindowIdentity();
-			VerifyArcadeAccessibility();
-			VerifyLibraryChanges();
-			VerifyMotorReplacement(Path.GetTempPath());
-			LibraryUserState.VerifyRecovery(Path.GetTempPath());
-			ArcadePrivateText.Verify();
-			Entry[] playableGames = games.Where(x => !IsAuxiliaryContent(x) && !x.hidden).ToArray();
-			if (playableGames.Length == 0)
+			var checkContext = new GalaxyCheckContext
 			{
-				if (shelf.Entries.Count != 0 || play.Enabled)
-					throw new InvalidOperationException("La biblioteca vacía tiene una acción de juego activa.");
-				File.WriteAllText(Path.Combine(Home, "COMPROBACION-INTERFAZ.txt"), "Biblioteca vacía comprobada.", Encoding.UTF8);
-				return f;
-			}
-			if (shelf.Entries.Count != playableGames.Where(x => !pairedDemo(x)).Select(GameGroupId).Distinct().Count())
-			{
-				throw new Exception("Biblioteca o portadas de prueba incompletas.");
-			}
-			input.Text = "__sin_coincidencias__";
-			if (shelf.Entries.Count != 0 || play.Enabled)
-			{
-				throw new Exception("Búsqueda vacía incorrecta.");
-			}
-			input.Clear();
-			mode = 2;
-			render();
-			if (shelf.Entries.Count != 0)
-			{
-				throw new Exception("Favoritos no empieza vacío en la prueba.");
-			}
-			mode = 0;
-			render();
-			Entry firstPlayable = playableGames[0];
-			select(firstPlayable);
-			changeFavorite();
-			mode = 2;
-			render();
-			if (shelf.Entries.Count != 1 || GameGroupId(shelf.Entries[0]) != GameGroupId(firstPlayable))
-			{
-				throw new Exception("Favoritos no filtra.");
-			}
-			changeFavorite();
-			if (shelf.Entries.Count != 0)
-			{
-				throw new Exception("Favorito no eliminado.");
-			}
-			mode = 0;
-			sourceFilter = "Steam";
-			render();
-			if (shelf.Entries.Count != playableGames.Where(x => !pairedDemo(x) && Source(x) == "Steam").Select(GameGroupId).Distinct().Count())
-			{
-				throw new Exception("Plataformas laterales no filtran.");
-			}
-			sourceFilter = null;
-			mode = 5;
-			render();
-			if (shelf.Entries.Count != playableGames.Where(x => !x.ownedOnly && !pairedDemo(x) && states[x.id] != "Ruta comprobada").Select(GameGroupId).Distinct().Count())
-			{
-				throw new Exception("Por revisar no filtra.");
-			}
-			mode = 0;
-			filter.SelectedIndex = 1;
-			render();
-			if (shelf.Entries.Count != playableGames.Where(x => !pairedDemo(x) && x.system == (string)filter.SelectedItem).Select(GameGroupId).Distinct().Count())
-			{
-				throw new Exception("Filtro incorrecto.");
-			}
-			filter.SelectedIndex = 0;
-			order.SelectedIndex = 1;
-			render();
-			if (!shelf.Entries.Select(x => x.id).SequenceEqual(playableGames.Where(x => !pairedDemo(x))
-				.GroupBy(GameGroupId).Select(PreferEdition).OrderBy(SortTitle).Select(x => x.id)))
-			{
-				throw new Exception("Orden incorrecto.");
-			}
-			order.SelectedIndex = 0;
-			render();
-			select(shelf.Entries.First());
-			string retainedId = selected.id;
-			string retainedSystem = selected.system;
-			string retainedWord = Searchable(selected.title).Split(' ')[0];
-			filter.SelectedItem = retainedSystem;
-			input.Text = retainedWord;
-			string fixtureId = Guid.NewGuid().ToString("N");
-			var added = new Entry
-			{
-				id = fixtureId, title = retainedWord + " recarga verificada",
-				system = retainedSystem, engine = "Prueba", ownedOnly = true
+				Form = f,
+				Shelf = shelf,
+				Input = input,
+				Play = play,
+				Filter = filter,
+				Order = order,
+				MainPanel = tableLayoutPanel2,
+				ContentPanel = tableLayoutPanel4,
+				FooterPanel = tableLayoutPanel8,
+				GetGames = () => games,
+				States = states,
+				SourceNames = sourceNames,
+				SetMode = value => mode = value,
+				SetSourceFilter = value => sourceFilter = value,
+				GetSelected = () => selected,
+				Render = render,
+				SelectEntry = select,
+				ChangeFavorite = changeFavorite,
+				IsDemo = demo,
+				IsPairedDemo = pairedDemo,
+				ReplaceLibrary = replaceLibrary
 			};
-			replaceLibrary(games.Concat(new[] { added }).ToList());
-			if (selected?.id != retainedId || input.Text != retainedWord ||
-				(string)filter.SelectedItem != retainedSystem || !shelf.Entries.Any(x => x.id == fixtureId))
-				throw new InvalidOperationException("La recarga perdió la ficha, los filtros o los datos nuevos.");
-			replaceLibrary(games.Where(x => x.id != fixtureId).ToList());
-			input.Clear();
-			filter.SelectedIndex = 0;
-			string text3 = "Fichas indexadas=" + shelf.Entries.Count + "; tarjetas activas=" + shelf.Cards.Count()
-				+ "; " + LibraryShelf.VerifyVirtualLayout();
-			File.WriteAllText(Path.Combine(Home, "COMPROBACION-INTERFAZ.txt"), text3 + "; filtros, búsqueda, favoritos, orden y lanzamientos desactivados durante la prueba.", Encoding.UTF8);
-		}
-		if (Environment.GetCommandLineArgs().Contains("--render-real-preview"))
-		{
-			f.ShowInTaskbar = false;
-			f.Opacity = 0.0;
-			f.Show();
-			Application.DoEvents();
-			f.PerformLayout();
-			tableLayoutPanel2.PerformLayout();
-			tableLayoutPanel4.PerformLayout();
-			render();
-			Application.DoEvents();
-			if (shelf.Cards.Select((Poster c) => c.Size).Distinct().Count() != 1 || shelf.Cards.Any((Poster c) => c.Width > Px(170, Dpi(f))) || shelf.Cards.Any((Poster c) => pairedDemo(c.Game)))
-			{
-				throw new Exception("Cuadrícula compacta o demos incorrectas.");
-			}
-			if (GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(f.Handle)) < 1)
-			{
-				throw new Exception("Windows esta ampliando la ventana como bitmap.");
-			}
-			if (GalaxyNames.Values.Any((string text4) => !games.Any((Entry x) => Source(x) == text4 && x.id.StartsWith("galaxy-"))))
-			{
-				throw new Exception("Falta alguna biblioteca de Galaxy.");
-			}
-			if (games.Any((Entry x) => x.id.StartsWith("galaxy-") && Reason(x) == ""))
-			{
-				throw new Exception("Ficha de cuenta con lanzamiento indebido.");
-			}
-			if (shelf.Cards.Any(card => card.Art != null && card.Art.Width * 3 != card.Art.Height * 2))
-			{
-				throw new Exception("Falta portada vertical.");
-			}
-			using (Bitmap bitmap = new Bitmap(tableLayoutPanel2.Width, tableLayoutPanel2.Height))
-			{
-				tableLayoutPanel2.DrawToBitmap(bitmap, new Rectangle(Point.Empty, tableLayoutPanel2.Size));
-				bitmap.Save(Path.Combine(Home, "Vista-bibliotecas-conectadas.png"));
-			}
-			mode = 7;
-			render();
-			if (shelf.Entries.Count == 0 || shelf.Cards.Any((Poster c) => !demo(c.Game)))
-			{
-				throw new Exception("No se conservaron las demos en su sección.");
-			}
-			File.WriteAllText(Path.Combine(Home, "COMPROBACION-PLATAFORMAS.txt"), string.Concat("DPI=", Dpi(f), "; awareness=", GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(f.Handle)), "; ventana=", f.ClientSize, "; panel=", tableLayoutPanel2.Size, "; main=", tableLayoutPanel4.Bounds, "; pie=", tableLayoutPanel8.Bounds, "; tarjeta=", shelf.Cards.First().Size, "; fuentes=", string.Join(", ", sourceNames.Select((string s) => s + "=" + games.Count((Entry g) => Source(g) == s))), "; demos que no duplican su juego base en la galería: ", games.Count(pairedDemo), "; todas las demos disponibles en su sección."), Encoding.UTF8);
-			f.Hide();
+			if (runCheck && !RunGalaxyShellCheck(checkContext))
+				return f;
+			if (runPreview)
+				RunGalaxyRenderPreview(checkContext);
 		}
 		return f;
 	}

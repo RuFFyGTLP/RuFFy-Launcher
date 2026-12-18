@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param()
 
 $ErrorActionPreference = 'Stop'
@@ -351,6 +351,65 @@ internal partial class Program
 
         GamepadContrastFixture.RunOnHiddenDesktop(() =>
         {
+            using var shell = Galaxy(new List<Entry> { first, second });
+            _ = shell.Handle;
+            shell.ClientSize = new Size(Px(750, Dpi(shell)), Px(540, Dpi(shell)));
+            shell.Show();
+            IEnumerable<Control> Descendants(Control host)
+            {
+                foreach (Control child in host.Controls)
+                {
+                    yield return child;
+                    foreach (var item in Descendants(child)) yield return item;
+                }
+            }
+            Button Find(string name) => Descendants(shell).OfType<Button>().Single(x => x.Name == name);
+            void Click(Button b) => typeof(Button).GetMethod("OnClick",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(b, new object[] { EventArgs.Empty });
+            var settings = Descendants(shell).OfType<Button>().Single(x => x.AccessibleName == "Configuraci\u00f3n");
+            var toolbarMenu = Descendants(shell).OfType<Button>().Single(x => x.AccessibleName == "Herramientas").ContextMenuStrip;
+            toolbarMenu.Show(shell, new Point(20, 20));
+            Require(toolbarMenu.Visible && toolbarMenu.Items.Count == 5 && !toolbarMenu.ShowImageMargin &&
+                (SystemInformation.HighContrast || (toolbarMenu.Renderer is ArcadeMenuRenderer && toolbarMenu.BackColor == GPanel)),
+                "Herramientas abre cinco opciones con la paleta de Arcade o el alto contraste nativo.");
+            toolbarMenu.Items[0].Select();
+            using (var picture = RenderHiddenControl(toolbarMenu))
+            {
+                if (!SystemInformation.HighContrast)
+                    Require(picture.GetPixel(picture.Width - 7, picture.Height - 7).GetBrightness() < 0.45f,
+                        "La captura del desplegable no vuelve al fondo blanco del sistema.");
+                picture.Save(Path.Combine(fixture, "Menu-herramientas.png"));
+            }
+            toolbarMenu.Close();
+            var query = Descendants(shell).OfType<TextBox>().Single(x => x.AccessibleName == "Buscar juego");
+            query.Text = "niebla";
+            Click(settings);
+            shell.PerformLayout();
+            var page = Descendants(shell).OfType<Panel>().Single(x => x.Name == "ArcadeSettingsWorkspace");
+            var content = Descendants(page).OfType<Panel>().Single(x => x.Name == "ArcadeSettingsContent");
+            var cards = content.Controls.OfType<Panel>().ToArray();
+            using (var picture = RenderHiddenControl(page)) picture.Save(Path.Combine(fixture, "Configuracion-integrada.png"));
+            Require(cards.Length == 3 && !Find("SaveArcadeSettings").Enabled &&
+                cards.All(card => card.Controls.Cast<Control>().All(x => card.ClientRectangle.Contains(x.Bounds))),
+                "Configuraci\u00f3n integrada con tres tarjetas completas y sin cambios pendientes. DPI=" + Dpi(shell) + ".");
+            var aspect = Descendants(page).OfType<ComboBox>().Single(x => x.AccessibleName == "Aspecto de la biblioteca");
+            aspect.SelectedIndex = 1 - aspect.SelectedIndex;
+            Require(Find("SaveArcadeSettings").Enabled, "Cambiar la vista solicita guardar sin escribir autom\u00e1ticamente.");
+            Click(Find("SwitchSettingsLevel"));
+            page = Descendants(shell).OfType<Panel>().Single(x => x.Name == "ArcadeSettingsWorkspace");
+            content = Descendants(page).OfType<Panel>().Single(x => x.Name == "ArcadeSettingsContent");
+            using (var picture = RenderHiddenControl(page)) picture.Save(Path.Combine(fixture, "Configuracion-avanzada-integrada.png"));
+            Require(content.Controls.OfType<Panel>().Count() == 5,
+                "Los ajustes avanzados muestran las cinco familias dentro de Arcade.");
+            Click(Find("BackToLibrary"));
+            Require(!Descendants(shell).Any(x => x.Name == "ArcadeSettingsWorkspace") && query.Text == "niebla",
+                "Volver recupera la biblioteca y conserva su b\u00fasqueda.");
+            Click(settings);
+            Require(!Find("SaveArcadeSettings").Enabled, "Volver a abrir no arrastra el cambio sin guardar.");
+        });
+        GamepadContrastFixture.RunOnHiddenDesktop(() =>
+        {
             using var owner = new Form();
             using var navigation = new GamepadNavigation(owner, (_, __) => { }, () => { },
                 () => { }, () => { }, () => { });
@@ -403,6 +462,7 @@ internal partial class Program
                     CheckPage("Bibliotecas", "Bibliotecas locales", null);
                     CheckPage("Catálogo", "Relaciones y duplicados", "Gestion-catalogo.png");
                     CheckPage("Arcade", "Instalar actualización", null);
+                    CheckPage("Controles", "Configurar mando", null);
                     Require(GamepadDialogNavigation.IsOwnedModal(management, owner) &&
                         Button("Detección").Focus(), "Gestión es un diálogo propio y su primera sección recibe el foco.");
                     int now = 0;

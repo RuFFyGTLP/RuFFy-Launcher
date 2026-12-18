@@ -23,6 +23,68 @@ internal partial class Program
         DwmSetWindowAttribute(form.Handle, textColor, ref ink, sizeof(int));
     }
 
+    private static ContextMenuStrip ArcadeMenu(string label = null, bool showsCheckmarks = false)
+    {
+        var menu = new ContextMenuStrip { AccessibleName = label, ShowImageMargin = false, ShowCheckMargin = showsCheckmarks };
+        menu.Opening += (_, _) =>
+        {
+            if (SystemInformation.HighContrast)
+            {
+                menu.RenderMode = ToolStripRenderMode.System;
+                menu.BackColor = SystemColors.Menu;
+                menu.ForeColor = SystemColors.MenuText;
+                return;
+            }
+            menu.BackColor = GPanel;
+            menu.ForeColor = GInk;
+            menu.Renderer = new ArcadeMenuRenderer();
+            int dpi = Dpi(menu);
+            menu.Padding = new Padding(Px(5, dpi));
+            foreach (ToolStripItem item in menu.Items)
+            {
+                if (item is ToolStripSeparator) continue;
+                item.Padding = new Padding(Px(10, dpi), Px(6, dpi), Px(14, dpi), Px(6, dpi));
+            }
+        };
+        return menu;
+    }
+
+    private sealed class ArcadeMenuColors : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground => GPanel;
+        public override Color MenuBorder => GEdge;
+        public override Color ImageMarginGradientBegin => GPanel;
+        public override Color ImageMarginGradientMiddle => GPanel;
+        public override Color ImageMarginGradientEnd => GPanel;
+        public override Color MenuItemSelected => ArcadeHighContrast ? GAccent : Color.FromArgb(56, 45, 70);
+        public override Color MenuItemBorder => ArcadeHighContrast ? GAccent : Color.FromArgb(118, 94, 146);
+        public override Color SeparatorDark => GEdge;
+        public override Color SeparatorLight => GEdge;
+    }
+
+    private sealed class ArcadeMenuRenderer : ToolStripProfessionalRenderer
+    {
+        internal ArcadeMenuRenderer() : base(new ArcadeMenuColors()) { RoundedEdges = false; }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs args)
+        {
+            if (!args.Item.Selected && !args.Item.Pressed) return;
+            int edge = Math.Max(1, Px(1, Dpi(args.ToolStrip)));
+            Rectangle box = new Rectangle(edge, 0, Math.Max(1, args.Item.Width - 2 * edge), Math.Max(1, args.Item.Height - 1));
+            using var brush = new SolidBrush(ColorTable.MenuItemSelected);
+            using var pen = new Pen(ColorTable.MenuItemBorder);
+            args.Graphics.FillRectangle(brush, box);
+            args.Graphics.DrawRectangle(pen, box);
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs args)
+        {
+            args.TextColor = !args.Item.Enabled ? GFog :
+                ArcadeHighContrast && (args.Item.Selected || args.Item.Pressed) ? GBack : GInk;
+            base.OnRenderItemText(args);
+        }
+    }
+
     private sealed class InterfaceButton : Button
     {
         private bool hovered;

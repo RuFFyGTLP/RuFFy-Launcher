@@ -206,18 +206,24 @@ internal partial class Program
         }
     }
 
-    private static void ShowLibraryMaintenance(Form parent, IEnumerable<Entry> games, Action<Entry> openGame = null)
+    private enum ArcadeSettingsPage { Detection, Libraries, Catalog, System, Controls }
+
+    private static void ShowLibraryMaintenance(Form parent, IEnumerable<Entry> games, Action<Entry> openGame = null,
+        ArcadeSettingsPage initialPage = ArcadeSettingsPage.Detection, Action<Form> configureGamepad = null,
+        Action<Form> configureAccessibility = null)
     {
-        using Form dialog = CreateLibraryMaintenance(parent, games, openGame);
+        using Form dialog = CreateLibraryMaintenance(parent, games, openGame, initialPage, configureGamepad, configureAccessibility);
         try { dialog.ShowDialog(parent); }
         finally { groupAliases = null; }
     }
 
-    private static Form CreateLibraryMaintenance(Form parent, IEnumerable<Entry> games, Action<Entry> openGame)
+    private static Form CreateLibraryMaintenance(Form parent, IEnumerable<Entry> games, Action<Entry> openGame,
+        ArcadeSettingsPage initialPage = ArcadeSettingsPage.Detection, Action<Form> configureGamepad = null,
+        Action<Form> configureAccessibility = null)
     {
         var dialog = new Form
         {
-            Text = "Gestión",
+            Text = "Configuración avanzada",
             StartPosition = FormStartPosition.Manual,
             ClientSize = new Size(700, 500),
             AutoScaleDimensions = new SizeF(96, 96),
@@ -251,12 +257,12 @@ internal partial class Program
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 51));
-            var title = GLabel("Gestión de Arcade", 19f, GInk, bold: true);
+            var title = GLabel("Configuración avanzada", 19f, GInk, bold: true);
             title.AutoSize = true;
             title.Margin = new Padding(2, 0, 0, 10);
             layout.Controls.Add(title, 0, 0);
 
-            var navigation = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = Padding.Empty };
+            var navigation = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, Margin = Padding.Empty };
             var content = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 8) };
             layout.Controls.Add(navigation, 0, 1);
             layout.Controls.Add(content, 0, 2);
@@ -282,7 +288,7 @@ internal partial class Program
                 button.Dock = DockStyle.Fill;
                 button.Margin = new Padding(2);
                 button.Click += (_, _) => SelectSection(index);
-                navigation.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+                navigation.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
                 navigation.Controls.Add(button, index, 0);
                 page.Dock = DockStyle.Fill;
                 page.Visible = false;
@@ -341,6 +347,7 @@ internal partial class Program
             var libraries = ActionPage("Bibliotecas");
             var catalog = ActionPage("Catálogo");
             var arcade = ActionPage("Arcade");
+            var controlsPage = ActionPage("Controles");
 
             InterfaceButton ActionButton(string label, string glyph, bool primary = false)
             {
@@ -379,6 +386,16 @@ internal partial class Program
             var relationships = AddAction(catalog, "Relaciones y duplicados", "collections");
             var thumbnails = AddAction(catalog, "Miniaturas", "grid");
 
+            var inputSettings = AddAction(controlsPage, "Configurar mando", "sofa");
+            var accessibility = AddAction(controlsPage, "Accesibilidad y atajos", "settings");
+            inputSettings.Click += (_, _) =>
+            {
+                if (configureGamepad != null) configureGamepad(dialog);
+                else ShowGamepadSettings(dialog, null);
+            };
+            accessibility.Enabled = configureAccessibility != null;
+            accessibility.Click += (_, _) => configureAccessibility?.Invoke(dialog);
+
             var history = AddAction(arcade, "Historial de arranques", "recent");
             var transfer = AddAction(arcade, "Transferir configuración", "settings");
             var auxiliary = AddAction(arcade, "Complementos y herramientas", "platforms");
@@ -414,7 +431,22 @@ internal partial class Program
                 layout.SuspendLayout();
                 layout.Padding = new Padding(px(14));
                 title.Margin = new Padding(px(2), 0, 0, px(10));
-                layout.RowStyles[1].Height = px(43);
+                bool wrapSections = dialog.ClientSize.Width < px(535);
+                int columns = wrapSections ? 3 : 5;
+                int rows = wrapSections ? 2 : 1;
+                navigation.SuspendLayout();
+                navigation.ColumnCount = 5;
+                navigation.RowCount = 2;
+                for (int i = 0; i < sections.Count; i++)
+                    navigation.SetCellPosition(sections[i].Button, new TableLayoutPanelCellPosition(i % columns, i / columns));
+                navigation.RowCount = rows;
+                navigation.ColumnCount = columns;
+                navigation.RowStyles.Clear();
+                for (int row = 0; row < rows; row++)
+                    navigation.RowStyles.Add(new RowStyle(SizeType.Percent, 1));
+                navigation.ResumeLayout(false);
+                layout.RowStyles[1].Height = px(43 * rows);
+                
                 layout.RowStyles[3].Height = px(51);
                 content.Margin = new Padding(0, px(8), 0, px(8));
                 detection.RowStyles[0].Height = px(86);
@@ -424,19 +456,20 @@ internal partial class Program
                 cancel.Margin = new Padding(px(2), px(7), px(2), px(7));
                 foreach (var (button, _) in sections)
                     button.Margin = new Padding(px(2));
-                foreach (var page in new[] { libraries, catalog, arcade })
+                foreach (var page in new[] { libraries, catalog, arcade, controlsPage })
                 {
                     page.Parent.Padding = new Padding(px(2));
                     foreach (RowStyle row in page.RowStyles) row.Height = px(43);
                 }
-                foreach (var page in new[] { commands, libraries, catalog, arcade })
+                foreach (var page in new[] { commands, libraries, catalog, arcade, controlsPage })
                     foreach (Control button in page.Controls)
                         button.Margin = new Padding(px(2), px(2), px(2), px(4));
                 layout.ResumeLayout(true);
             }
             dialog.Load += (_, _) => SizeSections(Dpi(dialog));
             dialog.DpiChanged += (_, e) => SizeSections(e.DeviceDpiNew);
-            SelectSection(0);
+            dialog.ClientSizeChanged += (_, _) => { if (dialog.IsHandleCreated) SizeSections(Dpi(dialog)); };
+            SelectSection((int)initialPage);
             ScanReport preview = null;
             bool busy = false;
             Action requestCancel = null;

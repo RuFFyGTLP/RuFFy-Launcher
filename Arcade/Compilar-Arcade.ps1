@@ -8,13 +8,15 @@ param(
  [Parameter(Mandatory,ParameterSetName='Inspect')][string]$PackagePath,
  [Parameter(ParameterSetName='Install')]
  [Parameter(ParameterSetName='Inspect')][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ExpectedSha256,
- [Parameter(ParameterSetName='Install')][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ExpectedReceiptSha256,
+ [Parameter(ParameterSetName='Install')]
+ [Parameter(ParameterSetName='Inspect')][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ExpectedReceiptSha256,
  [Parameter(ParameterSetName='Install')][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ExpectedMigrationPlan,
  [Parameter(ParameterSetName='Install')]
  [Parameter(ParameterSetName='Inspect')][string]$TrustFile,
  [Parameter(ParameterSetName='Inspect')][switch]$Json,
  [Parameter(ParameterSetName='Install')][int]$WaitForProcessId,
  [Parameter(ParameterSetName='Install')][switch]$WriteUpdateResult,
+ [Parameter(ParameterSetName='Install')][switch]$RestartArcade,
  [Parameter(Mandatory,ParameterSetName='Restore')][switch]$RestoreLast,
  [Parameter(Mandatory,ParameterSetName='Recover')][switch]$RecoverMigration
 )
@@ -179,6 +181,10 @@ function Set-ActiveBinary([string]$sourceBinary,[string]$expectedHash){
    try{[IO.File]::Replace($temporary,$target,$backup)}
    finally{$guard.Dispose()}
    if((Get-Sha256 $backup) -ne $previousHash){throw "La copia anterior no coincide con el ejecutable observado: $backup"}
+   Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter 'RuFFy Arcade.backup-*.exe' |
+    Sort-Object Name -Descending |
+    Select-Object -Skip 5 |
+    ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
   }else{
    Assert-FreeTarget
    [IO.File]::Move($temporary,$target)
@@ -491,6 +497,9 @@ try{
 $mutex=[Threading.Mutex]::new($false,"Local\RuFFy.Arcade.Release.$lockId")
 $locked=$false
 try{
+ if($RestartArcade -and (!$WaitForProcessId -or !$ExpectedSha256 -or !$ExpectedReceiptSha256 -or !$ExpectedMigrationPlan -or !$WriteUpdateResult)){
+  throw 'El reinicio requiere un paquete revisado y el proceso de Arcade que solicita salir.'
+ }
  if($WaitForProcessId){
   if((!$ExpectedSha256 -and !$TrustFile) -or !$ExpectedReceiptSha256 -or !$ExpectedMigrationPlan){
    throw 'La actualización asistida requiere verificar el origen y aprobar la previsualización.'
@@ -546,6 +555,9 @@ try{
   throw $failure
  }
  Set-InstalledRelease $result.Sha256 $package.Receipt
+ if($RestartArcade -and (Get-Sha256 $target) -ne $ExpectedSha256){
+  throw 'El ejecutable activo no coincide con el verificado. Arcade no se reiniciara.'
+ }
  if($WriteUpdateResult){Write-ReleaseReceipt $updateResult @{success=$true;message='Actualización aplicada.';version=$result.Version}}
  $result
 }catch{
@@ -557,4 +569,35 @@ try{
 }finally{
  if($locked){$mutex.ReleaseMutex()}
  $mutex.Dispose()
+}
+
+if($RestartArcade){
+ try{
+  $installedIdentity=Get-Identity $target
+  $installedHash=Get-Sha256 $target
+  $verifiedIdentity=$package.Receipt.identity
+  if($installedHash -ne $ExpectedSha256 -or $installedIdentity.assembly -cne $verifiedIdentity.assembly -or
+     $installedIdentity.assemblyVersion -cne $verifiedIdentity.assemblyVersion -or
+     $installedIdentity.fileVersion -cne $verifiedIdentity.fileVersion -or
+     $installedIdentity.productVersion -cne $verifiedIdentity.productVersion){
+   throw 'La version o la huella instalada no coinciden con el paquete aprobado; no se abre Arcade.'
+  }
+  $installedReceiptPath=Join-Path $PSScriptRoot 'Version-instalada.json'
+  if(![IO.File]::Exists($installedReceiptPath)){throw 'Falta el recibo de la version comprobada; no se abre Arcade.'}
+  $installedReceipt=ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($installedReceiptPath))
+  if($installedReceipt.sha256 -ne $ExpectedSha256 -or $installedReceipt.identity.productVersion -cne $installedIdentity.productVersion){
+   throw 'El recibo instalado no corresponde a la version comprobada; no se abre Arcade.'
+  }
+  $next=Start-Process -FilePath $target -WorkingDirectory $PSScriptRoot -WindowStyle Normal -PassThru
+  try{
+   Write-ReleaseReceipt $updateResult @{
+    success=$true;message='Actualizacion aplicada y Arcade vuelto a abrir.';version=$result.Version;restart='started'
+   }
+  }finally{if($next){$next.Dispose()}}
+ }catch{
+  try{Write-ReleaseReceipt $updateResult @{
+   success=$true;message=('Actualizacion aplicada, pero Windows no reabrio Arcade. '+$_.Exception.Message);version=$result.Version;restart='failed'
+  }}catch{Write-Warning 'No se pudo guardar el resultado del reinicio.'}
+  throw
+ }
 }

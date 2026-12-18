@@ -13,7 +13,7 @@ internal partial class Program
         switch (entry.id)
         {
             case "absolum":
-                return "Xbox no ofrece un acceso de inicio verificado para esta ficha. Abre Xbox y comprueba la instalación de Absolum.";
+                return "Instalado. Tu acceso era por Game Pass; sin suscripci\u00f3n activa, necesitas otra licencia para jugar. Compru\u00e9balo en Xbox.";
             case "fortnite":
                 return "Está pendiente verificar el acceso de juego de Epic. Abre la biblioteca de Epic Games y ejecuta Fortnite desde el cliente.";
             default:

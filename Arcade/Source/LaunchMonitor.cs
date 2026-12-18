@@ -26,12 +26,14 @@ internal sealed class LaunchResult
     public readonly LaunchOutcome Outcome;
     public readonly string Message;
     public readonly Guid SessionId;
+    public readonly int? WindowsError;
 
-    public LaunchResult(LaunchOutcome outcome, string message, Guid sessionId)
+    public LaunchResult(LaunchOutcome outcome, string message, Guid sessionId, int? windowsError = null)
     {
         Outcome = outcome;
         Message = message;
         SessionId = sessionId;
+        WindowsError = windowsError;
     }
 }
 
@@ -101,8 +103,14 @@ internal sealed class LaunchMonitor
             editionLease.Dispose();
             int? code = (error as System.ComponentModel.Win32Exception)?.NativeErrorCode;
             return Record(sessionId, editionId, title, source, LaunchOutcome.Failed,
-                code.HasValue ? "El sistema rechazó el arranque. Código de Windows " +
-                    code.Value.ToString(CultureInfo.InvariantCulture) + "." : "El sistema rechazó el arranque.",
+                code switch
+                {
+                    740 => "Windows requiere permisos de administrador para iniciar este ejecutable (740).",
+                    1223 => "Se canceló la solicitud de permisos de Windows.",
+                    int value => "El sistema rechazó el arranque. Código de Windows " +
+                        value.ToString(CultureInfo.InvariantCulture) + ".",
+                    _ => "El sistema rechazó el arranque."
+                },
                 exitCode: code);
         }
 
@@ -303,7 +311,7 @@ internal sealed class LaunchMonitor
     private LaunchResult Record(Guid session, string editionId, string title, string source, LaunchOutcome outcome, string message,
         long? duration = null, int? pid = null, int? exitCode = null, DateTime? processStarted = null)
     {
-        var result = new LaunchResult(outcome, message, session);
+        var result = new LaunchResult(outcome, message, session, outcome == LaunchOutcome.Failed ? exitCode : null);
         string line = String.Join("\t", DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture),
             Clean(ArcadePrivateText.Clean(title)), outcome.ToString(), Clean(ArcadePrivateText.Clean(message)), session.ToString("N"),
             Clean(DiagnosticCredentialText.Redact(editionId)),

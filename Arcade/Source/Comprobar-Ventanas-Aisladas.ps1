@@ -48,8 +48,8 @@ internal static class WindowFixture
 
 internal partial class Program
 {
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+    [DllImport("dwmapi.dll", EntryPoint = "DwmSetWindowAttribute")]
+    private static extern int SetFixtureWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
@@ -80,7 +80,7 @@ internal partial class Program
         const int cloaked = 14;
         const int cloakedByApp = 1;
         int enabled = 1;
-        Marshal.ThrowExceptionForHR(DwmSetWindowAttribute(handle, cloak, ref enabled, sizeof(int)));
+        Marshal.ThrowExceptionForHR(SetFixtureWindowAttribute(handle, cloak, ref enabled, sizeof(int)));
         Marshal.ThrowExceptionForHR(DwmGetWindowAttribute(handle, cloaked, out int state, sizeof(int)));
         if ((state & cloakedByApp) == 0)
             throw new InvalidOperationException("DWM no oculta la ventana de prueba.");

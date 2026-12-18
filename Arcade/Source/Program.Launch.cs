@@ -264,6 +264,22 @@ internal partial class Program
                 LaunchResult result = observedDirectory != null
                     ? await Task.Run(() => monitor.Start(entry.id, entry.title, plan, delegated, progress, observedDirectory, source))
                     : monitor.Start(entry.id, entry.title, plan, delegated, progress, source: source);
+                if (result.WindowsError == 740 &&
+                    !string.IsNullOrWhiteSpace(plan.FileName) &&
+                    !window.IsDisposed && window.Visible)
+                {
+                    DialogResult consent = MessageBox.Show(window,
+                        "Windows requiere permisos de administrador para abrir este archivo:\n\n" +
+                        plan.FileName + "\n\nSu origen oficial no está verificado. " +
+                        "¿Quieres que Arcade solicite permiso a Windows?",
+                        "Permisos de arranque", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                    if (consent == DialogResult.Yes)
+                    {
+                        plan.UseShellExecute = true;
+                        plan.Verb = "runas";
+                        result = monitor.Start(entry.id, entry.title, plan, delegated, progress, observedDirectory, source);
+                    }
+                }
                 if (!observedUpdate || result.Outcome != LaunchOutcome.Requested)
                     status(result.Message);
             }

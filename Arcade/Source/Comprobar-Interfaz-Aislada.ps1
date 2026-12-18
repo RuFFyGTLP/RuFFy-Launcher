@@ -84,21 +84,35 @@ internal partial class Program
         TextBox Input(Form form) => ControlsUnder(form).OfType<TextBox>().Single(x => x.AccessibleName == "Buscar juego");
         ComboBox Filter(Form form) => ControlsUnder(form).OfType<ComboBox>().Single(x => x.AccessibleName == "Filtrar por plataforma");
         ComboBox Order(Form form) => ControlsUnder(form).OfType<ComboBox>().Single(x => x.AccessibleName == "Orden de juegos");
-        ContextMenuStrip SearchMenu(Form form)
-        {
-            var events = (EventHandlerList)typeof(Component).GetProperty("Events", nonPublic).GetValue(form);
-            object key = typeof(Control).GetField("EventKeyDown", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
-            var bindings = events[key].GetInvocationList().Select(handler => handler.Target)
-                .Where(target => target != null).SelectMany(target => target.GetType().GetFields(nonPublic | BindingFlags.Public)
-                    .Select(field => field.GetValue(target))).OfType<IReadOnlyDictionary<ArcadeKeyAction, Action>>().Single();
-            object targetMenu = bindings[ArcadeKeyAction.Actions].Target;
-            return targetMenu.GetType().GetFields(nonPublic | BindingFlags.Public).Select(field => field.GetValue(targetMenu))
-                .OfType<ContextMenuStrip>().Single(menu => menu.Items.Cast<ToolStripItem>().Any(item => item.Text == "Seleccionar ficha"));
-        }
+        ContextMenuStrip SearchMenu(Form form) => ControlsUnder(form).OfType<LibraryShelf>().Single().ContextMenuStrip;
 
         using (Form form = Galaxy(library, openingCollection: first.Id))
         {
             if (form.Visible) throw new InvalidOperationException("La prueba no puede mostrar una ventana.");
+            var toolbar = ControlsUnder(form).OfType<FlowLayoutPanel>().Single(x => x.Name == "ArcadeAppToolbar");
+            var expectedActions = new[] { "Biblioteca", "Vista", "Configuraci\u00f3n", "Herramientas", "Ayuda", "Actualizaciones" };
+            foreach (int viewport in new[] { 750, 1330 })
+            {
+                form.ClientSize = new Size(Px(viewport, Dpi(form)), Px(620, Dpi(form)));
+                form.PerformLayout();
+                toolbar.PerformLayout();
+                var frame = (Panel)toolbar.Parent;
+                var root = (TableLayoutPanel)frame.Parent;
+                var badge = frame.Controls.OfType<Label>().Single(x => x.Name == "ArcadeRunningVersion");
+                var toolbarActions = toolbar.Controls.OfType<Button>().ToArray();
+                Require(root.GetRow(frame) == 0 && root.GetColumnSpan(frame) == 2 &&
+                    badge.Text == "v" + typeof(Program).Assembly.GetName().Version.ToString(3) &&
+                    frame.ClientRectangle.Contains(badge.Bounds) && toolbar.Right <= badge.Left &&
+                    toolbarActions.Select(x => x.AccessibleName).SequenceEqual(expectedActions) &&
+                    toolbarActions.Select(x => x.TabIndex).SequenceEqual(Enumerable.Range(0, expectedActions.Length)) &&
+                    toolbarActions.All(x => toolbar.ClientRectangle.Contains(x.Bounds) &&
+                        TextRenderer.MeasureText(x.Text, x.Font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width +
+                        Px(x is InterfaceButton ib && !String.IsNullOrEmpty(ib.IconKey) ? 46 : 22, Dpi(form)) <= x.Width) &&
+                    toolbarActions.Where(x => x.AccessibleName != "Configuraci\u00f3n")
+                        .All(x => x.ContextMenuStrip != null && x.ContextMenuStrip.Items.Count >= 2) &&
+                    toolbarActions.Zip(toolbarActions.Skip(1), (left, right) => left.Right < right.Left).All(x => x),
+                    "Los seis r\u00f3tulos caben completos, sin elipsis y con orden de teclado a " + viewport + " px.");
+            }
             LibraryShelf shelf = ControlsUnder(form).OfType<LibraryShelf>().Single();
             Require(Input(form).Text == "órbita" && Filter(form).SelectedItem?.ToString() == "PC" &&
                 Order(form).SelectedIndex == 2 && shelf.Compact,
@@ -227,6 +241,10 @@ internal partial class Program
                 "La salida queda dentro del área de 1080p.");
             Poster poster = shelf.Cards.Single(x => x.Game.id == "prueba-niebla");
             Click(poster);
+            var sofaVersion = ControlsUnder(form).OfType<Label>().Single(x => x.Name == "ArcadeRunningVersion");
+            Require(sofaVersion.Text == "v" + typeof(Program).Assembly.GetName().Version.ToString(3) &&
+                sofaVersion.Parent.ClientRectangle.Contains(sofaVersion.Bounds),
+                "La versi\u00f3n no se desplaza fuera de la barra en modo sof\u00e1.");
             Require(poster.Chosen && play.Enabled && ControlsUnder(form).OfType<Label>().Any(label => label.Text == "Niebla"),
                 "Al seleccionar la ficha desde la galería del modo sofá, se muestran sus detalles y su acción.");
             Click(exit);

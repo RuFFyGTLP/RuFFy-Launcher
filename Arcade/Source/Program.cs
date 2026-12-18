@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -602,12 +602,20 @@ internal partial class Program
 		try
 		{
 			BeginArcadePerformance(argv);
-			RecoverArcadeMigration();
-			List<Entry> list = ReadCatalog();
+            RecoverArcadeMigration();
+            if (argv.Length == 0 && TryApplyQueuedStartupUpdate()) return 0;
+            List<Entry> list = ReadCatalog();
 			Application.EnableVisualStyles();
-			if (flag)
+			if (!flag && !argv.Contains("--render-real-preview") && !argv.Contains("--medir-rendimiento") && !argv.Contains("--captura-demo"))
 			{
-				Entry[] localCatalog = list.ToArray();
+				Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+				Application.ThreadException += (_, args) =>
+					MessageBox.Show(args.Exception.Message, "RuFFy Arcade", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+			}
+			if (flag)
+            {
+                VerifyStartupVersionRule();
+                Entry[] localCatalog = list.ToArray();
 				EnrichLibrary(list);
 				List<Entry> list2 = localCatalog.Where(e => Reason(e).Length == 0).ToList();
 				var report = new List<string>

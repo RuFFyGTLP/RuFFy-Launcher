@@ -66,9 +66,22 @@ internal partial class Program
         {
             Text = "Actualizar desde paquete local", StartPosition = FormStartPosition.CenterParent,
             ClientSize = new Size(730, 480), MinimumSize = new Size(570, 360),
+            AutoScaleDimensions = new SizeF(96, 96), AutoScaleMode = AutoScaleMode.Dpi,
+            ShowInTaskbar = false,
             BackColor = GSide, ForeColor = GInk, Font = Typeface(10f, FontStyle.Regular)
         })
         {
+            dialog.HandleCreated += (_, _) => StyleArcadeWindow(dialog);
+            dialog.Load += (_, _) =>
+            {
+                Rectangle work = Screen.FromControl(parent).WorkingArea;
+                dialog.MinimumSize = new Size(Math.Min(dialog.MinimumSize.Width, work.Width),
+                    Math.Min(dialog.MinimumSize.Height, work.Height));
+                dialog.Size = new Size(Math.Min(dialog.Width, work.Width), Math.Min(dialog.Height, work.Height));
+                dialog.Location = new Point(
+                    Math.Max(work.Left, Math.Min(work.Right - dialog.Width, parent.Left + (parent.Width - dialog.Width) / 2)),
+                    Math.Max(work.Top, Math.Min(work.Bottom - dialog.Height, parent.Top + (parent.Height - dialog.Height) / 2)));
+            };
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(12) };
             for (int i = 0; i < 4; i++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -80,7 +93,7 @@ internal partial class Program
             var trustFile = new TextBox { ReadOnly = true, Dock = DockStyle.Fill, AccessibleName = "Lista de confianza" };
             var hash = new TextBox { Dock = DockStyle.Fill, MaxLength = 64, AccessibleName = "SHA-256 obtenido por separado" };
             var inspect = GButton("Verificar y revisar");
-            var install = GButton("Cerrar Arcade y aplicar", true);
+            var install = GButton("Aplicar y reiniciar Arcade", true);
             foreach (Button button in new[] { pickPackage, pickTrustFile, inspect, install })
             {
                 button.AutoSize = true;
@@ -204,7 +217,7 @@ internal partial class Program
             install.Click += (_, _) =>
             {
                 if (reviewedArgs == null || MessageBox.Show(dialog,
-                    "Arcade se cerrará para aplicar este paquete. Vuelve a abrirlo cuando termine.",
+                    "Arcade se cerrar\u00e1, aplicar\u00e1 el paquete verificado y volver\u00e1 a abrirse. No se reiniciar\u00e1 Windows ni se cerrar\u00e1n juegos.",
                     "Actualizar Arcade", MessageBoxButtons.OKCancel, MessageBoxIcon.Question,
                     MessageBoxDefaultButton.Button2) != DialogResult.OK)
                     return;
@@ -212,7 +225,7 @@ internal partial class Program
                 {
                     string pid;
                     using (Process current = Process.GetCurrentProcess()) pid = current.Id.ToString(CultureInfo.InvariantCulture);
-                    using (Process worker = Process.Start(DeploymentInvocation("-Install -WriteUpdateResult -WaitForProcessId " +
+                    using (Process worker = Process.Start(DeploymentInvocation("-Install -WriteUpdateResult -RestartArcade -WaitForProcessId " +
                         pid + " " + reviewedArgs, false)))
                         if (worker == null) throw new IOException("No se pudo programar la actualización.");
                     dialog.DialogResult = DialogResult.OK;
@@ -235,8 +248,11 @@ internal partial class Program
             {
                 UpdateStatus result = SteamJson().Deserialize<UpdateStatus>(File.ReadAllText(UpdateResultPath));
                 if (!String.IsNullOrEmpty(result?.message))
-                    return "Última actualización · " + (result.success ? "correcta" : "pendiente de revisión") +
-                        Environment.NewLine + result.message;
+                {
+                    string state = result.restart == "failed" ? "aplicada, reapertura fallida" :
+                        result.success ? "correcta" : "pendiente de revisión";
+                    return "Última actualización · " + state + Environment.NewLine + result.message;
+                }
             }
         }
         catch (Exception error) when (error is IOException || error is ArgumentException || error is InvalidOperationException) { }
@@ -259,6 +275,7 @@ internal partial class Program
     private sealed class UpdateStatus
     {
         public bool success { get; set; }
+        public string restart { get; set; }
         public string message { get; set; }
     }
 }
