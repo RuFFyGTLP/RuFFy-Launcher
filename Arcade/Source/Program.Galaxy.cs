@@ -1025,190 +1025,32 @@ internal partial class Program
 			try { ShowArcadeWelcome(f, games, openPlatforms, entry => shelf.Reveal(entry)); }
 			catch (Exception error) { dNote.Text = error.Message; }
 		};
-		void ShowSettingsWorkspace(bool advancedPage)
-        {
-            CloseSettingsWorkspace();
-            libraryWorkspace.Visible = false;
-            var page = new Panel
-            {
-                Name = "ArcadeSettingsWorkspace", AccessibleName = "Configuraci\u00f3n",
-                Dock = DockStyle.Fill, AutoScroll = true, BackColor = GBack
-            };
-            settingsWorkspace = page;
-            var content = new Panel { Name = "ArcadeSettingsContent", BackColor = GBack, Margin = Padding.Empty };
-            page.Controls.Add(content);
-            workspace.Controls.Add(page);
-            page.BringToFront();
-
-            var back = GButton("Volver a la biblioteca", icon: "back");
-            back.Name = "BackToLibrary";
-            back.Click += (_, _) => { CloseSettingsWorkspace(); button.Focus(); };
-            var kicker = GLabel(advancedPage ? "RUFFY ARCADE   /   AJUSTES AVANZADOS" : "RUFFY ARCADE   /   PREFERENCIAS", 9f, GAccent, bold: true);
-            var heading = GLabel(advancedPage ? "Configuraci\u00f3n avanzada" : "Configuraci\u00f3n", 23f, GInk, bold: true);
-            var lead = GLabel(advancedPage
-                ? "Entra en la secci\u00f3n que necesitas. Abrirla no aplica cambios."
-                : "Decide c\u00f3mo se comporta Arcade en el d\u00eda a d\u00eda.", 10f, GFog);
-            var switchLevel = GButton(advancedPage ? "Volver a lo esencial" : "Ver ajustes avanzados", icon: "settings");
-            switchLevel.Name = "SwitchSettingsLevel";
-            switchLevel.Click += (_, _) => ShowSettingsWorkspace(!advancedPage);
-            content.Controls.AddRange(new Control[] { back, kicker, heading, lead, switchLevel });
-            var blocks = new List<(Panel Card, Label Heading, Label Description, Control Input, int Height)>();
-            void AddBlock(string caption, string description, Control input, int height = 112)
-            {
-                var card = new Panel { BackColor = GPanel, AccessibleName = caption };
-                var section = GLabel(caption, 12f, GInk, bold: true);
-                var explainer = GLabel(description, 9.5f, GFog);
-                card.Controls.AddRange(new[] { section, explainer, input });
-                content.Controls.Add(card);
-                blocks.Add((card, section, explainer, input, height));
-            }
-            Button save = null, cancel = null;
-            Label status = null;
-            if (!advancedPage)
-            {
-                var homes = new List<KeyValuePair<string, string>>
-                {
-                    new KeyValuePair<string, string>("todos", "Todos los juegos"),
-                    new KeyValuePair<string, string>("instalados", "Instalados"),
-                    new KeyValuePair<string, string>("recientes", "Recientes")
-                };
-                homes.AddRange(ReadCollections(LibraryUserState.Read(CollectionsPath))
-                    .Select(x => new KeyValuePair<string, string>("coleccion-" + x.Id, x.Name)));
-                var startup = new LibraryComboBox
-                {
-                    DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Vista de inicio",
-                    ForeColor = GInk, BackColor = GPanel
-                };
-                StyleLibrarySelector(startup);
-                startup.Items.AddRange(homes.Select(x => x.Value).ToArray());
-                startup.SelectedIndex = Math.Max(0, homes.FindIndex(x => x.Key == initialHome));
-                var listByDefault = new LibraryComboBox
-                {
-                    DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Aspecto de la biblioteca",
-                    ForeColor = GInk, BackColor = GPanel
-                };
-                StyleLibrarySelector(listByDefault);
-                listByDefault.Items.AddRange(new[] { "Portadas", "Lista" });
-                listByDefault.SelectedIndex = defaultCompact ? 1 : 0;
-                var after = new CheckBox
-                {
-                    Text = "Volver al cerrar el juego", AutoSize = false,
-                    ForeColor = GInk, BackColor = GPanel, Checked = returnFocus
-                };
-                AddBlock("Al abrir", "Elige la vista de inicio; tus colecciones tambi\u00e9n aparecen aqu\u00ed.", startup);
-                AddBlock("C\u00f3mo ves la biblioteca", "Portadas para explorar; lista para ver m\u00e1s t\u00edtulos de un vistazo.", listByDefault);
-                AddBlock("Al terminar de jugar", "Arcade puede recuperar el foco si ha detectado el cierre.", after);
-                save = GButton("Guardar cambios", primary: true);
-                save.Name = "SaveArcadeSettings";
-                cancel = GButton("Cancelar");
-                cancel.Click += (_, _) => { CloseSettingsWorkspace(); button.Focus(); };
-                status = GLabel("No hay cambios pendientes.", 9.5f, GFog);
-                void MarkChanges()
-                {
-                    bool dirty = homes[startup.SelectedIndex].Key != initialHome ||
-                        (listByDefault.SelectedIndex == 1) != defaultCompact || after.Checked != returnFocus;
-                    status.Text = dirty ? "Cambios sin guardar." : "No hay cambios pendientes.";
-                    save.Enabled = dirty;
-                }
-                startup.SelectedIndexChanged += (_, _) => MarkChanges();
-                listByDefault.SelectedIndexChanged += (_, _) => MarkChanges();
-                after.CheckedChanged += (_, _) => MarkChanges();
-                save.Click += (_, _) =>
-                {
-                    try
-                    {
-                        string home = homes[startup.SelectedIndex].Key;
-                        bool compact = listByDefault.SelectedIndex == 1;
-                        SaveLibraryPreferences(prefPath, home, compact, after.Checked);
-                        initialHome = home;
-                        returnFocus = after.Checked;
-                        defaultCompact = compact;
-                        if (personalCollection == null)
-                        {
-                            compactHome = compact;
-                            shelf.Compact = compactHome || compactByWindow;
-                            density.Text = shelf.Compact ? "Portadas" : "Lista";
-                            density.IconKey = shelf.Compact ? "grid" : "list";
-                            SavePersonalView();
-                            render();
-                        }
-                        MarkChanges();
-                        status.Text = "Preferencias guardadas.";
-                    }
-                    catch (Exception error) { status.Text = "No se pudo guardar: " + error.Message; }
-                };
-                content.Controls.AddRange(new Control[] { status, save, cancel });
-                MarkChanges();
-            }
-            else
-            {
-                void AddArea(string titleText, string description, string labelText, string iconKey, Action run)
-                {
-                    var action = GButton(labelText, icon: iconKey);
-                    action.Click += (_, _) => run();
-                    AddBlock(titleText, description, action);
-                }
-                AddArea("Detecci\u00f3n", "Busca instalaciones y revisa sus cambios antes de incorporarlas.",
-                    "Abrir detecci\u00f3n", "search", () => OpenAdvanced(ArcadeSettingsPage.Detection));
-                AddArea("Bibliotecas y cuentas", "Rutas locales, bibliotecas port\u00e1tiles, Steam y sincronizaci\u00f3n de Galaxy.",
-                    "Abrir bibliotecas", "library", () => OpenAdvanced(ArcadeSettingsPage.Libraries));
-                AddArea("Cat\u00e1logo y ediciones", "Metadatos por lotes, duplicados, relaciones y miniaturas.",
-                    "Abrir cat\u00e1logo", "collections", () => OpenAdvanced(ArcadeSettingsPage.Catalog));
-                AddArea("Mando y accesibilidad", "Atajos, alto contraste, movimiento reducido y controles.",
-                    "Abrir controles", "sofa", () => OpenAdvanced(ArcadeSettingsPage.Controls));
-                AddArea("Sistema y mantenimiento", "Historial, versiones, copias, herramientas y actualizaciones locales.",
-                    "Abrir mantenimiento", "diagnostic", () => OpenAdvanced(ArcadeSettingsPage.System));
-            }
-            void FitWorkspaceSettings()
-            {
-                if (page.IsDisposed) return;
-                int dpi = Dpi(f);
-                int px(int value) => Px(value, dpi);
-                int canvas = Math.Max(px(305), page.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
-                int width = Math.Min(px(840), canvas - px(36));
-                bool tight = width < px(520);
-                bool split = width >= px(620);
-                int first = tight ? 238 : 171;
-                int gap = split ? 10 : 13;
-                int CardHeight(int normal) => split ? 82 : tight ? normal + 19 : normal;
-                int bottom = first + blocks.Sum(block => CardHeight(block.Height) + gap) + (save == null ? 16 : 80);
-                if (content.Size != new Size(width, px(bottom))) content.Size = new Size(width, px(bottom));
-                int left = Math.Max(px(18), (canvas - width) / 2);
-                content.Location = new Point(left + page.AutoScrollPosition.X, page.AutoScrollPosition.Y);
-                var extent = new Size(canvas > page.ClientSize.Width ? canvas : 0, px(bottom + 10));
-                if (page.AutoScrollMinSize != extent) page.AutoScrollMinSize = extent;
-                back.SetBounds(0, px(14), px(211), px(35));
-                kicker.SetBounds(0, px(61), width, px(20));
-                heading.SetBounds(0, px(82), width, px(48));
-                lead.SetBounds(0, px(133), width, px(tight ? 52 : 30));
-                switchLevel.SetBounds(tight ? 0 : width - px(215), px(tight ? 192 : 14), px(215), px(35));
-                int top = first;
-                foreach (var (card, section, detail, input, height) in blocks)
-                {
-                    int cardHeight = CardHeight(height);
-                    int textWidth = width - px(split ? 273 : 32);
-                    card.SetBounds(0, px(top), width, px(cardHeight));
-                    section.SetBounds(px(16), px(10), textWidth, px(25));
-                    detail.SetBounds(px(16), px(37), textWidth, px(split || tight ? 39 : 28));
-                    if (input is ComboBox combo && !SystemInformation.HighContrast) combo.ItemHeight = px(25);
-                    input.SetBounds(split ? width - px(241) : px(16),
-                        px(split ? 25 : tight ? 86 : 70), split ? px(225) : width - px(32), px(32));
-                    top += cardHeight + gap;
-                }
-                if (save != null)
-                {
-                    status.SetBounds(0, px(top), width, px(25));
-                    cancel.SetBounds(0, px(top + 31), px(112), px(36));
-                    save.SetBounds(width - px(148), px(top + 31), px(148), px(36));
-                }
-            }
-            page.SizeChanged += (_, _) => FitWorkspaceSettings();
-            DpiChangedEventHandler fitOnDpi = (_, _) => FitWorkspaceSettings();
-            f.DpiChanged += fitOnDpi;
-            page.Disposed += (_, _) => f.DpiChanged -= fitOnDpi;
-            FitWorkspaceSettings();
-            back.Focus();
-        }
+		var settingsHost = new GalaxySettingsHost
+		{
+			Form = f,
+			Workspace = workspace,
+			LibraryWorkspace = libraryWorkspace,
+			SettingsButton = button,
+			Shelf = shelf,
+			DensityButton = density,
+			PrefPath = prefPath,
+			CloseSettingsWorkspace = CloseSettingsWorkspace,
+			SetSettingsWorkspace = panel => settingsWorkspace = panel,
+			StyleSelector = StyleLibrarySelector,
+			GetInitialHome = () => initialHome,
+			SetInitialHome = value => initialHome = value,
+			GetDefaultCompact = () => defaultCompact,
+			SetDefaultCompact = value => defaultCompact = value,
+			GetReturnFocus = () => returnFocus,
+			SetReturnFocus = value => returnFocus = value,
+			HasPersonalCollection = () => personalCollection != null,
+			SetCompactHome = value => compactHome = value,
+			GetCompactByWindow = () => compactByWindow,
+			SavePersonalView = SavePersonalView,
+			Render = () => render(),
+			OpenAdvanced = OpenAdvanced
+		};
+		void ShowSettingsWorkspace(bool advancedPage) => OpenGalaxySettingsWorkspace(settingsHost, advancedPage);
         Action openSettings = () => ShowSettingsWorkspace(false);
         button.Click += (_, __) => openSettings();
 		navigationActions.Add(button, openSettings);
