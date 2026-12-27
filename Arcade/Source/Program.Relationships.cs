@@ -220,7 +220,9 @@ internal partial class Program
     private static IReadOnlyDictionary<string, string> ApplyRelationshipGroups(IEnumerable<Entry> games, Func<Entry, string> baseIdentity)
     {
         GameRelationshipState state = ReadGameRelationships(LibraryUserState.Read(GameRelationshipsPath));
-        return GameRelationshipIndex.Groups(games, baseIdentity, state.Links);
+        GameFamilies families = BuildGameFamilies(games, baseIdentity, state, galaxyRelations);
+        addOnParents = families.AddOns;
+        return families.Groups;
     }
 
     private static void EditGameRelationships(Action<GameRelationshipState> edit)
@@ -340,14 +342,14 @@ internal partial class Program
             void RefreshRows()
             {
                 GameRelationshipState state = ReadGameRelationships(LibraryUserState.Read(GameRelationshipsPath));
-                var groups = GameRelationshipIndex.Groups(ordered, legacyIdentity ?? KnownGameGroupId, state.Links);
+                var groups = BuildGameFamilies(ordered, legacyIdentity ?? KnownGameGroupId, state, galaxyRelations).Groups;
                 candidates.BeginUpdate();
                 saved.BeginUpdate();
                 try
                 {
                     candidates.Items.Clear();
                     saved.Items.Clear();
-                    var suggestions = GameRelationshipIndex.Candidates(ordered, groups, state, Searchable, Emulator);
+                    var suggestions = GameRelationshipIndex.Candidates(ordered.Where(game => !IsAuxiliaryContent(game)), groups, state, Searchable, Emulator);
                     foreach (GameRelationshipCandidate candidate in suggestions)
                     {
                         GameRelationship proposal = candidate.Proposal;

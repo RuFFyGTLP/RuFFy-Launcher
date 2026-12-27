@@ -213,3 +213,12 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 - **Robustez.** Abrir Arcade por segunda vez muestra la ventana existente. Los errores inesperados quedan en un registro local sin rutas ni credenciales.
 - **Rutas.** Además de `D:\Games`, se admite la carpeta `Games` de la unidad donde está Arcade.
 - **Pruebas.** Se actualizó la vista previa, que rechazaba ediciones de Galaxy instaladas, y la prueba de foco, que heredaba una ventana oculta.
+
+## Entrega 1.9.0 · 27 de diciembre de 2026
+
+| Tema | Implementación y evidencia | Por comprobar o completar |
+|---|---|---|
+| Duplicados y ediciones | Una ficha por juego. Se unen las copias que GOG Galaxy relaciona en su base local, los títulos iguales y las ediciones GOTY, Definitive o similares; con más de tres años de diferencia se tratan como otro juego. Los vínculos y descartes manuales tienen prioridad. «Acciones > Separar esta edición de la ficha» deshace una unión. | Revisar en uso las uniones menos evidentes. |
+| DLC y extras | Aparecen en el selector de edición de su juego base. Los que no tienen juego base en la biblioteca siguen en «Contenido adicional». | Arranque o instalación de un DLC desde su cliente. |
+| Sagas | Se deducen del título cuando la ficha no tiene saga y hay al menos dos juegos. Sección «Sagas» y agrupación con portadas y cabeceras. | Las sagas sin título común dependen de una tabla incluida en el programa. |
+| Software | Sección propia con emuladores, herramientas para portar a PC, programas de creación y utilidades de las tiendas. La búsqueda se repite en segundo plano al abrir Arcade. | Abrir cada programa detectado. |

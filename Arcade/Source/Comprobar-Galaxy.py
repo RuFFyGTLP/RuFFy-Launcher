@@ -95,6 +95,37 @@ def verify_progress(database, root):
     assert read_json(progress)["phase"] == "finished"
 
 
+def verify_relations(root):
+    spec = importlib.util.spec_from_file_location("galaxy_relations_fixture", SCRIPT)
+    importer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(importer)
+    database, cache = root / "relations.db", root / "relations-cache.json"
+    with closing(sqlite3.connect(database)) as connection:
+        seed(connection)
+        connection.execute("insert into LibraryReleases values (3,'gog_extra',1)")
+        connection.execute("insert into LicensedReleases values (3,1)")
+        connection.execute("insert into ReleaseProperties values ('gog_extra',1,1)")
+        pieces = [("gog_extra", 20, {"title": "extra"}),
+                  ("gog_fixture", 3, {"releases": ["gog_fixture", "epic_fixture", "psn_ajeno"]}),
+                  ("gog_fixture", 4, {"dlcs": ["gog_extra", "gog_ajeno"]}),
+                  ("gog_fixture", 17, {"releaseDate": 1009843200}),
+                  ("epic_fixture", 4, {"dlcs": None})]
+        connection.executemany("insert into GamePieces values (?,?,1,null,?)",
+                               [(key, piece, json.dumps(value)) for key, piece, value in pieces])
+        connection.commit()
+    importer.synchronize(database, cache, root / "relations-report.json")
+    saved = read_json(cache)
+    relations = saved["relations"]
+    assert relations["work"] == {"epic_fixture": "epic_fixture", "gog_fixture": "epic_fixture"}
+    assert relations["dlc"] == {"gog_extra": "gog_fixture"}
+    assert relations["year"] == {"gog_fixture": 2002}
+    # Una copia anterior, sin relaciones, se completa aunque la base no haya cambiado.
+    del saved["relations"]
+    cache.write_text(json.dumps(saved), encoding="utf-8")
+    importer.synchronize(database, cache, root / "relations-report.json")
+    assert read_json(cache)["relations"] == relations
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="RuFFy-Galaxy-Fixture-") as directory:
         root = Path(directory)
@@ -104,6 +135,7 @@ def main():
             connection.execute("pragma journal_mode=wal")
             seed(connection)
             verify_progress(database, root)
+            verify_relations(root)
             first = read_result(command)
             initial_hash = digest(cache)
             second = read_result(command)
@@ -160,7 +192,7 @@ def main():
             assert pretend_secret not in missing.stdout and pretend_secret not in report.read_text(encoding="utf-8")
             assert digest(cache) == before[0]
 
-    print("Galaxy: fases por fuente, reutilización, WAL, cortes de escritura, concurrencia, cancelación y diagnóstico sin rutas.")
+    print("Galaxy: fases por fuente, reutilización, WAL, cortes de escritura, concurrencia, cancelación, relaciones entre fichas y diagnóstico sin rutas.")
 
 
 if __name__ == "__main__":

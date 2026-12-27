@@ -370,9 +370,9 @@ internal partial class Program
             var settings = Descendants(shell).OfType<Button>().Single(x => x.AccessibleName == "Configuraci\u00f3n");
             var toolbarMenu = Descendants(shell).OfType<Button>().Single(x => x.AccessibleName == "Herramientas").ContextMenuStrip;
             toolbarMenu.Show(shell, new Point(20, 20));
-            Require(toolbarMenu.Visible && toolbarMenu.Items.Count == 5 && !toolbarMenu.ShowImageMargin &&
+            Require(toolbarMenu.Visible && toolbarMenu.Items.Count == 6 && !toolbarMenu.ShowImageMargin &&
                 (SystemInformation.HighContrast || (toolbarMenu.Renderer is ArcadeMenuRenderer && toolbarMenu.BackColor == GPanel)),
-                "Herramientas abre cinco opciones con la paleta de Arcade o el alto contraste nativo.");
+                "Herramientas abre seis opciones con la paleta de Arcade o el alto contraste nativo.");
             toolbarMenu.Items[0].Select();
             using (var picture = RenderHiddenControl(toolbarMenu))
             {

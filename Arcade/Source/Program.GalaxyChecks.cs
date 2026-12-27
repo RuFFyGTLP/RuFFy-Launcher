@@ -99,6 +99,9 @@ internal partial class Program
         VerifySecurityAndPortabilityInvariants();
         VerifyPlayStats();
         VerifyResilience();
+        VerifyGameFamilies();
+        VerifySagas();
+        VerifySoftwareDetection();
 
         List<Entry> games = context.GetGames();
         Entry[] playableGames = games.Where(x => !IsAuxiliaryContent(x) && !x.hidden).ToArray();

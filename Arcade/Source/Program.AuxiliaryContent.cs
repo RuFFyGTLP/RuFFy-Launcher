@@ -12,7 +12,8 @@ internal enum LibraryContentKind
     Dlc,
     Soundtrack,
     Server,
-    Tool
+    Tool,
+    Software
 }
 
 internal partial class Program
@@ -23,6 +24,8 @@ internal partial class Program
     private static readonly Regex ServerMarker = ContentMarker(@"\b(?:(?:(?:public\s+)?test|dedicated)\s+server|servidor\s+(?:dedicado|de pruebas))$");
     private static readonly Regex ToolMarker = ContentMarker(@"\b(?:common redistributables|mod(?:ding)? tools?|creation kit|benchmark tool|SDK|kit de desarrollo|editor de niveles)$");
     private static readonly Regex BundledSoundtrack = ContentMarker(@"(?:\+|&|\b(?:and|y|with|con))\s+(?:(?:the|la)\s+)?(?:original\s+)?(?:game\s+)?(?:soundtrack|OST|banda sonora(?: original)?)(?:\)|\])?$");
+
+    private static readonly Regex SoftwareTitle = ContentMarker(@"^(?:RPG Maker\b.*|RPG in a Box|AppGameKit\b.*|GameMaker\b.*|Stream Avatars|LIV|.*\b(?:Editor|Mod Kit|Dev ?Kit))$");
 
     private static Regex ContentMarker(string pattern)
     {
@@ -39,6 +42,7 @@ internal partial class Program
             case "soundtrack": case "music": return LibraryContentKind.Soundtrack;
             case "server": return LibraryContentKind.Server;
             case "tool": return LibraryContentKind.Tool;
+            case "software": return LibraryContentKind.Software;
         }
 
         if (id == "steam-228980" || id == "owned-steam-228980")
@@ -52,6 +56,8 @@ internal partial class Program
             return LibraryContentKind.Soundtrack;
         if (ServerMarker.IsMatch(original))
             return LibraryContentKind.Server;
+        if (SoftwareTitle.IsMatch(original))
+            return LibraryContentKind.Software;
         return ToolMarker.IsMatch(original) ? LibraryContentKind.Tool : LibraryContentKind.Game;
     }
 
@@ -80,6 +86,7 @@ internal partial class Program
             case LibraryContentKind.Soundtrack: return "Banda sonora";
             case LibraryContentKind.Server: return "Servidor";
             case LibraryContentKind.Tool: return "Herramienta";
+            case LibraryContentKind.Software: return "Software";
             default: return "Juego";
         }
     }

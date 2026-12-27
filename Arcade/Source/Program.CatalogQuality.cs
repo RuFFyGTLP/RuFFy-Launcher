@@ -17,7 +17,7 @@ internal partial class Program
 
     private static CatalogQualityRow[] InspectCatalogQuality(IEnumerable<Entry> games)
     {
-        return games.Select(entry =>
+        return games.Where(entry => !IsDetectedSoftware(entry)).Select(entry =>
         {
             string source = Source(entry);
             var missing = new List<string>();

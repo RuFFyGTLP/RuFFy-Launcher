@@ -32,6 +32,10 @@ internal partial class Program
 		Func<string, string> canonical = id => canonicalIds.TryGetValue(id, out string groupId) ? groupId : id;
 		Dictionary<string, Entry[]> editions = games.GroupBy(GameGroupId)
 			.ToDictionary(group => group.Key, group => group.ToArray());
+		Dictionary<string, Entry[]> AddOnsByGame(IEnumerable<Entry> entries) => entries.Where(x => addOnParents.ContainsKey(x.id))
+			.GroupBy(x => addOnParents[x.id], StringComparer.OrdinalIgnoreCase)
+			.ToDictionary(group => group.Key, group => group.OrderBy(SortTitle).ToArray(), StringComparer.OrdinalIgnoreCase);
+		Dictionary<string, Entry[]> addOns = AddOnsByGame(games);
 		Dictionary<string, string> states = games.ToDictionary(x => x.id, EffectiveState);
 		ArcadeSearch Index(IEnumerable<Entry> entries) => new ArcadeSearch(entries, Searchable,
 			x => x.system + " " + x.engine + " " + Source(x) + " " + x.genre + " " + x.series + " " +
@@ -307,7 +311,7 @@ internal partial class Program
 		clearSearch.Visible = false;
 		var searchBox = new LibrarySearchSurface(input, clearSearch) { Dock = DockStyle.Top, Margin = Padding.Empty };
 		filter.Items.Add("Todas las plataformas");
-		foreach (string item2 in from z in games.Select((Entry z) => z.system).Distinct()
+		foreach (string item2 in from z in games.Where(x => !IsDetectedSoftware(x)).Select((Entry z) => z.system).Distinct()
 			orderby z
 			select z)
 		{
@@ -491,6 +495,12 @@ internal partial class Program
 			finally { reloading = false; }
 		}
 		const int recentMode = 8;
+		const int sagaMode = 9;
+		const int softwareMode = 10;
+		int Grouping() => mode == sagaMode || mode == softwareMode ? 2 : grouping;
+		bool GalleryShown() => Grouping() == 0 || !shelf.Compact;
+		string Section(Entry x) => mode == softwareMode ? SoftwareCategory(x) : Grouping() == 1 ? Source(x) :
+			Grouping() == 2 ? (String.IsNullOrWhiteSpace(x.series) ? "Sin saga" : x.series) : states[x.id];
 		var recentOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 		var launchesInProgress = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		long lastLaunchRequest = 0;
@@ -516,6 +526,11 @@ internal partial class Program
 				dSub.Text += "   ·   " + PlayProgressLabel(progress.Status) + " " + progress.ChangedUtc.LocalDateTime.ToString("d");
 			if (entry != null && playStats.TryGetValue(GameGroupId(entry), out PlayStats stats))
 				dSub.Text += "   ·   " + DescribePlay(stats, DateTime.Now);
+			if (entry != null && selected != null)
+			{
+				if (entry != selected && entry.title != selected.title) dSub.Text = entry.title + "   ·   " + dSub.Text;
+				dSub.Text += FamilySummary(choices.Count(x => !addOnParents.ContainsKey(x.id)), choices.Count(x => addOnParents.ContainsKey(x.id)), IsDetectedSoftware(entry));
+			}
 			string reason = entry != null ? Reason(entry) : null;
 			dNote.Text = catalogRecoveryMessage ?? (!string.IsNullOrEmpty(reason) ? reason : entry?.note ?? userStateError ?? "");
 			star.Enabled = selected != null;
@@ -540,14 +555,22 @@ internal partial class Program
 				try
 				{
 					choices = entry == null ? Array.Empty<Entry>() : editions[GameGroupId(entry)];
+					if (choices.Length > 1) choices = choices.OrderBy(x => x.ownedOnly).ThenBy(IsTrialEdition).ToArray();
+					bool sameTitle = choices.Select(x => PlainTitle(x.title)).Distinct().Count() < 2;
+					if (entry != null && addOns.TryGetValue(GameGroupId(entry), out Entry[] extras)) choices = choices.Concat(extras).ToArray();
 					launchChoice.Items.Clear();
 					foreach (Entry choice in choices)
 					{
 						string platform = Source(choice);
 						string engine = choice.engine;
-						launchChoice.Items.Add(string.IsNullOrWhiteSpace(engine) || engine == platform
-							? platform : platform + " · " + engine);
+						string label = IsDetectedSoftware(choice) ? engine : string.IsNullOrWhiteSpace(engine) || engine == platform
+							? platform : platform + " · " + engine;
+						bool extra = addOnParents.ContainsKey(choice.id);
+						launchChoice.Items.Add(extra ? AuxiliaryContentLabel(choice) + " · " + choice.title :
+							sameTitle ? label : label + " · " + choice.title);
 					}
+					launchChoice.DropDownWidth = Math.Max(launchChoice.Width, launchChoice.Items.Cast<object>()
+						.Select(x => TextRenderer.MeasureText(x.ToString(), launchChoice.Font).Width + 32).DefaultIfEmpty(0).Max());
 					launchChoice.Visible = choices.Length > 1;
 					launchChoice.SelectedIndex = Array.IndexOf(choices, entry);
 				}
@@ -576,7 +599,7 @@ internal partial class Program
 		{
 			if (choosingEdition || effective() == null) return;
 			updateDetails();
-			if (!test)
+			if (!test && !addOnParents.ContainsKey(effective().id))
 			{
 				try { RememberEdition(effective()); }
 				catch (IOException ex) { dNote.Text = "No se pudo guardar la edición: " + ex.Message; }
@@ -612,8 +635,8 @@ internal partial class Program
 			&& (section != 2 || favorites.Contains(GameGroupId(x))) && (section != 3 || Emulator(x))
 			&& (section != 4 || (!Emulator(x) && !x.ownedOnly))
 			&& (section != 5 || (!x.ownedOnly && states[x.id] != "Ruta comprobada"))
-			&& (section != 6 || x.ownedOnly);
-		Func<Entry, bool> view = x => !IsAuxiliaryContent(x) && InSection(x, mode)
+			&& (section != 6 || x.ownedOnly) && (section != sagaMode || !String.IsNullOrWhiteSpace(x.series));
+		Func<Entry, bool> view = x => (mode == softwareMode ? IsSoftware(x) : !IsAuxiliaryContent(x)) && InSection(x, mode)
 			&& (filter.SelectedIndex == 0 || x.system == (string)filter.SelectedItem)
 			&& (sourceFilter == null || Source(x) == sourceFilter)
 			&& advancedFilters.Includes(x, states[x.id], favorites.Contains(GameGroupId(x)))
@@ -652,7 +675,10 @@ internal partial class Program
 			CountLabel = count,
 			GetSelected = () => selected,
 			SelectEntry = select,
-			GetGrouping = () => grouping,
+			GetGrouping = Grouping,
+			GetSection = Section,
+			SagaMode = sagaMode,
+			SoftwareMode = softwareMode,
 			Grouped = grouped
 		};
 		render = () => RenderGalaxyShelf(renderHost);
@@ -676,7 +702,7 @@ internal partial class Program
 			catch (IOException ex) { dNote.Text = ex.Message; }
 			catch (UnauthorizedAccessException ex) { dNote.Text = ex.Message; }
 		};
-		string[] names = { "Todos los juegos", "Instalados", "Favoritos", "Emulación", "PC y ports", "Por revisar", "No instalados", "Demos", "Recientes" };
+		string[] names = { "Todos los juegos", "Instalados", "Favoritos", "Emulación", "PC y ports", "Por revisar", "No instalados", "Demos", "Recientes", "Sagas", "Software" };
 		string[] sourceNames = new string[9] { "Steam", "GOG", "Xbox / Microsoft", "Epic Games", "EA app", "Ubisoft Connect", "PlayStation", "Emuladores", "Local y ports" };
 		void ChooseRail(Button chosen)
 		{
@@ -694,7 +720,7 @@ internal partial class Program
 				nav.Controls.Add(label3);
 			}
 			int n = num2;
-			RailItem b = new RailItem(names[num2], (new[] { "library", "installed", "star", "emulator", "pc", "review", "owned", "demo", "recent" })[num2], -1, GAccent);
+			RailItem b = new RailItem(names[num2], (new[] { "library", "installed", "star", "emulator", "pc", "review", "owned", "demo", "recent", "group", "settings" })[num2], -1, GAccent);
 			Action navigate = delegate
 			{
 				SavePersonalView();
@@ -716,10 +742,18 @@ internal partial class Program
 		{
 			var counted = names.Skip(1).Take(7).Concat(sourceNames)
 				.ToDictionary(name => name, _ => new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+			var sagas = counted[names[sagaMode]] = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+			var software = counted[names[softwareMode]] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			foreach (Entry x in games)
 			{
-				if (x.hidden || IsAuxiliaryContent(x)) continue;
+				if (x.hidden) continue;
 				string group = GameGroupId(x);
+				if (IsAuxiliaryContent(x))
+				{
+					if (IsSoftware(x)) software.Add(group);
+					continue;
+				}
+				if (!String.IsNullOrWhiteSpace(x.series)) sagas.Add(x.series);
 				bool isDemo = demo(x);
 				bool paired = isDemo && pairedDemo(x);
 				for (int section = 1; section <= 7; section++)
@@ -815,7 +849,9 @@ internal partial class Program
 				int total = counted.TryGetValue(item.Text, out HashSet<string> groups) ? groups.Count : -1;
 				if (item.Total == total) continue;
 				item.Total = total;
-				item.AccessibleDescription = total < 0 ? null : total.ToString("N0") + (total == 1 ? " juego" : " juegos");
+				string unit = item.Text == names[sagaMode] ? total == 1 ? " saga" : " sagas"
+					: item.Text == names[softwareMode] ? total == 1 ? " programa" : " programas" : total == 1 ? " juego" : " juegos";
+				item.AccessibleDescription = total < 0 ? null : total.ToString("N0") + unit;
 				item.Invalidate();
 			}
 		};
@@ -960,6 +996,7 @@ internal partial class Program
 			ArcadeSearch newSearch = Index(updated);
 			canonicalIds = updated.ToDictionary(x => x.id, GameGroupId, StringComparer.OrdinalIgnoreCase);
 			editions = updated.GroupBy(GameGroupId).ToDictionary(group => group.Key, group => group.ToArray());
+			addOns = AddOnsByGame(updated);
 			local = newLocal;
 			states = newStates;
 			searchIndex = newSearch;
@@ -979,7 +1016,7 @@ internal partial class Program
 			{
 				filter.Items.Clear();
 				filter.Items.Add("Todas las plataformas");
-				filter.Items.AddRange(games.Select(x => x.system).Where(x => !String.IsNullOrWhiteSpace(x))
+				filter.Items.AddRange(games.Where(x => !IsDetectedSoftware(x)).Select(x => x.system).Where(x => !String.IsNullOrWhiteSpace(x))
 					.Distinct().OrderBy(x => x).ToArray());
 				filter.SelectedIndex = Math.Max(0, filter.Items.IndexOf(previousFilter ?? ""));
 				choices = Array.Empty<Entry>();
@@ -1001,6 +1038,33 @@ internal partial class Program
 			try { replaceLibrary(ReadLibrary()); }
 			catch (Exception error) { dNote.Text = "No se pudo recargar la biblioteca. " + error.Message; }
 		};
+		if (!test)
+		{
+			Action softwareChanged = () =>
+			{
+				try { if (f.IsHandleCreated && !f.IsDisposed) f.BeginInvoke(reloadLibrary); }
+				catch (InvalidOperationException) { }
+			};
+			SoftwareListChanged += softwareChanged;
+			f.Disposed += (_, _) => SoftwareListChanged -= softwareChanged;
+		}
+		async void FindSoftware()
+		{
+			if (test) return;
+			navigationActions[buttons[softwareMode]]();
+			dNote.Text = "Buscando emuladores y herramientas en las carpetas de juegos y programas…";
+			try
+			{
+				bool changed = await Task.Run(() => RefreshSoftwareList(System.Threading.CancellationToken.None));
+				if (f.IsDisposed) return;
+				if (changed) reloadLibrary();
+				dNote.Text = changed ? "Lista de software actualizada." : "No hay cambios en el software detectado.";
+			}
+			catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+			{
+				if (!f.IsDisposed) dNote.Text = "No se pudo buscar software. " + error.Message;
+			}
+		}
 		var portableMonitor = test || IsArcadeDemo ? null : PortableLibraryMonitor(reloadLibrary, f);
 		var libraryMonitor = test || IsArcadeDemo ? null : LibraryChangeMonitor(() => games, reloadLibrary);
 		GamepadNavigation gamepad = null;
@@ -1103,7 +1167,7 @@ internal partial class Program
 		void FocusResults()
 		{
 			ApplySearch();
-			if (grouping == 0 || selected == null) shelf.FocusSelection();
+			if (GalleryShown() || selected == null) shelf.FocusSelection();
 			else grouped.FocusGame(selected);
 		}
 		clearSearch.Click += (_, _) => ClearSearch();
@@ -1154,7 +1218,7 @@ internal partial class Program
 		var revealAction = quickActions.Items.Add("Seleccionar ficha");
 		revealAction.Click += (_, __) =>
 		{
-			if (grouping == 0) shelf.Reveal(selected);
+			if (GalleryShown()) shelf.Reveal(selected);
 			else grouped.FocusGame(selected);
 		};
 		var playAction = quickActions.Items.Add("Jugar edición preferida");
@@ -1171,7 +1235,7 @@ internal partial class Program
 		suggestAction.Click += (_, __) =>
 			ShowGameSuggestion(f, shelf.Entries, entry =>
 			{
-				if (grouping == 0) shelf.Reveal(entry);
+				if (GalleryShown()) shelf.Reveal(entry);
 				else grouped.FocusGame(entry);
 			});
 		var diagnosticAction = quickActions.Items.Add("Abrir diagnóstico");
@@ -1202,10 +1266,30 @@ internal partial class Program
 			int index = Array.FindIndex(choices, entry => entry.id == preferred.id);
 			if (index >= 0) launchChoice.SelectedIndex = index;
 		};
+		var separate = quickActions.Items.Add("Separar esta edición de la ficha");
+		separate.Click += (_, _) =>
+		{
+			Entry edition = effective();
+			if (test || edition == null) return;
+			try
+			{
+				string group = GameGroupId(edition);
+				if (!SeparateEdition(edition, editions[group])) return;
+				reloadLibrary();
+				dNote.Text = editions[GameGroupId(edition)].Length > 1
+					? "Esta edición sigue vinculada por una relación guardada. Revísala en Catálogo, ediciones y duplicados."
+					: edition.title + " tiene ahora su propia ficha.";
+			}
+			catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is InvalidOperationException)
+			{
+				dNote.Text = "No se pudo separar la edición. " + error.Message;
+			}
+		};
 		quickActions.Opening += (_, e) =>
 		{
 			bool hasGame = effective() != null;
 			revealAction.Enabled = playAction.Enabled = favoriteAction.Enabled = diagnosticAction.Enabled = compare.Enabled = hasGame;
+			separate.Enabled = hasGame && !addOnParents.ContainsKey(effective().id) && editions[GameGroupId(effective())].Length > 1;
 			suggestAction.Enabled = shelf.Entries.Count != 0;
 			resetConstraints.Enabled = input.TextLength > 0 || filter.SelectedIndex > 0 || advancedFilters.Count > 0;
 		};
@@ -1246,7 +1330,7 @@ internal partial class Program
 			sofaToggle.Text = sofaMode ? "Salir del modo sofá" : "Modo sofá";
 			play.Font = sofaMode ? sofaFont : originalPlayFont;
 			fitWindow?.Invoke();
-			if (grouping == 0) shelf.Focus();
+			if (GalleryShown()) shelf.Focus();
 			else grouped.Focus();
 		};
 		sofaToggle.Click += (_, _) => toggleSofa();
@@ -1257,7 +1341,9 @@ internal partial class Program
             ("Todos los juegos", () => navigationActions[buttons[0]]()),
             ("Instalados", () => navigationActions[buttons[1]]()),
             ("Favoritos", () => navigationActions[buttons[2]]()),
-            ("Recientes", () => navigationActions[buttons[8]]()),
+            ("Recientes", () => navigationActions[buttons[recentMode]]()),
+            ("Sagas", () => navigationActions[buttons[sagaMode]]()),
+            ("Software", () => navigationActions[buttons[softwareMode]]()),
             ("Mis colecciones", openCollections), ("Pr\u00f3ximos juegos", openUpcoming),
             ("", null),
             ("Gestionar bibliotecas", () => OpenAdvanced(ArcadeSettingsPage.Libraries)),
@@ -1269,6 +1355,7 @@ internal partial class Program
             ("Entrar o salir del modo sof\u00e1", toggleSofa));
         AddAppMenu(toolsButton,
             ("Configuraci\u00f3n avanzada", () => ShowSettingsWorkspace(true)),
+            ("Buscar emuladores y herramientas", FindSoftware),
             ("Detectar instalaciones", () => OpenAdvanced(ArcadeSettingsPage.Detection)),
             ("Cat\u00e1logo, ediciones y duplicados", () => OpenAdvanced(ArcadeSettingsPage.Catalog)),
             ("Mando, accesibilidad y atajos", () => OpenAdvanced(ArcadeSettingsPage.Controls)),
@@ -1388,19 +1475,19 @@ internal partial class Program
 			(dx, dy) =>
 			{
 				if (SettingsOpen()) return;
-                if (grouping == 0) shelf.MoveSelection(dx, dy);
+                if (GalleryShown()) shelf.MoveSelection(dx, dy);
 				else grouped.MoveSelection(dx, dy);
 			},
 			() =>
 			{
 				if (SettingsOpen()) return;
-                if (grouping == 0 || grouped.HasSelectedGame) PlayWithGamepad();
+                if (GalleryShown() || grouped.HasSelectedGame) PlayWithGamepad();
 				else grouped.ActivateGamepadSelection();
 			},
 			() =>
 			{
 				if (SettingsOpen()) return;
-                if (grouping == 0 || grouped.HasSelectedGame) changeFavorite();
+                if (GalleryShown() || grouped.HasSelectedGame) changeFavorite();
 			},
 			() => { if (!SettingsOpen()) navigationActions[buttons[(Array.IndexOf(names, title.Text) + 1) % names.Length]](); },
 			() => { if (!SettingsOpen()) navigationActions[buttons[(Math.Max(0, Array.IndexOf(names, title.Text)) + names.Length - 1) % names.Length]](); },

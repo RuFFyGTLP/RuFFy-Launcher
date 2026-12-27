@@ -28,6 +28,19 @@ internal partial class Program
         private Func<Entry, bool> favorite = _ => false;
         private Entry current;
         private int columns = 1;
+        private string[] sections;
+        private readonly List<ShelfRow> rows = new List<ShelfRow>();
+        private readonly Dictionary<int, Label> headings = new Dictionary<int, Label>();
+        private readonly Stack<Label> spareHeadings = new Stack<Label>();
+        private (IReadOnlyList<Entry> Entries, string[] Sections, int Columns, int Row, int Heading) rowsFor;
+        private int headingSize;
+        private int contentHeight;
+
+        private struct ShelfRow
+        {
+            internal int First, Count, Top, SectionTotal;
+            internal string Heading;
+        }
         private int rowSize = 1;
         private int wheelRemainder;
         private int preferredColumn = -1;
@@ -98,9 +111,12 @@ internal partial class Program
         }
 
         public void ShowEntries(IReadOnlyList<Entry> result, string message, Func<Entry, string> describe,
-            Func<Entry, bool> isFavorite, bool immediateArt)
+            Func<Entry, bool> isFavorite, bool immediateArt, Func<Entry, string> section = null)
         {
-            bool sameEntries = entries.Count == result.Count && entries.SequenceEqual(result);
+            string[] newSections = section == null ? null : result.Select(section).ToArray();
+            bool sameEntries = entries.Count == result.Count && entries.SequenceEqual(result) &&
+                (sections == newSections || sections != null && newSections != null && sections.SequenceEqual(newSections));
+            sections = newSections;
             if (!sameEntries)
             {
                 foreach (int i in visible.Keys.ToArray()) Release(i);
@@ -143,27 +159,102 @@ internal partial class Program
                 GoTo(rowDelta < 0 || columnDelta < 0 ? entries.Count - 1 : 0);
                 return;
             }
-            int positionInRow = currentIndex % columns;
-            int row = currentIndex / columns;
+            int row = RowOf(currentIndex);
+            int positionInRow = currentIndex - rows[row].First;
             if (columnDelta != 0)
             {
                 preferredColumn = -1;
-                int start = row * columns;
-                int end = Math.Min(entries.Count - 1, start + columns - 1);
+                int start = rows[row].First;
+                int end = start + rows[row].Count - 1;
                 GoTo(Math.Max(start, Math.Min(end, currentIndex + columnDelta)));
                 return;
             }
             if (preferredColumn < 0) preferredColumn = positionInRow;
-            int rows = page ? Math.Max(1, viewport.Height / rowSize - 1) : 1;
-            int targetRow = Math.Max(0, Math.Min(row + rowDelta * rows, (entries.Count - 1) / columns));
+            int step = page ? Math.Max(1, viewport.Height / rowSize - 1) : 1;
+            int targetRow = Math.Max(0, Math.Min(row + rowDelta * step, rows.Count - 1));
             if (row == targetRow) return;
-            GoTo(Math.Min(entries.Count - 1, targetRow * columns + preferredColumn));
+            GoTo(rows[targetRow].First + Math.Min(rows[targetRow].Count - 1, preferredColumn));
+        }
+
+        private int RowOf(int index)
+        {
+            BuildRows();
+            int low = 0, high = rows.Count - 1;
+            while (low < high)
+            {
+                int middle = (low + high + 1) / 2;
+                if (rows[middle].First <= index) low = middle;
+                else high = middle - 1;
+            }
+            return low;
+        }
+
+        // Rows start again at each section, so their position is a table instead of a division.
+        private void BuildRows()
+        {
+            var key = (entries, sections, columns, rowSize, headingSize);
+            if (rowsFor.Equals(key)) return;
+            rowsFor = key;
+            rows.Clear();
+            int top = 0;
+            for (int start = 0; start < entries.Count;)
+            {
+                int end = entries.Count;
+                if (sections != null)
+                    for (end = start + 1; end < entries.Count &&
+                        String.Equals(sections[end], sections[start], StringComparison.CurrentCultureIgnoreCase);) end++;
+                if (sections != null) top += headingSize;
+                for (int first = start; first < end; first += columns)
+                {
+                    rows.Add(new ShelfRow
+                    {
+                        First = first, Count = Math.Min(columns, end - first), Top = top,
+                        Heading = sections != null && first == start ? sections[start] : null, SectionTotal = end - start
+                    });
+                    top += rowSize;
+                }
+                start = end;
+            }
+            contentHeight = top;
+        }
+
+        private void LayoutHeadings(int firstRow, int lastRow, int left, int offset, int dpi)
+        {
+            foreach (int row in headings.Keys.Where(row => row < firstRow || row > lastRow || row >= rows.Count || rows[row].Heading == null).ToArray())
+            {
+                Label old = headings[row];
+                headings.Remove(row);
+                old.Visible = false;
+                spareHeadings.Push(old);
+            }
+            for (int row = firstRow; row <= lastRow && row < rows.Count; row++)
+            {
+                if (rows[row].Heading == null) continue;
+                if (!headings.TryGetValue(row, out Label label))
+                {
+                    if (spareHeadings.Count > 0) label = spareHeadings.Pop();
+                    else
+                    {
+                        label = GLabel("", 12f, GInk, bold: true);
+                        label.BackColor = GBack;
+                        label.MouseWheel += (_, e) => ScrollWheel(e);
+                        viewport.Controls.Add(label);
+                    }
+                    headings[row] = label;
+                }
+                label.ForeColor = GInk;
+                label.Text = rows[row].Heading + "   ·   " + rows[row].SectionTotal.ToString("N0");
+                label.AccessibleName = rows[row].Heading + ", " + rows[row].SectionTotal.ToString("N0") + " fichas";
+                label.SetBounds(left, rows[row].Top - headingSize - offset, Math.Max(1, viewport.ClientSize.Width - left), headingSize - Px(4, dpi));
+                label.Visible = true;
+            }
         }
 
         private void ScrollToIndex(int next)
         {
-            int top = next / columns * rowSize;
-            if (top < scroll.Value) SetScroll(top);
+            ShelfRow row = rows[RowOf(next)];
+            int top = row.Top;
+            if (top < scroll.Value + (row.Heading == null ? 0 : headingSize)) SetScroll(top - (row.Heading == null ? 0 : headingSize));
             else if (top + rowSize > scroll.Value + viewport.Height)
                 SetScroll(rowSize > viewport.Height ? top : top + rowSize - viewport.Height);
         }
@@ -234,7 +325,9 @@ internal partial class Program
                 if (loadingCancellation != null && (Compact || ThumbnailWidth(width) != loadingWidth))
                     loadingCancellation.Cancel();
                 rowSize = Math.Max(1, height + gap);
-                int totalHeight = ((entries.Count + columns - 1) / columns) * rowSize;
+                headingSize = Px(38, dpi);
+                BuildRows();
+                int totalHeight = contentHeight;
                 bool needsScroll = totalHeight > viewport.Height;
                 if (scrollBarRequested != needsScroll)
                 {
@@ -248,8 +341,23 @@ internal partial class Program
                 scroll.Maximum = Math.Max(0, totalHeight - 1);
                 SetScroll(scroll.Value);
                 int offset = scroll.Value;
-                int first = Math.Max(0, offset / rowSize * columns);
-                int last = Math.Min(entries.Count, ((offset + viewport.Height) / rowSize + 1) * columns);
+                int firstRow = 0, lastRow = -1;
+                if (rows.Count > 0)
+                {
+                    int low = 0, high = rows.Count - 1;
+                    while (low < high)
+                    {
+                        int middle = (low + high) / 2;
+                        if (rows[middle].Top + rowSize > offset) high = middle;
+                        else low = middle + 1;
+                    }
+                    firstRow = lastRow = low;
+                    while (lastRow + 1 < rows.Count && rows[lastRow + 1].Top - (rows[lastRow + 1].Heading == null ? 0 : headingSize) <= offset + viewport.Height) lastRow++;
+                }
+                int first = rows.Count == 0 ? 0 : rows[firstRow].First;
+                int last = rows.Count == 0 ? 0 : rows[lastRow].First + rows[lastRow].Count;
+                LayoutHeadings(firstRow, lastRow, left, offset, dpi);
+                int cardRow = firstRow;
                 empty.Visible = entries.Count == 0;
                 foreach (int i in visible.Keys.Where(i => i < first || i >= last).ToArray())
                     Release(i);
@@ -269,7 +377,8 @@ internal partial class Program
                         card.ReleaseArtwork();
                         artworkWidths.Remove(card);
                     }
-                    card.SetBounds(left + i % columns * (width + gap), i / columns * rowSize - offset, width, height);
+                    while (i >= rows[cardRow].First + rows[cardRow].Count) cardRow++;
+                    card.SetBounds(left + (i - rows[cardRow].First) * (width + gap), rows[cardRow].Top - offset, width, height);
                     card.Visible = true;
                     if (!Compact && !card.ArtworkLoaded) pending.Enqueue(card);
                 }
@@ -403,6 +512,27 @@ internal partial class Program
                     measurements.Add(dpi + "/" + (compact ? "lista" : "portadas") + "=" + count);
                 }
             }
+            shelf.layoutDpi = 96;
+            shelf.Compact = false;
+            shelf.ShowEntries(data.Take(100).ToArray(), "", _ => "Prueba", _ => false, false, entry => entry.id.EndsWith("7", StringComparison.Ordinal) ? "B" : "A");
+            shelf.ShowEntries(data.Take(23).ToArray(), "", _ => "Prueba", _ => false, false, entry => Array.IndexOf(data, entry) < 10 ? "Primera" : "Segunda");
+            shelf.artwork.Stop();
+            Poster nine = shelf.Cards.First(card => card.Game == data[9]);
+            shelf.SetSelected(data[9]);
+            shelf.Selected += shelf.SetSelected;
+            shelf.MoveSelection(1, 0);
+            if (shelf.current != data[9] || shelf.headings.Count == 0)
+                throw new InvalidOperationException("Una sección de la galería no termina su fila.");
+            shelf.MoveSelection(0, 1);
+            Poster next = shelf.Cards.FirstOrDefault(card => card.Game == shelf.current);
+            shelf.Selected -= shelf.SetSelected;
+            if (Array.IndexOf(data, shelf.current) < 10 || next == null || nine.IsDisposed)
+                throw new InvalidOperationException("La galería no pasa de una sección a la siguiente.");
+            shelf.GoTo(22);
+            shelf.artwork.Stop();
+            if (!shelf.Cards.Any(card => card.Game == data[22]))
+                throw new InvalidOperationException("La última ficha de una sección no es alcanzable.");
+            shelf.SetSelected(null);
             var timings = new List<string>();
             foreach (int total in new[] { 2000, 5000, 10000 })
             {

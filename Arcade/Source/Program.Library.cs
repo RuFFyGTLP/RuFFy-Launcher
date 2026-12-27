@@ -214,7 +214,8 @@ internal partial class Program
         PreferredEditions().TryGetValue(GameGroupId(choices[0]), out string preferred);
         return choices.FirstOrDefault(entry => entry.id == preferred) ??
             choices.FirstOrDefault(entry => !entry.ownedOnly && Reason(entry).Length == 0) ??
-            choices.FirstOrDefault(entry => !entry.ownedOnly) ?? choices[0];
+            choices.FirstOrDefault(entry => !entry.ownedOnly) ??
+            choices.FirstOrDefault(entry => !IsTrialEdition(entry)) ?? choices[0];
     }
 
     private static void RememberEdition(Entry entry)

@@ -32,6 +32,9 @@ internal partial class Program
         public Func<Entry> GetSelected { get; set; }
         public Action<Entry> SelectEntry { get; set; }
         public Func<int> GetGrouping { get; set; }
+        public Func<Entry, string> GetSection { get; set; }
+        public int SoftwareMode { get; set; }
+        public int SagaMode { get; set; }
         public GroupedLibraryView Grouped { get; set; }
     }
 
@@ -92,15 +95,33 @@ internal partial class Program
             ordered = source.OrderBy(x => personalCollection.Members.IndexOf(GameGroupId(x)));
         if (suggestions) ordered = ordered.Take(12);
 
+        int grouping = host.GetGrouping();
+        bool byCategory = mode == host.SoftwareMode;
         List<Entry> list = ordered.ToList();
+        if (grouping != 0)
+        {
+            var sections = list.GroupBy(host.GetSection, StringComparer.CurrentCultureIgnoreCase)
+                .OrderBy(section => byCategory ? Array.IndexOf(SoftwareCategories, section.Key) : 0)
+                .ThenBy(section => section.Key == "Sin saga")
+                .ThenBy(section => section.Key, StringComparer.CurrentCultureIgnoreCase);
+            // Within a saga the default order is the order in which its games came out.
+            list = (grouping == 2 && orderIndex == 0 && !byCategory
+                ? sections.SelectMany(section => section.OrderBy(x => x.seriesOrder ?? Int32.MaxValue)
+                    .ThenBy(x => x.releaseYear ?? Int32.MaxValue).ThenBy(EpisodeNumber).ThenBy(SortTitle))
+                : sections.SelectMany(section => section)).ToList();
+        }
         string emptyMessage = query.Length > 0 ? "No se encontr\u00f3 ning\u00fan juego. Prueba otro t\u00edtulo o borra la b\u00fasqueda."
             : mode == 2 ? "A\u00fan no tienes favoritos. Marca un juego con la estrella."
             : mode == host.RecentMode ? "Aqu\u00ed aparecer\u00e1n las ediciones que hayas abierto."
+            : mode == host.SagaMode ? "No hay sagas con estos filtros. Una saga aparece cuando tienes al menos dos de sus juegos."
+            : byCategory ? "Todav\u00eda no se ha detectado software. Usa Herramientas > Buscar emuladores y herramientas."
             : mode == 5 ? "No hay fichas por revisar con esta selecci\u00f3n."
             : "No hay juegos con estos filtros.";
-        host.Shelf.ShowEntries(list, emptyMessage, x => states[x.id], x => host.GetFavorites().Contains(GameGroupId(x)), host.Test);
+        host.Shelf.ShowEntries(list, emptyMessage, x => states[x.id], x => host.GetFavorites().Contains(GameGroupId(x)), host.Test,
+            grouping == 0 ? null : host.GetSection);
         host.CountLabel.Text = list.Count.ToString("N0") + (suggestions && list.Count > 0
             ? list.Count == 1 ? " sugerencia" : " sugerencias"
+            : byCategory ? list.Count == 1 ? " programa" : " programas"
             : list.Count == 1 ? " juego" : " juegos");
         host.CountLabel.AccessibleName = host.CountLabel.Text;
 
@@ -109,14 +130,12 @@ internal partial class Program
         host.SelectEntry(next ?? list.FirstOrDefault());
         if (next != null) host.Shelf.EnsureVisible(next);
 
-        int grouping = host.GetGrouping();
-        bool showGroups = grouping != 0 && list.Count != 0;
+        bool showGroups = grouping != 0 && host.Shelf.Compact && list.Count != 0;
         host.Shelf.Visible = !showGroups;
         host.Grouped.Visible = showGroups;
         if (grouping != 0)
         {
-            host.Grouped.ShowGroups(list, x => grouping == 1 ? Source(x) : grouping == 2
-                ? (String.IsNullOrWhiteSpace(x.series) ? "Sin saga" : x.series) : states[x.id], host.GetSelected());
+            host.Grouped.ShowGroups(list, host.GetSection, host.GetSelected());
         }
     }
 }

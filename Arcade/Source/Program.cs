@@ -201,6 +201,8 @@ internal partial class Program
 	{
 		public string cacheUtc { get; set; }
 
+		public GalaxyRelations relations { get; set; }
+
 		public List<GalaxyRecord> games { get; set; }
 	}
 
@@ -311,7 +313,7 @@ internal partial class Program
 		string[] source = { "D:\\Games", Path.Combine(Path.GetPathRoot(Home), "Games"), "C:\\Program Files (x86)\\Steam", "C:\\Program Files (x86)\\GOG Galaxy" };
 		bool flag = string.Equals(f, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), StringComparison.OrdinalIgnoreCase);
 		if (!source.Any((string x) => Inside(f, x)) && !flag && !IsApprovedClient(f) &&
-			!IsExplicitRoute(e, f) && !portable.IsTrusted(f) && !IsManualGameRoute(e, f) &&
+			!IsExplicitRoute(e, f) && !IsTrustedSoftwarePath(e, f) && !portable.IsTrusted(f) && !IsManualGameRoute(e, f) &&
 			!IsVerifiedStoreExecutable(e, f) && !IsArcadePortableExecutable(f) && !IsDetectedSteamClient(f) &&
 			!string.Equals(f, "C:\\XboxGames\\Grand Theft Auto VI\\AmericasLauncher.exe", StringComparison.OrdinalIgnoreCase))
 		{
@@ -719,6 +721,7 @@ internal partial class Program
 				}
 				return 0;
 			}
+			StartSoftwareScan();
 			Application.Run(Galaxy(list, RequestedOption(argv, "--entry"), RequestedOption(argv, "--collection")));
 			return 0;
 		}
@@ -792,10 +795,15 @@ internal partial class Program
 	private static void EnrichLibrary(List<Entry> entries)
 	{
 		if (!IsArcadeDemo)
+		{
 			MergeProvidersWithMetadata(entries);
+			MergeDetectedSoftware(entries);
+		}
 		ApplyOfflineMetadata(entries);
 		ApplyManualMetadata(entries);
+		ApplyGalaxyFacts(entries, galaxyRelations);
 		ReloadRelationshipGroups(entries);
+		InferSagas(entries);
 	}
 
 	private static string EffectiveState(Entry x)
@@ -816,12 +824,14 @@ internal partial class Program
 
 	private static bool Emulator(Entry e)
 	{
-		return e != null && (ProfileArgument(e) != null || e.id == "oot" || e.id == "dkb" || e.id == "botw" ||
+		return e != null && !IsDetectedSoftware(e) && (ProfileArgument(e) != null || e.id == "oot" || e.id == "dkb" || e.id == "botw" ||
 			e.id?.StartsWith("tp-", StringComparison.Ordinal) == true);
 	}
 
 	private static string Source(Entry e)
 	{
+		if (IsDetectedSoftware(e))
+			return "Software";
 		string verified = VerifiedStoreSource(e);
 		if (verified != null)
 			return verified;
@@ -1132,6 +1142,7 @@ internal partial class Program
 
 	private static void LoadGalaxyLibrary(List<Entry> games)
 	{
+		galaxyRelations = null;
 		string path = Path.Combine(Home, "Galaxy-bibliotecas-locales.json");
 		if (!File.Exists(path))
 		{
@@ -1145,6 +1156,7 @@ internal partial class Program
 		{
 			return;
 		}
+		galaxyRelations = galaxySnapshot.relations;
 		if (DateTime.TryParse(galaxySnapshot.cacheUtc, out var result))
 		{
 			GalaxyDate = result.ToLocalTime().ToString("dd/MM/yyyy");

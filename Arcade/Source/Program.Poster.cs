@@ -336,7 +336,7 @@ internal partial class Program
 				}
 				using (Font font = Typeface(7f, FontStyle.Regular))
 				{
-					TextRenderer.DrawText(graphics, "Sin portada", font, new Rectangle(0, num - func(25), base.Width, func(20)), GFog, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
+					if (!IsDetectedSoftware(Game)) TextRenderer.DrawText(graphics, "Sin portada", font, new Rectangle(0, num - func(25), base.Width, func(20)), GFog, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
 				}
 				graphics.Restore(gstate3);
 			}

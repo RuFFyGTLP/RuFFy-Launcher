@@ -125,7 +125,9 @@ internal partial class Program
     {
         if (entry == null)
             return "Jugar";
-        if (IsAuxiliaryContent(entry))
+        if (IsDetectedSoftware(entry))
+            return Reason(entry).Length != 0 ? "Ver diagnóstico" : IsConsoleTool(entry) ? "Abrir carpeta" : "Abrir";
+        if (IsAuxiliaryContent(entry) && !IsSoftware(entry))
             return "Ver contenido";
         if (entry.ownedOnly)
             return Source(entry) == "Steam" ? "Ver en Steam" :
@@ -181,6 +183,12 @@ internal partial class Program
             if (IsAppsFolderEntry(entry))
                 registeredAppsUntil = DateTime.MinValue;
             string issue = Reason(entry);
+            if (IsConsoleTool(entry) && issue.Length == 0)
+            {
+                using (Process.Start(new ProcessStartInfo("explorer.exe", "/select," + Quote(entry.exe)) { UseShellExecute = false })) { }
+                status(entry.title + " se usa desde la consola. Se ha abierto su carpeta.");
+                return;
+            }
             if (entry.ownedOnly || issue.Length > 0)
             {
                 string appId = IsSteamEntry(entry) ? entry.args[1] :

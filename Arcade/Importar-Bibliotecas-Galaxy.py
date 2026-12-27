@@ -26,6 +26,69 @@ select distinct r.releaseKey, l.isOwned, coalesce(p.isDlc,0),
 """
 
 
+RELATIONS_VERSION = 1
+OWNED_QUERY = """
+select distinct r.releaseKey, coalesce(p.isDlc,0) from LibraryReleases r
+ join LicensedReleases l on l.libraryId=r.id
+ left join ReleaseProperties p on p.releaseKey=r.releaseKey
+ where l.isOwned=1
+"""
+PIECE_QUERY = """
+select g.releaseKey, g.gamePieceTypeId, g.value from GamePieces g
+ where g.gamePieceTypeId in (3,4,17) and g.releaseKey in
+ (select r.releaseKey from LibraryReleases r join LicensedReleases l on l.libraryId=r.id where l.isOwned=1)
+"""
+
+
+def read_relations(connection, cancel_file=None):
+    """Copias del mismo juego, juego base de cada DLC y año, solo entre las fichas propias."""
+    owned = {key: dlc == 1 for key, dlc in connection.execute(OWNED_QUERY)
+             if isinstance(key, str) and RELEASE_KEY.fullmatch(key)}
+    parent = {key: key for key, dlc in owned.items() if not dlc}
+
+    def root(key):
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    dlc = {key: None for key, extra in owned.items() if extra}
+    year = {}
+    for key, piece, blob in connection.execute(PIECE_QUERY):
+        ensure_running(cancel_file)
+        try:
+            value = json.loads(blob)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(value, dict) or key not in owned:
+            continue
+        if piece == 3 and key in parent:
+            for other in value.get("releases") or []:
+                if other in parent:
+                    first, second = sorted((root(key), root(other)))
+                    parent[second] = first
+        elif piece == 4 and key in parent:
+            for extra in value.get("dlcs") or []:
+                if extra in dlc:
+                    dlc[extra] = min(key, dlc[extra] or key)
+        elif piece == 17 and isinstance(value.get("releaseDate"), (int, float)):
+            try:
+                released = datetime.fromtimestamp(value["releaseDate"], timezone.utc).year
+            except (OverflowError, OSError, ValueError):
+                continue
+            if 1971 <= released <= 2100:
+                year[key] = released
+    sizes = {}
+    for key in parent:
+        sizes[root(key)] = sizes.get(root(key), 0) + 1
+    return {
+        "version": RELATIONS_VERSION,
+        "work": {key: root(key) for key in sorted(parent) if sizes[root(key)] > 1},
+        "dlc": dict(sorted(dlc.items())),
+        "year": dict(sorted(year.items())),
+    }
+
+
 def empty_library():
     return {group: {} for group in PLATFORMS}
 
@@ -105,7 +168,7 @@ def load_previous(cache):
     try:
         previous = json.loads(cache.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
-        return games, {}, None, None, {}
+        return games, {}, None, None, {}, None
     for game in previous["games"]:
         group, key, title = game["group"], game["key"], game["title"]
         if (
@@ -128,7 +191,10 @@ def load_previous(cache):
         for value in checks.values()
     ):
         checks = {}
-    return games, successes, cache_utc, previous.get("databaseStamp"), checks
+    relations = previous.get("relations")
+    current = isinstance(relations, dict) and relations.get("version") == RELATIONS_VERSION
+    return (games, successes, cache_utc, previous.get("databaseStamp") if current else None, checks,
+            relations if current else None)
 
 
 def database_stamp(database):
@@ -208,7 +274,12 @@ def read_database(database, cancel_file=None):
             if dlc == 1 or games[group].get(key, {}).get("contentKind") == "dlc":
                 game["contentKind"] = "dlc"
             games[group][key] = game
-    return games, rejected
+        try:
+            relations = read_relations(connection, cancel_file)
+        except sqlite3.Error:
+            ensure_running(cancel_file)
+            relations = None  # Una base sin estos datos sigue sirviendo para la biblioteca.
+    return games, rejected, relations
 
 
 def synchronize(database, cache, report, cancel_file=None, progress_file=None):
@@ -227,7 +298,7 @@ def synchronize(database, cache, report, cancel_file=None, progress_file=None):
     try:
         ensure_running(cancel_file)
         progress("reading")
-        old, successes, cache_utc, previous_stamp, previous_checks = load_previous(cache)
+        old, successes, cache_utc, previous_stamp, previous_checks, previous_relations = load_previous(cache)
         stamp = database_stamp(database)
         if stamp == previous_stamp and previous_checks:
             result.update(
@@ -241,7 +312,8 @@ def synchronize(database, cache, report, cancel_file=None, progress_file=None):
             write_json(report, result)
             progress("finished")
             return result
-        fresh, rejected = read_database(database, cancel_file)
+        fresh, rejected, relations = read_database(database, cancel_file)
+        relations = relations or previous_relations
         stable_stamp = stamp if stamp == database_stamp(database) else None
         if not any(fresh.values()):
             raise LibraryImportError("Galaxy no devuelve fichas válidas. Se conserva la última copia.")
@@ -282,13 +354,14 @@ def synchronize(database, cache, report, cancel_file=None, progress_file=None):
         games = [game for entries in fresh.values() for game in entries.values()]
         ensure_running(cancel_file)
         progress("saving")
-        if changes or stable_stamp != previous_stamp or not previous_checks:
+        if changes or stable_stamp != previous_stamp or not previous_checks or relations != previous_relations:
             write_json(cache, {
                 "cacheUtc": now if changes or not cache_utc else cache_utc,
                 "sourceSuccessUtc": updated,
                 "games": sorted(games, key=lambda game: game["key"]),
                 "databaseStamp": stable_stamp,
                 "sourceChecks": result["sources"],
+                **({"relations": relations} if relations else {}),
             })
         sync_galaxy_covers(games, cache.parent / "Portadas")
         result["status"] = (
