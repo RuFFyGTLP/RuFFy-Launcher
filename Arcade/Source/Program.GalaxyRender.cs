@@ -26,7 +26,8 @@ internal partial class Program
         public Func<GameCollection> GetPersonalCollection { get; set; }
         public LibraryShelf Shelf { get; set; }
         public Func<Dictionary<string, string>> GetStates { get; set; }
-        public HashSet<string> Favorites { get; set; }
+        public Func<HashSet<string>> GetFavorites { get; set; }
+        public Func<Dictionary<string, PlayStats>> GetPlayStats { get; set; }
         public Label CountLabel { get; set; }
         public Func<Entry> GetSelected { get; set; }
         public Action<Entry> SelectEntry { get; set; }
@@ -61,16 +62,26 @@ internal partial class Program
             .Select(group => host.PreferEdition(group.Where(entry => ranks[entry.id] == group.Min(x => ranks[x.id]))));
 
         int orderIndex = host.Order.SelectedIndex;
+        HashSet<string> favorites = host.GetFavorites();
+        Dictionary<string, string> states = host.GetStates();
+        Dictionary<string, PlayStats> played = host.GetPlayStats();
+        PlayStats Stats(Entry entry) => played.TryGetValue(GameGroupId(entry), out PlayStats stats) ? stats : null;
         IEnumerable<Entry> ordered = orderIndex == 1 && !suggestions ? source.OrderBy(SortTitle)
             : orderIndex == 2 && !suggestions ? source.OrderByDescending(SortTitle)
             : orderIndex == 3 && !suggestions ? source.OrderBy(x => String.IsNullOrWhiteSpace(x.series))
                 .ThenBy(x => x.series).ThenBy(x => x.seriesOrder ?? Int32.MaxValue)
                 .ThenBy(x => x.releaseYear ?? Int32.MaxValue).ThenBy(SortTitle)
             : orderIndex == 4 && !suggestions ? source.OrderBy(x => x.releaseYear ?? Int32.MaxValue).ThenBy(SortTitle)
+            : orderIndex == 5 && !suggestions ? source.OrderByDescending(x => Stats(x)?.LastPlayed ?? DateTimeOffset.MinValue)
+                .ThenBy(x => x.ownedOnly).ThenBy(SortTitle)
+            : orderIndex == 6 && !suggestions ? source.OrderByDescending(x => Stats(x)?.TotalMilliseconds ?? -1)
+                .ThenBy(x => x.ownedOnly).ThenBy(SortTitle)
             : source.OrderBy(x => ranks[x.id])
-                .ThenBy(x => !host.Covers.Contains(x.id) && !host.ManualCoveredIds.Contains(x.id))
                 .ThenBy(x => x.ownedOnly)
-                .ThenBy(x => x.id != "oot")
+                .ThenBy(x => !favorites.Contains(GameGroupId(x)))
+                .ThenBy(x => states[x.id] != "Ruta comprobada")
+                .ThenByDescending(x => Stats(x)?.LastPlayed ?? DateTimeOffset.MinValue)
+                .ThenBy(x => !host.Covers.Contains(x.id) && !host.ManualCoveredIds.Contains(x.id))
                 .ThenBy(SortTitle);
 
         Dictionary<string, int> recentOrder = host.GetRecentOrder();
@@ -87,8 +98,7 @@ internal partial class Program
             : mode == host.RecentMode ? "Aqu\u00ed aparecer\u00e1n las ediciones que hayas abierto."
             : mode == 5 ? "No hay fichas por revisar con esta selecci\u00f3n."
             : "No hay juegos con estos filtros.";
-        Dictionary<string, string> states = host.GetStates();
-        host.Shelf.ShowEntries(list, emptyMessage, x => states[x.id], x => host.Favorites.Contains(GameGroupId(x)), host.Test);
+        host.Shelf.ShowEntries(list, emptyMessage, x => states[x.id], x => host.GetFavorites().Contains(GameGroupId(x)), host.Test);
         host.CountLabel.Text = list.Count.ToString("N0") + (suggestions && list.Count > 0
             ? list.Count == 1 ? " sugerencia" : " sugerencias"
             : list.Count == 1 ? " juego" : " juegos");

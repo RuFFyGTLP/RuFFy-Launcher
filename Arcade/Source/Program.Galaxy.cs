@@ -104,7 +104,7 @@ internal partial class Program
 		TableLayoutPanel tableLayoutPanel2 = tableLayoutPanel;
 		tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Absolute, 46f));
 		tableLayoutPanel2.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-		tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 219f));
+		tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, RailWidth));
 		tableLayoutPanel2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 		f.Controls.Add(tableLayoutPanel2);
         var workspace = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, TabIndex = 1 };
@@ -115,7 +115,7 @@ internal partial class Program
             Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = GBack, ColumnCount = 2, RowCount = 1
         };
         libraryWorkspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        libraryWorkspace.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 219));
+        libraryWorkspace.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, RailWidth));
         libraryWorkspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         workspace.Controls.Add(libraryWorkspace);
         Control settingsWorkspace = null;
@@ -223,6 +223,7 @@ internal partial class Program
 		void FitRailItems()
 		{
 			int dpi = Dpi(rail);
+			nav.Width = Math.Max(0, rail.ClientSize.Width - Px(20, dpi));
 			int width = Math.Max(0, nav.ClientSize.Width - Math.Max(SystemInformation.VerticalScrollBarWidth, Px(17, dpi)) - Px(5, dpi));
 			foreach (Control child in nav.Controls)
 				child.Width = Math.Max(0, width - child.Margin.Horizontal);
@@ -231,7 +232,6 @@ internal partial class Program
 		{
 			int dpi = Dpi(rail);
 			nav.Height = Math.Max(Px(32, dpi), rail.ClientSize.Height - nav.Top - panel3.Height - Px(4, dpi));
-			nav.Width = Math.Max(0, rail.ClientSize.Width - Px(20, dpi));
 			FitRailItems();
 		};
 		TableLayoutPanel tableLayoutPanel3 = new TableLayoutPanel();
@@ -324,7 +324,7 @@ internal partial class Program
 			AccessibleName = "Orden de juegos",
 			Margin = new Padding(10, 0, 0, 0)
 		};
-		order.Items.AddRange(new object[] { "Destacados", "Nombre A–Z", "Nombre Z–A", "Saga", "Publicación" });
+		order.Items.AddRange(new object[] { "Destacados", "Nombre A–Z", "Nombre Z–A", "Saga", "Publicación", "Jugado hace poco", "Más jugado" });
 		order.SelectedIndex = 0;
 		Label count = GLabel("", 9f, GFog);
 		count.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
@@ -436,6 +436,9 @@ internal partial class Program
 		IReadOnlyDictionary<string, PlayProgressMark> playProgress = test
 			? new Dictionary<string, PlayProgressMark>() : ReadPlayProgressIndex(games);
 		PlayProgressMark ProgressFor(Entry entry) => playProgress.TryGetValue(GameGroupId(entry), out PlayProgressMark mark) ? mark : null;
+		Dictionary<string, PlayStats> playStats = test
+			? new Dictionary<string, PlayStats>() : ReadPlayStats(games);
+		Action refreshRailCounts = () => { };
 		GameCollection personalCollection = null;
 		int grouping = 0;
 		bool reloading = false;
@@ -511,6 +514,8 @@ internal partial class Program
 			PlayProgressMark progress = entry == null ? null : ProgressFor(entry);
 			if (progress != null && progress.Status != PlayProgressStatus.None)
 				dSub.Text += "   ·   " + PlayProgressLabel(progress.Status) + " " + progress.ChangedUtc.LocalDateTime.ToString("d");
+			if (entry != null && playStats.TryGetValue(GameGroupId(entry), out PlayStats stats))
+				dSub.Text += "   ·   " + DescribePlay(stats, DateTime.Now);
 			string reason = entry != null ? Reason(entry) : null;
 			dNote.Text = catalogRecoveryMessage ?? (!string.IsNullOrEmpty(reason) ? reason : entry?.note ?? userStateError ?? "");
 			star.Enabled = selected != null;
@@ -590,6 +595,7 @@ internal partial class Program
 			RefreshManualCovers();
 			local[entry.id] = Reason(entry);
 			states[entry.id] = EffectiveState(entry);
+			refreshRailCounts();
 			render();
 			int repairedEdition = Array.FindIndex(choices, choice => String.Equals(choice.id, entry.id, StringComparison.OrdinalIgnoreCase));
 			if (repairedEdition >= 0 && launchChoice.SelectedIndex != repairedEdition)
@@ -602,12 +608,12 @@ internal partial class Program
 			shelf.RestoreScrollOffset(scroll);
 			if (retry) await PlaySelected(entry);
 		};
-		Func<Entry, bool> view = x => !IsAuxiliaryContent(x)
-			&& (mode != 1 || local[x.id] == "" || x.id == "fortnite" || x.id == "absolum")
-			&& (mode != 2 || favorites.Contains(GameGroupId(x))) && (mode != 3 || Emulator(x))
-			&& (mode != 4 || (!Emulator(x) && !x.ownedOnly))
-			&& (mode != 5 || (!x.ownedOnly && states[x.id] != "Ruta comprobada"))
-			&& (mode != 6 || x.ownedOnly)
+		bool InSection(Entry x, int section) => (section != 1 || local[x.id] == "" || x.id == "fortnite" || x.id == "absolum")
+			&& (section != 2 || favorites.Contains(GameGroupId(x))) && (section != 3 || Emulator(x))
+			&& (section != 4 || (!Emulator(x) && !x.ownedOnly))
+			&& (section != 5 || (!x.ownedOnly && states[x.id] != "Ruta comprobada"))
+			&& (section != 6 || x.ownedOnly);
+		Func<Entry, bool> view = x => !IsAuxiliaryContent(x) && InSection(x, mode)
 			&& (filter.SelectedIndex == 0 || x.system == (string)filter.SelectedItem)
 			&& (sourceFilter == null || Source(x) == sourceFilter)
 			&& advancedFilters.Includes(x, states[x.id], favorites.Contains(GameGroupId(x)))
@@ -641,7 +647,8 @@ internal partial class Program
 			GetPersonalCollection = () => personalCollection,
 			Shelf = shelf,
 			GetStates = () => states,
-			Favorites = favorites,
+			GetFavorites = () => favorites,
+			GetPlayStats = () => playStats,
 			CountLabel = count,
 			GetSelected = () => selected,
 			SelectEntry = select,
@@ -704,6 +711,24 @@ internal partial class Program
 			buttons.Add(b);
 			nav.Controls.Add(b);
 		}
+		// One pass for every counter: classifying each title again per section delays opening the window.
+		Dictionary<string, HashSet<string>> CountRail()
+		{
+			var counted = names.Skip(1).Take(7).Concat(sourceNames)
+				.ToDictionary(name => name, _ => new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+			foreach (Entry x in games)
+			{
+				if (x.hidden || IsAuxiliaryContent(x)) continue;
+				string group = GameGroupId(x);
+				bool isDemo = demo(x);
+				bool paired = isDemo && pairedDemo(x);
+				for (int section = 1; section <= 7; section++)
+					if ((section == 7 ? isDemo : section == 2 || !paired) && InSection(x, section))
+						counted[names[section]].Add(group);
+				if (!paired && counted.TryGetValue(Source(x), out HashSet<string> platform)) platform.Add(group);
+			}
+			return counted;
+		}
 		var personal = new RailItem("Mis colecciones", "collections", -1, GAccent);
 		Action openCollections = () =>
 		{
@@ -751,7 +776,7 @@ internal partial class Program
 		{
 			string platform = text2;
 			int num3 = Array.IndexOf(sourceNames, platform);
-			RailItem b2 = new RailItem(platform, (new string[9] { "S", "G", "X", "E", "EA", "U", "PS", "E", "L" })[num3], games.Count((Entry x) => x.id != "tp-jarf" && Source(x) == platform), (new Color[9]
+			RailItem b2 = new RailItem(platform, (new string[9] { "S", "G", "X", "E", "EA", "U", "PS", "E", "L" })[num3], 0, (new Color[9]
 			{
 				Color.FromArgb(153, 195, 247),
 				GAccent,
@@ -782,6 +807,19 @@ internal partial class Program
 			b2.Click += (_, __) => navigate();
 			navigationActions.Add(b2, navigate);
 		}
+		refreshRailCounts = () =>
+		{
+			Dictionary<string, HashSet<string>> counted = CountRail();
+			foreach (RailItem item in buttons.OfType<RailItem>())
+			{
+				int total = counted.TryGetValue(item.Text, out HashSet<string> groups) ? groups.Count : -1;
+				if (item.Total == total) continue;
+				item.Total = total;
+				item.AccessibleDescription = total < 0 ? null : total.ToString("N0") + (total == 1 ? " juego" : " juegos");
+				item.Invalidate();
+			}
+		};
+		refreshRailCounts();
 		if (!String.IsNullOrWhiteSpace(openingCollection))
 			initialHome = "coleccion-" + openingCollection;
 		else if (!String.IsNullOrWhiteSpace(openingEntry))
@@ -820,12 +858,14 @@ internal partial class Program
 				{
 					if (test)
 					{
+						favorites = new HashSet<string>(favorites, StringComparer.OrdinalIgnoreCase);
 						if (!favorites.Add(id)) favorites.Remove(id);
 					}
 					else favorites = LibraryUserState.ToggleFavorite(path, id, canonical);
 				}
 				catch (IOException ex) { dNote.Text = "No se pudo guardar: " + ex.Message; return; }
 				catch (UnauthorizedAccessException ex) { dNote.Text = "No se pudo guardar: " + ex.Message; return; }
+				refreshRailCounts();
 				if (mode == 2 || personalCollection?.Favorites == true || advancedFilters.FavoritesOnly)
 				{
 					render();
@@ -856,6 +896,13 @@ internal partial class Program
 					if (!f.IsDisposed && effective()?.id == entry.id) dNote.Text = status;
 				}, () =>
 				{
+					playStats = ReadPlayStats(games);
+					if (effective() != null && GameGroupId(effective()) == GameGroupId(entry))
+					{
+						string message = dNote.Text;
+						updateDetails();
+						dNote.Text = message;
+					}
 					if (!returnFocus || launchRequest != lastLaunchRequest) return;
 					bool returned = returnWindow != null ? returnWindow(f) : TryReturnToArcade(f);
 					if (!returned) return;
@@ -891,6 +938,7 @@ internal partial class Program
 					{
 						states[entry.id] = state;
 						local[entry.id] = reason;
+						refreshRailCounts();
 						render();
 						if (reported != null && effective() == entry) dNote.Text = reported;
 					}
@@ -916,16 +964,16 @@ internal partial class Program
 			states = newStates;
 			searchIndex = newSearch;
 			games = updated;
-			if (!test) playProgress = ReadPlayProgressIndex(games);
+			if (!test)
+			{
+				playProgress = ReadPlayProgressIndex(games);
+				playStats = ReadPlayStats(games);
+			}
 			RefreshManualCovers();
 			fullSteam = new HashSet<string>(games.Where(x => Source(x) == "Steam" && !demo(x)).Select(x => x.title.Trim()),
 				StringComparer.OrdinalIgnoreCase);
 			favorites = new HashSet<string>(favorites.Select(canonical), StringComparer.OrdinalIgnoreCase);
-			foreach (RailItem station in buttons.OfType<RailItem>().Where(item => item.Total >= 0))
-			{
-				station.Total = games.Count(x => x.id != "tp-jarf" && Source(x) == station.Text);
-				station.Invalidate();
-			}
+			refreshRailCounts();
 			reloading = true;
 			try
 			{
@@ -1230,7 +1278,12 @@ internal partial class Program
             ("Estado y diagn\u00f3stico", () => ShowArcadeStatus(f, games.ToArray(), new[]
             {
                 new KeyValuePair<string, Action>("Versi\u00f3n e integridad", () => ShowArcadeAbout(f)),
-                new KeyValuePair<string, Action>("Historial de arranques", () => ShowSessionHistory(f, games))
+                new KeyValuePair<string, Action>("Historial de arranques", () =>
+                {
+                    ShowSessionHistory(f, games);
+                    playStats = ReadPlayStats(games);
+                    updateDetails();
+                })
             })),
             ("Preparar informe de incidencia", () => ShowArcadeIncident(f)),
             ("Acerca de RuFFy Arcade", () => ShowArcadeAbout(f)));

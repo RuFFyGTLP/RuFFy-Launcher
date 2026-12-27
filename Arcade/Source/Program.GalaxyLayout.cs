@@ -5,6 +5,8 @@ using System.Windows.Forms;
 
 internal partial class Program
 {
+    private const int RailWidth = 246;
+
     private sealed class GalaxyLayoutHost
     {
         public Form Form { get; set; }
@@ -58,16 +60,16 @@ internal partial class Program
         try
         {
             host.SetNarrowLayout(narrow);
-            host.LibraryWorkspace.ColumnStyles[0].Width = px(narrow ? 47 : 219);
-            host.VersionBadge.Width = px(81);
-            host.AppToolbar.Padding = new Padding(px(8), px(6), px(8), 0);
+            host.LibraryWorkspace.ColumnStyles[0].Width = px(narrow ? 47 : RailWidth);
+            host.VersionBadge.Width = px(narrow ? 60 : 81);
+            host.AppToolbar.Padding = new Padding(px(narrow ? 4 : 8), px(6), px(narrow ? 2 : 8), 0);
             foreach (InterfaceButton action in host.AppActions)
             {
                 int labelWidth = TextRenderer.MeasureText(action.Text, action.Font, Size.Empty,
                     TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
-                int width = Math.Max(px(52), labelWidth + px(String.IsNullOrEmpty(action.IconKey) ? 27 : 52));
+                int width = Math.Max(px(52), labelWidth + px((String.IsNullOrEmpty(action.IconKey) ? 27 : 52) - (narrow ? 4 : 0)));
                 action.Size = new Size(width, px(34));
-                action.Margin = new Padding(0, 0, px(4), 0);
+                action.Margin = new Padding(0, 0, px(narrow ? 2 : 4), 0);
             }
             int barNeed = host.VersionBadge.Width + host.AppToolbar.Padding.Horizontal +
                 host.AppActions.Sum(action => action.Width + action.Margin.Horizontal);
@@ -93,7 +95,9 @@ internal partial class Program
             host.SearchBox.Height = toolbarHeight;
             host.DensityButton.Height = toolbarHeight;
             host.CountLabel.Height = px(narrow ? 23 : 36);
-            host.ScanInstalledButton.Size = new Size(px(narrow ? 32 : 172), px(narrow ? 27 : 36));
+            int scanWidth = TextRenderer.MeasureText(host.ScanInstalledButton.Text, host.ScanInstalledButton.Font, Size.Empty,
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + px(56);
+            host.ScanInstalledButton.Size = new Size(narrow ? px(32) : Math.Max(px(172), scanWidth), px(narrow ? 27 : 36));
             host.GroupingShortcut.Size = new Size(px(narrow ? 32 : 119), px(narrow ? 27 : 36));
             host.ActionsShortcut.Size = new Size(px(narrow ? 32 : 119), px(narrow ? 27 : 36));
             host.StarButton.IconOnly = narrow;
@@ -117,7 +121,7 @@ internal partial class Program
                 ColumnStyle style = host.SearchBarPanel.ColumnStyles[col];
                 style.SizeType = narrow && col < 4 || col == 0 ? SizeType.Percent : SizeType.Absolute;
                 style.Width = col == 0 ? (narrow ? 25 : 100) : narrow && col < 4 ? 25
-                    : px(narrow ? 84 : new[] { 0, 193, 139, 78, 114 }[col]);
+                    : px(narrow ? 84 : new[] { 0, 193, 168, 98, 114 }[col]);
             }
             host.SearchBarPanel.SetColumnSpan(host.SearchBox, narrow ? 4 : 1);
             host.SearchBarPanel.SetCellPosition(host.Filter, new TableLayoutPanelCellPosition(narrow ? 0 : 1, narrow ? 1 : 0));

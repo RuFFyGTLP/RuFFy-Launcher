@@ -10,6 +10,7 @@ Revisión de los flujos locales de importación, lanzamiento y soporte. Fecha de
 | Lanzamientos y diagnóstico | Fecha, juego, fuente, ID de edición, estado y datos de proceso cuando se observaron. Las duraciones importadas o ajustadas guardan únicamente el GUID de una sesión y un número de milisegundos. | El historial sanea texto diagnóstico. «Copiar resumen» y el diagnóstico de sesión usan campos permitidos. El plan visible conserva rutas útiles para reparar la ficha y oculta asignaciones de credenciales. |
 | Colecciones | Identificadores, títulos, etiquetas privadas de estado y fechas elegidas para exportar. | CSV y JSON ocultan credenciales etiquetadas. CSV neutraliza además celdas que un editor de hojas de cálculo podría interpretar como fórmulas. |
 | Paquetes de partidas | Los paquetes contienen el manifiesto y archivos de partida verificados. El manifiesto portátil elimina la ruta de origen. | El contenido binario de una partida se copia con su integridad intacta. Revisa antes de compartir cualquier archivo producido por el propio juego. |
+| Errores inesperados | `Errores-arcade.log`, con fecha, versión y detalle técnico del fallo. Al pasar de 256 KiB se conserva solo el archivo anterior. | Rutas, correos y credenciales reconocibles se omiten antes de escribir. El archivo no sale del equipo. |
 | Soporte e incidencias | Los datos se redactan y se previsualizan en el equipo antes de preparar un informe. | El informe local puede revisarse antes de enviarlo por el canal que decida el usuario. |
 
 ## Comprobaciones

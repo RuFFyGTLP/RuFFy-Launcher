@@ -329,7 +329,7 @@ $project = Join-Path $source 'RuFFy Arcade.csproj'
 dotnet build $project -c Release -v:q -p:StartupObject=AccessibleSettingsFixture
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $executable = Join-Path $source 'bin\Release\net481\RuFFy Arcade.exe'
-$child = Start-Process -FilePath $executable -ArgumentList ('"' + $fixture + '"') -WorkingDirectory $fixture -WindowStyle Hidden -Wait -PassThru
+$child = Start-Process -FilePath $executable -ArgumentList ('"' + $fixture + '"') -WorkingDirectory $fixture -Wait -PassThru # La ventana vive en un escritorio aislado; Hidden impediria comprobar el foco.
 if ($child.ExitCode) {
     Get-Content -LiteralPath (Join-Path $fixture 'Error-ajustes.txt') -Encoding UTF8
     throw "La prueba de ajustes accesibles falló en $root."

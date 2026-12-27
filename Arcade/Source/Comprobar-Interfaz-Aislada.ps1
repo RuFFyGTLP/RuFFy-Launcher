@@ -165,6 +165,16 @@ internal partial class Program
             Require(controls.OfType<Label>().Any(label => label.Text == "3 juegos") &&
                 controls.OfType<ComboBox>().Any(combo => combo.AccessibleName == "Edición seleccionada") &&
                 actions.Enabled && group.Enabled, "La cabecera expone resultados, agrupación, acciones y edición.");
+            shelf.Reveal(library[2]);
+            var toggle = viewMenu.Items.Cast<ToolStripItem>().Single(item => item.Text == "Alternar favorito");
+            toggle.PerformClick();
+            Require(shelf.Cards.Single(card => card.Game == library[2]).Fav,
+                "La estrella aparece en la tarjeta al marcar favorito.");
+            Require(controls.OfType<RailItem>().Single(item => item.Text == "Favoritos").Total == 2,
+                "El contador de Favoritos se actualiza al marcar.");
+            toggle.PerformClick();
+            Require(!shelf.Cards.Single(card => card.Game == library[2]).Fav,
+                "La estrella desaparece de la tarjeta al desmarcar favorito.");
             input.Text = "Niebla";
             var enter = new KeyEventArgs(Keys.Enter);
             typeof(Control).GetMethod("OnKeyDown", nonPublic).Invoke(input, new object[] { enter });

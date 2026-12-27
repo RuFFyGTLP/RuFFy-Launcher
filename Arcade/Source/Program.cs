@@ -148,6 +148,10 @@ internal partial class Program
 					graphics.FillRectangle(brush, func(1), func(7), func(2), base.Height - func(14));
 				}
 			}
+			using Font totalFont = Typeface(7f, FontStyle.Bold);
+			string total = Total < 0 ? "" : Total.ToString("N0");
+			int totalWidth = Total < 0 ? 0 : Math.Max(func(25), TextRenderer.MeasureText(graphics, total, totalFont,
+				Size.Empty, TextFormatFlags.NoPadding).Width + func(10));
 			Rectangle rectangle = new Rectangle(func(8), func(5), func(19), func(19));
 			using (GraphicsPath path = RoundRect(rectangle, func(4)))
 			{
@@ -166,21 +170,20 @@ internal partial class Program
 			}
 			using (Font labelFont = Typeface(9f, flag ? FontStyle.Bold : FontStyle.Regular))
 			{
-				TextRenderer.DrawText(graphics, Text, labelFont, new Rectangle(func(34), 0, base.Width - func((Total < 0) ? 40 : 71), base.Height), flag ? GInk : GFog, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
+				TextRenderer.DrawText(graphics, Text, labelFont, new Rectangle(func(34), 0, Math.Max(1, base.Width - func(Total < 0 ? 40 : 44) - totalWidth), base.Height), flag ? GInk : GFog, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
 			}
 			if (Focused) DrawArcadeFocus(graphics, ClientRectangle, dpi);
 			if (Total < 0)
 			{
 				return;
 			}
-			Rectangle rectangle2 = new Rectangle(base.Width - func(33), func(6), func(25), func(17));
+			Rectangle rectangle2 = new Rectangle(base.Width - func(8) - totalWidth, func(6), totalWidth, func(17));
 			using (GraphicsPath path = RoundRect(rectangle2, func(7)))
 			{
 				using SolidBrush brush = new SolidBrush(GPanel);
 				graphics.FillPath(brush, path);
 			}
-			using Font font = Typeface(7f, FontStyle.Bold);
-			TextRenderer.DrawText(graphics, Total.ToString(), font, rectangle2, GFog, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+			TextRenderer.DrawText(graphics, total, totalFont, rectangle2, GFog, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 		}
 	}
 
@@ -305,7 +308,7 @@ internal partial class Program
 		{
 			return "Ruta inválida";
 		}
-		string[] source = new string[3] { "D:\\Games", "C:\\Program Files (x86)\\Steam", "C:\\Program Files (x86)\\GOG Galaxy" };
+		string[] source = { "D:\\Games", Path.Combine(Path.GetPathRoot(Home), "Games"), "C:\\Program Files (x86)\\Steam", "C:\\Program Files (x86)\\GOG Galaxy" };
 		bool flag = string.Equals(f, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), StringComparison.OrdinalIgnoreCase);
 		if (!source.Any((string x) => Inside(f, x)) && !flag && !IsApprovedClient(f) &&
 			!IsExplicitRoute(e, f) && !portable.IsTrusted(f) && !IsManualGameRoute(e, f) &&
@@ -602,15 +605,14 @@ internal partial class Program
 		try
 		{
 			BeginArcadePerformance(argv);
+			if (argv.Length == 0 && ShowRunningArcade()) return 0;
             RecoverArcadeMigration();
             if (argv.Length == 0 && TryApplyQueuedStartupUpdate()) return 0;
             List<Entry> list = ReadCatalog();
 			Application.EnableVisualStyles();
 			if (!flag && !argv.Contains("--render-real-preview") && !argv.Contains("--medir-rendimiento") && !argv.Contains("--captura-demo"))
 			{
-				Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-				Application.ThreadException += (_, args) =>
-					MessageBox.Show(args.Exception.Message, "RuFFy Arcade", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				CaptureUnhandledErrors();
 			}
 			if (flag)
             {
@@ -728,10 +730,12 @@ internal partial class Program
 			}
 			else
 			{
+				LogArcadeError(ex);
 				MessageBox.Show(ex.Message, "RuFFy Arcade", MessageBoxButtons.OK, MessageBoxIcon.Hand);
 			}
 			return 1;
 		}
+		finally { ReleaseArcadeInstance(); }
 	}
 
 	private static string catalogRecoveryMessage;

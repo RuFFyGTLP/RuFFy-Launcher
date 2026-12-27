@@ -97,6 +97,8 @@ internal partial class Program
         LibraryUserState.VerifyRecovery(Path.GetTempPath());
         ArcadePrivateText.Verify();
         VerifySecurityAndPortabilityInvariants();
+        VerifyPlayStats();
+        VerifyResilience();
 
         List<Entry> games = context.GetGames();
         Entry[] playableGames = games.Where(x => !IsAuxiliaryContent(x) && !x.hidden).ToArray();
@@ -128,6 +130,8 @@ internal partial class Program
         Entry firstPlayable = playableGames[0];
         context.SelectEntry(firstPlayable);
         context.ChangeFavorite();
+        if (!context.Shelf.Cards.Where(card => GameGroupId(card.Game) == GameGroupId(firstPlayable)).All(card => card.Fav))
+            throw new Exception("La tarjeta no muestra la estrella al marcar favorito.");
         context.SetMode(2);
         context.Render();
         if (context.Shelf.Entries.Count != 1 || GameGroupId(context.Shelf.Entries[0]) != GameGroupId(firstPlayable))
@@ -222,7 +226,7 @@ internal partial class Program
         {
             throw new Exception("Falta alguna biblioteca de Galaxy.");
         }
-        if (games.Any((Entry x) => x.id.StartsWith("galaxy-") && Reason(x) == ""))
+        if (games.Any((Entry x) => x.id.StartsWith("galaxy-") && x.ownedOnly && Reason(x) == ""))
         {
             throw new Exception("Ficha de cuenta con lanzamiento indebido.");
         }

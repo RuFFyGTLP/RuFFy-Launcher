@@ -203,3 +203,13 @@ Siguiente revisión · prueba cruzada en Windows, sesión sobre mando y Narrador
 
 - **Interfaz.** Buscador redondeado con icono y texto de ayuda legible, desplegables oscuros y controles alineados. La barra lateral y la galería conservan el desplazamiento nativo de Windows con una presentación oscura. El marco de Gestión y de la ventana principal acompaña a la paleta en Windows compatible. La ficha reserva más sitio para la acción principal.
 - La prueba de interfaz con dos sesiones detectó una carrera al recibir el cierre en un hilo de trabajo. Los avisos de arranque y cierre se entregan ahora en el hilo de la biblioteca. Pasó la prueba con cambios de ficha, retorno activado y retorno desactivado.
+
+## Entrega 1.8.0 · 27 de diciembre de 2026
+
+- **Favoritos.** La división de la ventana en módulos dejó el pintado con una copia antigua de los favoritos y la estrella no cambiaba en la tarjeta. Corregido, con prueba de regresión sobre el flujo real.
+- **64.** La ficha muestra el tiempo jugado y la última sesión, sumando las ediciones de un mismo juego y respetando los ajustes manuales. Nuevos órdenes «Jugado hace poco» y «Más jugado».
+- **Destacados.** Primero los juegos instalados, después favoritos, listos para jugar y jugados hace poco. Se retiró la prioridad fija de una ficha concreta.
+- **Interfaz.** Contadores por sección que coinciden con lo que abre cada una, textos completos en los botones, títulos de dos líneas sin recortar y barra superior completa a 750 px. La lista antepone el estado a la plataforma.
+- **Robustez.** Abrir Arcade por segunda vez muestra la ventana existente. Los errores inesperados quedan en un registro local sin rutas ni credenciales.
+- **Rutas.** Además de `D:\Games`, se admite la carpeta `Games` de la unidad donde está Arcade.
+- **Pruebas.** Se actualizó la vista previa, que rechazaba ediciones de Galaxy instaladas, y la prueba de foco, que heredaba una ventana oculta.

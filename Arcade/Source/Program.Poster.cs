@@ -143,7 +143,7 @@ internal partial class Program
 			_ => GFog
 		};
 
-        internal const int ArtworkFooterHeight = 75;
+        internal const int ArtworkFooterHeight = 80;
 
         private void DrawPlatform(Graphics graphics, Rectangle area)
         {
@@ -237,7 +237,7 @@ internal partial class Program
 				TextRenderer.DrawText(graphics, Text, itemTitle,
 					new Rectangle(func(12), func(5), textWidth, func(20)), titleInk,
 					TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-				TextRenderer.DrawText(graphics, Game.system + "  ·  " + VisualState, itemStatus,
+				TextRenderer.DrawText(graphics, VisualState + "  ·  " + Game.system, itemStatus,
 					new Rectangle(func(12), func(26), textWidth, func(17)), AvailabilityInk(),
 					TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 				if (Fav)
@@ -340,7 +340,7 @@ internal partial class Program
 				}
 				graphics.Restore(gstate3);
 			}
-            int metadataTop = rect.Bottom + func(54);
+            int metadataTop = rect.Bottom + func(59);
             int metadataWidth = base.Width - func(Fav ? 39 : 20);
             DrawPlatform(graphics, new Rectangle(func(10), metadataTop, metadataWidth, func(16)));
 			using (var divider = new Pen(GEdge))
@@ -353,7 +353,7 @@ internal partial class Program
 			using (Font font = Typeface(9f, FontStyle.Bold))
 			{
 				Color gridTitleInk = !ArcadeHighContrast && IsUninstalled ? GFog : GInk;
-				TextRenderer.DrawText(graphics, Text, font, new Rectangle(func(10), num + func(6), base.Width - func(20), func(29)), gridTitleInk, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
+				TextRenderer.DrawText(graphics, Text, font, new Rectangle(func(10), num + func(6), base.Width - func(20), func(33)), gridTitleInk, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
 			}
 			using (Font font = Typeface(8f, FontStyle.Regular))
 			{
@@ -364,7 +364,7 @@ internal partial class Program
 					"No detectado en el PC" => "– Sin instalar",
 					_ => VisualState
 				};
-				var badgeBounds = new Rectangle(func(10), num + func(35), base.Width - func(20), func(18));
+				var badgeBounds = new Rectangle(func(10), num + func(40), base.Width - func(20), func(18));
 				if (!ArcadeHighContrast && IsReadyInstalled)
 				{
 					int pillWidth = Math.Min(badgeBounds.Width, TextRenderer.MeasureText(badgeState, font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + func(12));
