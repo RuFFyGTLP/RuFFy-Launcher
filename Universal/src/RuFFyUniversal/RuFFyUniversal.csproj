@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>RuFFyUniversal</AssemblyName>
+    <RootNamespace>RuFFyUniversal</RootNamespace>
+    <!-- Licencia GPL-3.0 (decisión del plan v5) -->
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <Version>0.1.0</Version>
+    <!-- Ejecutar sobre runtime .NET 10 instalado (roll-forward mayor) -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+  </ItemGroup>
+
+</Project>

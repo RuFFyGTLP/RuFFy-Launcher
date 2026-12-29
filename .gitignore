@@ -20,3 +20,26 @@
 /Arcade/Source/bin/
 /Arcade/Source/obj/
 /Arcade/Source/.vs/
+
+# Universal: centro de trabajo conjunto (plan v6)
+!/Universal/
+/Universal/*
+!/Universal/LICENSE
+!/Universal/README.md
+!/Universal/src/
+/Universal/src/**
+!/Universal/src/RuFFyUniversal/
+!/Universal/src/RuFFyUniversal/**
+/Universal/src/RuFFyUniversal/bin/
+/Universal/src/RuFFyUniversal/obj/
+!/Universal/tests/
+/Universal/tests/**
+!/Universal/tests/RuFFyUniversal.Tests/
+!/Universal/tests/RuFFyUniversal.Tests/**
+/Universal/tests/RuFFyUniversal.Tests/bin/
+/Universal/tests/RuFFyUniversal.Tests/obj/
+!/Universal/docs/
+/Universal/docs/**
+!/Universal/Data/
+/Universal/Data/*
+!/Universal/Data/catalogo.json

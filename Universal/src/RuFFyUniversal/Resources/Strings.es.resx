@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="AppTitulo" xml:space="preserve"><value>RuFFy Universal</value></data>
+  <data name="NavInicio" xml:space="preserve"><value>Inicio</value></data>
+  <data name="NavBiblioteca" xml:space="preserve"><value>Biblioteca</value></data>
+  <data name="NavPorts" xml:space="preserve"><value>Ports</value></data>
+  <data name="NavRemakes" xml:space="preserve"><value>Remakes</value></data>
+  <data name="NavComunidad" xml:space="preserve"><value>Comunidad</value></data>
+  <data name="NavAjustes" xml:space="preserve"><value>Ajustes</value></data>
+  <data name="Busqueda" xml:space="preserve"><value>Buscar juegos...</value></data>
+  <data name="EstadoJugable" xml:space="preserve"><value>Jugable</value></data>
+  <data name="EstadoEnDesarrollo" xml:space="preserve"><value>En desarrollo</value></data>
+  <data name="TipoPort" xml:space="preserve"><value>Port</value></data>
+  <data name="TipoRemake" xml:space="preserve"><value>Remake</value></data>
+</root>

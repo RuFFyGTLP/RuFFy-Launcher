@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "gta6-port",
+      "title": "Grand Theft Auto VI",
+      "type": "port",
+      "source": "PlayStation 5",
+      "system": "PC",
+      "engine": "RAGE",
+      "exe": "",
+      "args": [],
+      "required": [],
+      "process": [],
+      "status": "playable",
+      "contributors": [
+        { "github": "germa", "role": "maintainer" }
+      ],
+      "notes": "Entrada de ejemplo del catálogo semilla (Fase 1)."
+    }
+  ]
+}
