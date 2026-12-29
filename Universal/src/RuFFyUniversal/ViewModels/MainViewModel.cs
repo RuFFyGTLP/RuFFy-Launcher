@@ -26,6 +26,10 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string _mensajeEstado = "";
 
+    /// <summary>Título de la sección actual traducido (refresca al cambiar idioma).</summary>
+    [ObservableProperty]
+    private string _seccionTraducida = Localizador.T("NavInicio");
+
     /// <summary>Secciones de la navegación lateral (plan v5).</summary>
     public IReadOnlyList<string> Secciones { get; } = new[]
     {
@@ -38,12 +42,27 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Total de entradas del catálogo (para el contador).</summary>
     public int TotalEntradas => _catalogoService.Actual.Entries.Count;
 
-    public MainViewModel(CatalogoService catalogoService, LanzadorLocal lanzador)
+    public MainViewModel(CatalogoService catalogoService, LanzadorLocal lanzador,
+                         SyncService syncService, ConfigApp config)
     {
         _catalogoService = catalogoService;
         _lanzador = lanzador;
+        // Panel de trabajo conjunto (Fase 5, plan v6): Home = colaboración
+        Inicio = new InicioViewModel(catalogoService, syncService, config);
+        // Refrescar el título traducido de la cabecera al cambiar el idioma
+        Localizador.IdiomaCambiado += () =>
+            SeccionTraducida = Localizador.T("Nav" + SeccionActual);
         CargarCatalogo();
     }
+
+    /// <summary>ViewModel del panel de trabajo (proyectos, tareas, sync).</summary>
+    public InicioViewModel Inicio { get; }
+
+    /// <summary>True cuando la sección actual es el panel de trabajo (Inicio).</summary>
+    public bool EsInicio => SeccionActual == "Inicio";
+
+    /// <summary>True cuando se muestra la cuadrícula de juegos (resto de secciones).</summary>
+    public bool EsJuegos => SeccionActual != "Inicio";
 
     /// <summary>Carga el catálogo desde Data\ y refresca la cuadrícula.</summary>
     public void CargarCatalogo()
@@ -56,7 +75,13 @@ public partial class MainViewModel : ObservableObject
         Refiltrar();
     }
 
-    partial void OnSeccionActualChanged(string value) => Refiltrar();
+    partial void OnSeccionActualChanged(string value)
+    {
+        Refiltrar();
+        SeccionTraducida = Localizador.T("Nav" + value);
+        OnPropertyChanged(nameof(EsInicio));
+        OnPropertyChanged(nameof(EsJuegos));
+    }
     partial void OnBusquedaChanged(string value) => Refiltrar();
 
     /// <summary>Aplica el filtro de sección y búsqueda sobre las entradas.</summary>

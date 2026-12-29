@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Windows;
 using RuFFyUniversal.Services;
 
@@ -14,6 +15,12 @@ public partial class App : Application
 
     /// <summary>Lanzador local compartido.</summary>
     public static LanzadorLocal Lanzador { get; } = new();
+
+    /// <summary>Configuración portable (Data\config.json + GITHUB_TOKEN).</summary>
+    public static ConfigApp Config { get; private set; } = null!;
+
+    /// <summary>Sincronización con GitHub (fork → rama → subida → PR).</summary>
+    public static SyncService SyncService { get; private set; } = null!;
 
     private LockInstanciaUnica? _lock;
 
@@ -36,6 +43,10 @@ public partial class App : Application
         // Catálogo local con validación y migración automática
         CatalogoService = new CatalogoService(RutasApp.RutaCatalogo());
         CatalogoService.Cargar();
+
+        // Configuración y sincronización con GitHub (Fase 4-5)
+        Config = ConfigApp.Cargar();
+        SyncService = new SyncService(new GitHubService(new HttpClient(), Config.Token));
     }
 
     protected override void OnExit(ExitEventArgs e)

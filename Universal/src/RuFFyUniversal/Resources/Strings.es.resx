@@ -16,4 +16,24 @@
   <data name="EstadoEnDesarrollo" xml:space="preserve"><value>En desarrollo</value></data>
   <data name="TipoPort" xml:space="preserve"><value>Port</value></data>
   <data name="TipoRemake" xml:space="preserve"><value>Remake</value></data>
+  <data name="PanelTitulo" xml:space="preserve"><value>Centro de trabajo</value></data>
+  <data name="BloqueProyectos" xml:space="preserve"><value>Proyectos activos</value></data>
+  <data name="BloqueTareas" xml:space="preserve"><value>Tareas pendientes</value></data>
+  <data name="BloqueSync" xml:space="preserve"><value>Sincronización</value></data>
+  <data name="BloquePRs" xml:space="preserve"><value>PRs abiertos</value></data>
+  <data name="BloqueContribuciones" xml:space="preserve"><value>Últimas contribuciones</value></data>
+  <data name="BotonSincronizar" xml:space="preserve"><value>Sincronizar</value></data>
+  <data name="BotonSincronizando" xml:space="preserve"><value>Sincronizando…</value></data>
+  <data name="SinProyectos" xml:space="preserve"><value>Sin proyectos activos.</value></data>
+  <data name="SinTareas" xml:space="preserve"><value>No hay tareas pendientes. 🎉</value></data>
+  <data name="SinPRs" xml:space="preserve"><value>Sin PRs abiertos.</value></data>
+  <data name="SinContribuciones" xml:space="preserve"><value>Aún no hay contribuciones.</value></data>
+  <data name="EstadoSinSincronizar" xml:space="preserve"><value>Sin sincronizar todavía.</value></data>
+  <data name="EstadoCache" xml:space="preserve"><value>Última sincronización disponible en caché local.</value></data>
+  <data name="EstadoSincronizado" xml:space="preserve"><value>Sincronizado con GitHub.</value></data>
+  <data name="EstadoOffline" xml:space="preserve"><value>Modo offline: cambios guardados en caché local.</value></data>
+  <data name="EstadoFallo" xml:space="preserve"><value>La sincronización falló.</value></data>
+  <data name="MensajeSincronizando" xml:space="preserve"><value>Sincronizando con GitHub…</value></data>
+  <data name="ImportarArcade" xml:space="preserve"><value>Importar Arcade</value></data>
+  <data name="Jugar" xml:space="preserve"><value>Jugar</value></data>
 </root>

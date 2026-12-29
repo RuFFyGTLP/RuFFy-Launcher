@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using RuFFyUniversal.Models;
+using RuFFyUniversal.Services;
 using RuFFyUniversal.ViewModels;
 
 namespace RuFFyUniversal.Views;
@@ -16,7 +17,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _vm = new MainViewModel(
-            App.CatalogoService, App.Lanzador);
+            App.CatalogoService, App.Lanzador,
+            App.SyncService, App.Config);
         DataContext = _vm;
     }
 
@@ -26,6 +28,8 @@ public partial class MainWindow : Window
         // InitializeComponent(), antes de asignar _vm: se ignora.
         if (_vm is null) return;
         _vm.SeccionActual = "Inicio";
+        // Al entrar en el panel, refrescar los PRs abiertos del fork
+        _ = _vm.Inicio.RefrescarPRsAsync();
     }
 
     private void NavSeccion_Checked(object sender, RoutedEventArgs e)
@@ -47,4 +51,14 @@ public partial class MainWindow : Window
 
     private void ImportarArcade_Click(object sender, RoutedEventArgs e)
         => _vm.ImportarArcadeCommand.Execute(null);
+
+    private void Idioma_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // Se dispara durante InitializeComponent() con la selección inicial (ES):
+        // CambiarIdioma("es") es inocuo; el Tag aporta la cultura elegida.
+        if (CmbIdioma?.SelectedItem is ComboBoxItem { Tag: string cultura })
+        {
+            Localizador.CambiarIdioma(cultura);
+        }
+    }
 }

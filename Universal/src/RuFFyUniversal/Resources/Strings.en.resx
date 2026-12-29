@@ -16,4 +16,24 @@
   <data name="EstadoEnDesarrollo" xml:space="preserve"><value>In development</value></data>
   <data name="TipoPort" xml:space="preserve"><value>Port</value></data>
   <data name="TipoRemake" xml:space="preserve"><value>Remake</value></data>
+  <data name="PanelTitulo" xml:space="preserve"><value>Work center</value></data>
+  <data name="BloqueProyectos" xml:space="preserve"><value>Active projects</value></data>
+  <data name="BloqueTareas" xml:space="preserve"><value>Pending tasks</value></data>
+  <data name="BloqueSync" xml:space="preserve"><value>Sync</value></data>
+  <data name="BloquePRs" xml:space="preserve"><value>Open PRs</value></data>
+  <data name="BloqueContribuciones" xml:space="preserve"><value>Recent contributions</value></data>
+  <data name="BotonSincronizar" xml:space="preserve"><value>Sync</value></data>
+  <data name="BotonSincronizando" xml:space="preserve"><value>Syncing…</value></data>
+  <data name="SinProyectos" xml:space="preserve"><value>No active projects.</value></data>
+  <data name="SinTareas" xml:space="preserve"><value>No pending tasks. 🎉</value></data>
+  <data name="SinPRs" xml:space="preserve"><value>No open PRs.</value></data>
+  <data name="SinContribuciones" xml:space="preserve"><value>No contributions yet.</value></data>
+  <data name="EstadoSinSincronizar" xml:space="preserve"><value>Not synced yet.</value></data>
+  <data name="EstadoCache" xml:space="preserve"><value>Last sync available in local cache.</value></data>
+  <data name="EstadoSincronizado" xml:space="preserve"><value>Synced with GitHub.</value></data>
+  <data name="EstadoOffline" xml:space="preserve"><value>Offline mode: changes saved to local cache.</value></data>
+  <data name="EstadoFallo" xml:space="preserve"><value>Sync failed.</value></data>
+  <data name="MensajeSincronizando" xml:space="preserve"><value>Syncing with GitHub…</value></data>
+  <data name="ImportarArcade" xml:space="preserve"><value>Import Arcade</value></data>
+  <data name="Jugar" xml:space="preserve"><value>Play</value></data>
 </root>

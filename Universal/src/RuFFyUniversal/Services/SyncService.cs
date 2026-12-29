@@ -29,12 +29,22 @@ public class SyncService
     };
 
     private readonly GitHubService _github;
+    private readonly string _rutaCache;
 
-    public SyncService(GitHubService github) => _github = github;
+    public SyncService(GitHubService github)
+        : this(github, Path.Combine(RutasApp.CarpetaDatos(), "cache", "github-ultimo.json"))
+    {
+    }
+
+    /// <summary>Constructor con ruta de caché inyectable (para tests).</summary>
+    public SyncService(GitHubService github, string rutaCache)
+    {
+        _github = github;
+        _rutaCache = rutaCache;
+    }
 
     /// <summary>Ruta de la caché del último catálogo sincronizado.</summary>
-    private static string RutaCache =>
-        Path.Combine(RutasApp.CarpetaDatos(), "cache", "github-ultimo.json");
+    private string RutaCache => _rutaCache;
 
     /// <summary>
     /// Sincroniza el catálogo con el fork del usuario.
@@ -161,6 +171,13 @@ public class SyncService
             // La caché es opcional: un fallo aquí no debe romper el sync
         }
     }
+
+    /// <summary>
+    /// Lista los pull requests de un repo (para el panel de trabajo).
+    /// Passthrough al cliente GitHub; los errores se propagan al llamador.
+    /// </summary>
+    public Task<List<PullRequestInfo>> ListarPRsAsync(string repo, string estado = "open")
+        => _github.ListarPRsAsync(repo, estado);
 
     /// <summary>
     /// Carga el último catálogo sincronizado desde la caché local (modo offline).
