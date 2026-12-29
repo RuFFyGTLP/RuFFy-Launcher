@@ -39,7 +39,9 @@
 /Universal/tests/RuFFyUniversal.Tests/bin/
 /Universal/tests/RuFFyUniversal.Tests/obj/
 !/Universal/docs/
-/Universal/docs/**
+!/Universal/docs/**
+/Universal/docs/investigacion/repro/bin/
+/Universal/docs/investigacion/repro/obj/
 !/Universal/Data/
 /Universal/Data/*
 !/Universal/Data/catalogo.json
