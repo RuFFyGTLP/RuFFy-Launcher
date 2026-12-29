@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "entries": [
     {
       "id": "gta6-port",
@@ -17,6 +17,28 @@
         { "github": "germa", "role": "maintainer" }
       ],
       "notes": "Entrada de ejemplo del catálogo semilla (Fase 1)."
+    }
+  ],
+  "tareas": [
+    {
+      "id": "t-gta6-portada",
+      "entradaId": "gta6-port",
+      "titulo": "Añadir portada oficial",
+      "descripcion": "Buscar y añadir la portada oficial del port a PC.",
+      "asignadoA": "",
+      "estado": "pendiente",
+      "tipo": "portada",
+      "creadaPor": "germa",
+      "creadaEl": "2026-12-29"
+    }
+  ],
+  "contribuciones": [
+    {
+      "autor": "germa",
+      "fecha": "2026-12-29",
+      "descripcion": "Catálogo semilla con GTA VI port y primera tarea.",
+      "rama": "main",
+      "tipo": "catalogo"
     }
   ]
 }
